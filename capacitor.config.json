@@ -1,0 +1,8 @@
+{
+  "appId": "com.sketchkimhub.kkotgilfarm",
+  "appName": "꽃길농장",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#BFE6FF"
+  }
+}

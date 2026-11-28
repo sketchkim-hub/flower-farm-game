@@ -7,13 +7,12 @@
 // 원칙: 보상형은 언제나 '선택'(opt-in). 전면 광고는 하루가 바뀔 때만, 첫 이틀은 없음, 빈도 제한.
 //       '광고 제거' 구매자는 전면·배너가 사라지지만 보상형은 계속 고를 수 있음.
 
+import { Capacitor } from '@capacitor/core';
+import { AdMob, BannerAdPosition } from '@capacitor-community/admob';
 import { TONIC_ICON } from './data.js';
+import { AD_CONFIG } from './adConfig.js';
 
-const AD_UNITS = {
-  rewarded: 'ca-app-pub-3940256099942544/5224354917',
-  interstitial: 'ca-app-pub-3940256099942544/1033173712',
-  banner: 'ca-app-pub-3940256099942544/6300978111',
-};
+const AD_UNITS = AD_CONFIG;
 
 // 보상형 광고 배치: 하루 상한
 export const REWARDED = {
@@ -36,12 +35,13 @@ export function createAds({ getDay, onReward }) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 불가 */ } };
   const roll = () => { if (st.day !== getDay()) { st.day = getDay(); st.counts = {}; save(); } };
 
-  const admob = () => window.Capacitor?.Plugins?.AdMob;
+  // 안드로이드 앱(Capacitor)에서만 AdMob, 웹에서는 데모 광고
+  const admob = () => (Capacitor.isNativePlatform() ? AdMob : null);
   let admobReady = false;
   async function initAdmob() {
     const A = admob();
     if (!A || admobReady) return;
-    try { await A.initialize({ initializeForTesting: true }); admobReady = true; } catch (e) { console.warn('AdMob init', e); }
+    try { await A.initialize({ initializeForTesting: AD_CONFIG.testing }); admobReady = true; } catch (e) { console.warn('AdMob init', e); }
   }
   initAdmob();
 
@@ -89,7 +89,7 @@ export function createAds({ getDay, onReward }) {
     const A = admob();
     if (A && admobReady) {
       try {
-        await A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: true });
+        await A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: AD_CONFIG.testing });
         const r = await A.showRewardVideoAd();
         ok = !!r;
       } catch (e) { console.warn('rewarded', e); ok = false; }
@@ -115,7 +115,7 @@ export function createAds({ getDay, onReward }) {
     const A = admob();
     if (A && admobReady) {
       try {
-        await A.prepareInterstitial({ adId: AD_UNITS.interstitial, isTesting: true });
+        await A.prepareInterstitial({ adId: AD_UNITS.interstitial, isTesting: AD_CONFIG.testing });
         await A.showInterstitial();
       } catch (e) { console.warn('interstitial', e); }
     } else {
@@ -128,7 +128,7 @@ export function createAds({ getDay, onReward }) {
     const A = admob();
     if (!A || !admobReady) return;
     try {
-      if (show && !st.removeAds) await A.showBanner({ adId: AD_UNITS.banner, position: 'BOTTOM_CENTER', isTesting: true });
+      if (show && !st.removeAds) await A.showBanner({ adId: AD_UNITS.banner, position: BannerAdPosition.BOTTOM_CENTER, isTesting: AD_CONFIG.testing });
       else await A.hideBanner();
     } catch (e) { console.warn('banner', e); }
   }
