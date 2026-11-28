@@ -8,7 +8,7 @@ import {
 import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
-  loadRealPrices, won, sparkline,
+  loadRealPrices, won, sparkline, ensureMarket,
 } from './economy.js';
 import { createAds, REWARDED } from './ads.js';
 import { createAudio } from './audio.js';
@@ -1935,6 +1935,9 @@ function applySave(d) {
   const base = freshState();
   S = { ...base, ...d.S, passives: { ...base.passives, ...d.S.passives }, tanks: { ...base.tanks, ...(d.S.tanks || {}) } };
   if (d.pos) player.pos.fromArray(d.pos);
+  // 저장 이후 새로 생긴 품목 시세 채우기
+  S.market = S.market || {};
+  ensureMarket(S.market, FLOWER_KEYS, S.day);
 }
 function loadGame() {
   const d = readSave(SAVE_KEY);

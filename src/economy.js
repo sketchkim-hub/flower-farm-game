@@ -106,8 +106,16 @@ export function initMarket(keys, day) {
   return mk;
 }
 
+// 예전 저장에 없는 품목(새로 추가된 꽃·들풀)의 시세를 채움 — 없으면 시장 창이 열리지 않음
+export function ensureMarket(mk, keys, day) {
+  const missing = keys.filter((k) => !mk[k] || !Array.isArray(mk[k].hist));
+  if (missing.length) Object.assign(mk, initMarket(missing, day));
+  return missing;
+}
+
 // 다음 날로: 미리 뽑아 둔 next 가 오늘의 변동이 됨 (그래서 '내일 시세 예측'이 실제로 맞음)
 export function advanceMarket(mk, keys, day) {
+  ensureMarket(mk, keys, day - 1);
   for (const k of keys) {
     const s = mk[k];
     s.noise = s.next;
@@ -120,6 +128,7 @@ export function advanceMarket(mk, keys, day) {
 
 // 오늘 시세 (원/속, 특) — 오늘 내가 판 물량만큼 값이 내려감 (1속당 -1.2%, 최대 -40%)
 export function bundlePrice(mk, sp, day) {
+  if (!mk[sp]) ensureMarket(mk, [sp], day);
   const s = mk[sp];
   const base = dayPrice(sp, day, s.noise);
   const pressure = Math.max(0.6, 1 - 0.012 * (s.sold / STEMS_PER_BUNDLE));
@@ -127,10 +136,12 @@ export function bundlePrice(mk, sp, day) {
 }
 
 export function forecastPrice(mk, sp, day) {
+  if (!mk[sp]) ensureMarket(mk, [sp], day);
   return Math.round(dayPrice(sp, day + 1, mk[sp].next));
 }
 
 export function change(mk, sp) {
+  if (!mk[sp]) return 0;
   const h = mk[sp].hist;
   if (h.length < 2) return 0;
   return (h[h.length - 1] - h[h.length - 2]) / h[h.length - 2];
