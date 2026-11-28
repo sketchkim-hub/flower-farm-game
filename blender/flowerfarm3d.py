@@ -723,6 +723,34 @@ def build_watertank():
         box("vspoke", (0.24, 0.02, 0.02), (0.3, -0.56, 0.75), HANDLE, rot=(0, k * math.pi / 3, 0), parent=v)
     return root
 
+def build_tiller():
+    """관리기 (보행형 소형 경운기): 빨간 엔진 + 앞 로터리 날(노드 'Tines' 회전) + 뒤로 뻗은 손잡이. 정면(-Y)이 진행 방향"""
+    RED = M("tiller_red", "#D9473A", 0.45, 0.2)
+    DARK = M("tiller_dark", "#2F3336", 0.6, 0.4)
+    TIRE = M("tire", "#2E2E30", 0.8)
+    root = empty("Tiller")
+    box("tchassis", (0.45, 0.7, 0.12), (0, 0.05, 0.38), DARK, parent=root)
+    box("tengine", (0.42, 0.42, 0.36), (0, 0.1, 0.62), RED, parent=root)
+    cyl("ttank", 0.14, 0.32, (0, 0.12, 0.92), RED, rot=(0, math.pi / 2, 0), verts=12, parent=root)
+    cyl("tcap", 0.04, 0.05, (0, 0.12, 1.07), DARK, verts=8, parent=root)
+    cyl("tmuffler", 0.05, 0.3, (0.24, 0.25, 0.7), STEEL, verts=8, parent=root)
+    box("tcover", (0.6, 0.35, 0.06), (0, -0.42, 0.42), RED, rot=(-0.3, 0, 0), parent=root)
+    for x in (-0.3, 0.3):
+        cyl("twheel", 0.2, 0.1, (x, 0.18, 0.2), TIRE, rot=(0, math.pi / 2, 0), verts=12, parent=root)
+        box("thandle", (0.04, 1.1, 0.04), (x * 0.75, 0.75, 0.75), DARK, rot=(0.55, 0, 0), parent=root)
+    box("tbar", (0.5, 0.04, 0.04), (0, 1.22, 1.05), DARK, parent=root)
+    for x in (-0.22, 0.22):
+        cyl("tgrip", 0.03, 0.12, (x, 1.24, 1.05), HANDLE, rot=(0, math.pi / 2, 0), verts=6, parent=root)
+    # 로터리 날: 축 + 갈고리 날 (원점 = 회전축)
+    t = empty("Tines", (0, -0.38, 0.18), root)
+    cyl("taxle", 0.03, 0.62, (0, -0.38, 0.18), STEEL, rot=(0, math.pi / 2, 0), verts=8, parent=t)
+    for k in range(4):
+        for j, x in enumerate((-0.24, -0.08, 0.08, 0.24)):
+            a = k * math.pi / 2 + j * 0.4
+            d = Vector((0, math.cos(a), math.sin(a)))
+            box("tblade", (0.03, 0.06, 0.2), Vector((x, -0.38, 0.18)) + d * 0.1, STEEL, rot=(a, 0, 0), parent=t)
+    return root
+
 def build_props():
     out = []
     b = empty("Bush"); out.append(b)
@@ -823,11 +851,12 @@ def build_all(out_dir):
         merge(f)
     export(flowers, os.path.join(out_dir, "flowers.glb"))
     env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
-           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank()] + [build_wild(k) for k in WILDFLOWERS] + [build_grass(k) for k in GRASSES]
+           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank(), build_tiller()] + [build_wild(k) for k in WILDFLOWERS] + [build_grass(k) for k in GRASSES]
     for e in env:
-        merge(e, stop=("WindmillBlades", "Valve"))
+        merge(e, stop=("WindmillBlades", "Valve", "Tines"))
     merge(bpy.data.objects["WindmillBlades"])
     merge(bpy.data.objects["Valve"])
+    merge(bpy.data.objects["Tines"])
     export(env, os.path.join(out_dir, "environment.glb"))
     return farmer, flowers, env
 

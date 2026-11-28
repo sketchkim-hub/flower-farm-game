@@ -101,6 +101,9 @@ export const VINYL = {
   south: { name: '남쪽 밭', cost: 15000 },
   east: { name: '동쪽 언덕 밭', cost: 13000 },
 };
+// 관리기 (보행형 경운기): 기계 조작 스킬 1단계 이상 + 돈
+export const TILLER = { name: '관리기', level: 4, cost: 60000 };
+export const TILLER_ICON = '<svg class="ico-tool" viewBox="0 0 32 32" width="1em" height="1em" aria-label="관리기"><path d="M20 6 L27 3 M22 9 L29 6" stroke="#2f3336" stroke-width="2" stroke-linecap="round"/><rect x="9" y="9" width="12" height="10" rx="2" fill="#d9473a" stroke="#8c2a22" stroke-width="1.2"/><rect x="11" y="6" width="7" height="4" rx="1.5" fill="#d9473a"/><circle cx="20" cy="23" r="4" fill="#2e2e30"/><circle cx="20" cy="23" r="1.5" fill="#9aa3ab"/><path d="M4 24 h9 M6 20 v8 M10 20 v8" stroke="#9aa3ab" stroke-width="2" stroke-linecap="round"/><path d="M19 9 L23 6" stroke="#2f3336" stroke-width="2"/></svg>';
 export const TANK_CAP = 120; // 물탱크 용량 (베드 1칸 하루 = 1)
 
 export const QUALITY = {
@@ -128,6 +131,7 @@ export const PASSIVES = {
   postHarvest: { name: '선도 유지', icon: '❄️', max: 3, desc: (l) => `하루 선도 감소 ${[25, 18, 12, 6][l]}% (저장고는 ${[5, 4, 2, 0][l]}%)` },
   greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['기본', '온실 꽃 하루 더 자랄 확률 +15%', '온실 성장 확률 +30%', '온실 성장 +30% · 물탱크 하루 보충량 2배'][l] },
   clearing: { name: '개간', icon: '🪓', max: 3, desc: (l) => `돌·잡초 정리 체력 ${[4, 3, 2, 1][l]}${l >= 2 ? ' · 정리하면 바로 갈린 밭' : ''}${l >= 3 ? ' · 앞쪽 3칸 한 번에' : ''}` },
+  machinery: { name: '기계 조작', icon: '🚜', max: 3, desc: (l) => ['관리기를 살 수 없음', '관리기: 시든·언 꽃 일괄 정리 + 다시 갈기', '관리기: + 잡초까지 정리, 체력 소모 절반', '관리기: + 잔디·돌·잡초 땅 개간까지 한 번에'][l] },
   foraging: { name: '들꽃 채집', icon: '🧺', max: 3, desc: (l) => `들꽃 채취 +${l}송이 · 다시 피는 데 ${[3, 3, 2, 2][l]}일${l >= 3 ? ' · 들꽃 ★★★' : ''}` },
   stamina: { name: '체력 단련', icon: '💪', max: 3, desc: (l) => `최대 체력 ${100 + l * 25}` },
 };

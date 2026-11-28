@@ -236,6 +236,14 @@ export function createAudio() {
       noise(t, { dur: 0.5, gain: 0.2, type: 'bandpass', freq: 600, freqEnd: 4000, q: 2, attack: 0.1 });
       SFX.snip(t + 0.3);
     },
+    engine(t) { // 관리기 엔진 '통통통'
+      tone(55 + Math.random() * 6, t, { dur: 0.11, gain: 0.16, type: 'sawtooth', glide: 0.8 });
+      noise(t, { dur: 0.08, gain: 0.08, type: 'lowpass', freq: 500 });
+    },
+    till(t) { // 날이 흙을 갈아엎는 소리
+      noise(t, { dur: 0.25, gain: 0.18, type: 'bandpass', freq: 900, freqEnd: 400, q: 0.8 });
+      for (let i = 0; i < 3; i++) noise(t + 0.05 + i * 0.05, { dur: 0.04, gain: 0.06, type: 'bandpass', freq: 2500 + Math.random() * 1500, q: 3 });
+    },
     weed(t) { // 호미로 잡초 뽑기: 흙 긁는 소리 + 뿌리 '톡'
       noise(t, { dur: 0.18, gain: 0.2, type: 'bandpass', freq: 1400, freqEnd: 600, q: 1.5 });
       tone(320, t + 0.12, { dur: 0.08, gain: 0.12, glide: 1.8, type: 'sine' });

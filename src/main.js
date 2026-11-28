@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
-  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL,
+  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL, TILLER, TILLER_ICON,
 } from './data.js';
 import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
@@ -51,7 +51,7 @@ function freshState() {
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
     bag: {}, cooler: {}, bouquets: [], carrier: 'small',
-    vinyl: {}, farmName: '꽃길농장', playerName: '하나',
+    tiller: false, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
     tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
@@ -322,6 +322,7 @@ addEventListener('keydown', (e) => {
   const d = e.code.match(/^Digit([1-6])$/);
   if (d) selectTool(+d[1] - 1);
   if (e.code === 'Digit7') useTonicSlot();
+  if (e.code === 'Digit8') runTiller();
   if (e.code === 'Space') { e.preventDefault(); useTool(); }
   if (e.code === 'KeyE') interact();
   if (e.code === 'BracketLeft') cycleSeed(-1);
@@ -432,7 +433,7 @@ function updatePlayer(dt) {
   farmer.rotation.y = player.yaw;
 
   // 걷기 · 작업 모션 (관절 회전)
-  const sw = moving ? Math.sin(player.walk) : 0;
+  const sw = moving || tillerRun ? Math.sin(player.walk) : 0;
   joints.LegL.rotation.x = sw * 0.7;
   joints.LegR.rotation.x = -sw * 0.7;
   joints.ArmL.rotation.x = -sw * 0.6;
@@ -825,6 +826,13 @@ function buildToolbar() {
   tb6.innerHTML = `<span class="k">7</span>${TONIC_ICON}<span class="n">${S.tonic || 0}</span>`;
   tb6.onclick = () => useTonicSlot();
   tb.append(tb6);
+  // 8번: 관리기
+  const tb8 = document.createElement('button');
+  tb8.className = 'slot machine' + (S.tiller ? '' : ' locked');
+  tb8.title = S.tiller ? '관리기 (8): 이 구역의 시든·언 꽃을 한꺼번에 갈아엎어요' : '관리기 (8): 기계 조작 스킬을 배우고 상점 농자재에서 구입';
+  tb8.innerHTML = `<span class="k">8</span>${TILLER_ICON}`;
+  tb8.onclick = () => runTiller();
+  tb.append(tb8);
   const ac = $('actives');
   ac.innerHTML = '';
   for (const [id, a] of Object.entries(ACTIVES)) {
@@ -1139,6 +1147,11 @@ function openMarket(tab = marketTab) {
           <div class="row"><span></span><button data-carrier="${c.id}" ${can ? '' : 'disabled'}>${why}</button></div></div>`;
       }).join('')}</div>
       <p class="muted">저온 저장고 용량은 ${coolerCap()}송이예요. 스킬 창(K) 농장 확장에서 증설할 수 있어요.</p>
+      <h3>🚜 농기계</h3>
+      <div class="grid"><div class="item" style="${S.tiller ? 'border-color:#5e8c61' : ''}"><div class="t">${TILLER_ICON} 관리기 <small class="muted">보행형 경운기</small></div>
+        <div class="d">8번으로 켜면 지금 서 있는 구역의 시든·언 꽃을 지그재그로 지나가며 한꺼번에 갈아엎고 다시 밭으로 만들어요. 기계 조작 스킬이 오를수록 잡초·개간까지.</div>
+        <div class="d">Lv.${TILLER.level} · 기계 조작 1단계 · ${won(TILLER.cost)}</div>
+        <div class="row"><span></span><button data-tiller ${!S.tiller && S.level >= TILLER.level && P('machinery') >= 1 && S.gold >= TILLER.cost ? '' : 'disabled'}>${S.tiller ? '✔ 보유' : P('machinery') < 1 ? '기계 조작 스킬 필요 (K)' : S.level < TILLER.level ? `Lv.${TILLER.level} 필요` : S.gold < TILLER.cost ? '돈 부족' : `구입 ${won(TILLER.cost)}`}</button></div></div></div>
       <h3>❄️ 비닐 터널 (겨울 동해 방지)</h3>
       <p class="muted">겨울(과 겨울로 넘어가는 밤)에는 노지 꽃이 얼어 버려요. 비닐 터널을 설치한 구역은 겨울에 비닐이 덮여 얼지 않고, 제철이 아닌 꽃도 절반 속도로 자라요.</p>
       <div class="grid">${Object.entries(VINYL).map(([land, v]) => {
@@ -1200,6 +1213,14 @@ function openMarket(tab = marketTab) {
         S.gold -= cost; S.seeds[k] = (S.seeds[k] || 0) + n; S.seedIdx = FLOWER_KEYS.indexOf(k);
         openMarket();
       }));
+      el.querySelector('[data-tiller]')?.addEventListener('click', () => {
+        if (S.tiller || S.gold < TILLER.cost || P('machinery') < 1 || S.level < TILLER.level) return;
+        S.gold -= TILLER.cost; S.tiller = true;
+        sfx.play('cash'); setTimeout(() => sfx.play('levelup'), 250);
+        toast('🚜 관리기를 샀어요! 밭 가까이에서 8번으로 작동하세요');
+        buildToolbar();
+        openMarket('tools');
+      });
       el.querySelectorAll('[data-vinyl]').forEach((b) => (b.onclick = () => {
         const land = b.dataset.vinyl, v = VINYL[land];
         if (S.vinyl[land] || S.gold < v.cost) return;
@@ -1349,6 +1370,102 @@ function screenFlash(color) {
   setTimeout(() => d.remove(), 1000);
 }
 
+// ───────────── 관리기 (일괄 정리 연출) ─────────────
+let tillerRun = null;
+function tillerNeeds(p) {
+  const lv = P('machinery');
+  if (plotLocked(p)) return false;
+  if (p.wilted) return true;                         // 시든 꽃 · 언 꽃
+  if (lv >= 2 && p.weeds) return true;               // 잡초
+  if (lv >= 3 && !p.gh && (p.rough || (!p.tilled && !p.sp))) return true;   // 잔디·돌·잡초 땅
+  return false;
+}
+function runTiller() {
+  if (panelOpen || tillerRun) return;
+  if (!S.tiller) {
+    toast(P('machinery') < 1 ? '🚜 관리기는 스킬 창(K)에서 "기계 조작"을 배운 뒤 상점 농자재에서 살 수 있어요' : `🚜 관리기는 꽃 시장 → 농자재에서 살 수 있어요 (Lv.${TILLER.level}, ${won(TILLER.cost)})`);
+    sfx.play('error');
+    return;
+  }
+  // 가장 가까운 밭 칸이 속한 구역 전체를 작업
+  let near = null, nd = 4;
+  S.plots.forEach((p) => { const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if (d < nd && !plotLocked(p)) { nd = d; near = p; } });
+  if (!near) return toast('🚜 밭 가까이에서 작동하세요');
+  const area = near.land;
+  const list = S.plots.map((p, i) => [p, i]).filter(([p]) => p.land === area && tillerNeeds(p));
+  const areaName = area === 'base' ? '앞마당 꽃밭' : area === 'gh1' ? '온실 1호' : area === 'gh2' ? '온실 2호' : (LAND[area] && LAND[area].name);
+  if (!list.length) return toast(`🚜 ${areaName}에는 정리할 칸이 없어요`);
+  const cost = P('machinery') >= 2 ? 4 : 8;
+  if (!spend(cost)) return;
+  // 지그재그 순서: 줄(z)마다 방향을 바꿔 가며
+  const rows = {};
+  for (const e of list) { const key = Math.round(e[0].z * 10); (rows[key] = rows[key] || []).push(e); }
+  const order = Object.keys(rows).map(Number).sort((a, b) => a - b).flatMap((k, r) => rows[k].sort((a, b) => (r % 2 ? b[0].x - a[0].x : a[0].x - b[0].x)));
+  const obj = model('Tiller');
+  obj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  obj.position.copy(player.pos);
+  obj.rotation.y = player.yaw;
+  obj.position.add(new THREE.Vector3(Math.sin(player.yaw), 0, Math.cos(player.yaw)).multiplyScalar(1.35));
+  scene.add(obj);
+  tillerRun = { order, idx: 0, t: 0, from: obj.position.clone(), obj, tines: obj.getObjectByName('Tines'), cleared: 0, engineT: 0, area: areaName };
+  panelOpen = true;   // 작업 중엔 조작 잠금
+  keys.clear();
+  toast(`🚜 관리기 작동! ${areaName} ${order.length}칸 정리 시작`);
+}
+function updateTiller(dt) {
+  const r = tillerRun;
+  if (!r) return;
+  const STEP = 0.45;
+  const [p, i] = r.order[r.idx];
+  const to = new THREE.Vector3(p.x, p.y, p.z);
+  r.t += dt / STEP;
+  const k = Math.min(1, r.t);
+  r.obj.position.lerpVectors(r.from, to, k);
+  r.obj.position.y = p.y;
+  const dir = to.clone().sub(r.from);
+  if (dir.lengthSq() > 1e-4) {
+    const ang = Math.atan2(dir.x, dir.z);   // 로터리 날(모델 정면)이 앞장서서 진행
+    let dy = ang - r.obj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    r.obj.rotation.y += dy * Math.min(1, dt * 10);
+  }
+  if (r.tines) r.tines.rotation.x -= dt * 18;
+  r.obj.position.y += Math.sin(performance.now() / 40) * 0.01;   // 덜덜덜 진동
+  // 농부는 손잡이 뒤에서 따라 걸음
+  const back = new THREE.Vector3(-Math.sin(r.obj.rotation.y), 0, -Math.cos(r.obj.rotation.y)).multiplyScalar(1.35);
+  player.pos.copy(r.obj.position).add(back);
+  player.yaw = r.obj.rotation.y;
+  player.walk += dt * 9;
+  cam.focus = { pos: r.obj.position.clone().add(new THREE.Vector3(0, 0.8, 0)), dist: 10, until: performance.now() + 600 };
+  // 흙먼지
+  if (Math.random() < dt * 25) burst({ x: r.obj.position.x + (Math.random() - 0.5) * 0.5, y: p.y - 0.2, z: r.obj.position.z + (Math.random() - 0.5) * 0.5 }, Math.random() < 0.5 ? '#8A6243' : '#B08A64', 1);
+  r.engineT -= dt;
+  if (r.engineT <= 0) { sfx.play('engine'); r.engineT = 0.13; }
+  if (k >= 1) {
+    // 도착: 이 칸 정리
+    const lv = P('machinery');
+    if (p.wilted) Object.assign(p, { sp: null, wilted: false, frozen: false, fert: false, growth: 0, stage: 0, budAge: 0, missed: 0 });
+    if (lv >= 2) p.weeds = false;
+    if (lv >= 3) p.rough = null;
+    p.tilled = true;
+    refreshPlot(i);
+    burst(p, '#7A5233', 14);
+    sfx.play('till');
+    r.cleared++;
+    r.idx++;
+    r.from = r.obj.position.clone();
+    r.t = 0;
+    if (r.idx >= r.order.length) {
+      addXp(Math.ceil(r.cleared / 2));
+      toast(`🚜 관리기로 ${r.area} ${r.cleared}칸을 정리했어요. 바로 씨앗을 심을 수 있어요`);
+      const o = r.obj;
+      setTimeout(() => scene.remove(o), 400);
+      tillerRun = null;
+      panelOpen = false;
+      updateHud();
+    }
+  }
+}
+
 // ───────────── 잡초 ─────────────
 // 매일 아침 심어 둔 칸에 잡초가 돋고, 잡초 낀 칸은 옆 칸으로 번짐. 잡초가 있으면 그날 밤 자라지 않음
 function growWeeds() {
@@ -1408,7 +1525,7 @@ function computeAlerts() {
     if (!tk.open && mine.some((p) => p.land === id && p.stage < 2 && !p.watered)) out.push({ lv: 1, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 수도 밸브가 잠겨 있어요` });
     else if (tk.open && tk.water < 10) out.push({ lv: 2, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 거의 비었어요 (${Math.round(tk.water)})` });
   }
-  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · 괭이로 정리` });
+  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · ${S.tiller ? '관리기(8)로 한꺼번에 정리' : '괭이로 정리'}` });
   const cap = bagCap(), bc = bagCount();
   if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에` });
   else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})` });
@@ -1809,6 +1926,7 @@ function openHelp() {
     <li>봉오리가 되면 다음 날 만개하고, 사흘째에는 시들어요. 타이밍이 중요!</li>
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
+    <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 상점 농자재에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
     <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
     <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
@@ -2094,6 +2212,7 @@ function loop() {
   }
   updatePlayer(dt);
   updateCarrier(dt);
+  updateTiller(dt);
   updateTanks(dt);
   updateFx(dt);
   updateSky();

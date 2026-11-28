@@ -169,3 +169,4 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 .nf-sub { font-size: 15px; opacity: .85; }
 @keyframes nfpop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .night-fade { transition: none; } .nf-icon { animation: none; } }
+.slot.machine { border-color: #e39a8f; background: #fff1ee; }
