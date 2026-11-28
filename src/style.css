@@ -157,3 +157,15 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 #topright { width: 250px; }
 #alerts { top: 196px; }
 @media (max-width: 640px) { #alerts { top: 168px; } }
+
+/* 잠자기 화면 전환 */
+.night-fade { position: fixed; inset: 0; z-index: 45; display: grid; place-content: center; gap: 8px; text-align: center;
+  background: radial-gradient(circle at 50% 40%, #2a3566, #0f1530 75%); color: #fff; opacity: 0; transition: opacity 1.1s ease, background 1.2s ease; pointer-events: all; }
+.night-fade.on { opacity: 1; }
+.night-fade.morning { background: radial-gradient(circle at 50% 40%, #34417c, #141a3a 78%); color: #fff; }
+.night-fade.morning .nf-title { color: #ffe9a8; }
+.nf-icon { font-size: 64px; animation: nfpop .6s ease; }
+.nf-title { font-family: Jua, sans-serif; font-size: 34px; }
+.nf-sub { font-size: 15px; opacity: .85; }
+@keyframes nfpop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .night-fade { transition: none; } .nf-icon { animation: none; } }

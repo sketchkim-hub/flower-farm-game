@@ -689,9 +689,6 @@ function sleep(fainted = false) {
   refreshWild();
   saveGame();
   const sea = season();
-  sfx.play('sleep');
-  setTimeout(() => sfx.play('morning'), 1800);
-  fade(`${SEASONS[sea]} ${(S.day % DAYS_PER_SEASON) + 1}일 · ${weatherText()}`);
   if (S.day % DAYS_PER_SEASON === 0) toast(`🍃 ${SEASONS[sea]}이 왔어요! 제철 꽃: ${PLANTABLE.filter((k) => FLOWERS[k].seasons.includes(sea)).map((k) => FLOWERS[k].name).join(', ') || '없음 (온실 재배)'}`);
   updateHud();
 }
@@ -792,14 +789,6 @@ function toast(msg) {
   $('toasts').append(t);
   while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
   setTimeout(() => t.remove(), 2700);
-}
-function fade(msg) {
-  const d = document.createElement('div');
-  d.style.cssText = 'position:fixed;inset:0;background:#1d2747;color:#fff;display:grid;place-items:center;font:28px Jua,sans-serif;z-index:40;transition:opacity 1.2s;pointer-events:none';
-  d.textContent = '🌙 … ' + msg;
-  document.body.append(d);
-  setTimeout(() => (d.style.opacity = 0), 900);
-  setTimeout(() => d.remove(), 2200);
 }
 const weatherIcon = () => ({ sun: '☀️', cloud: '⛅', rain: '🌧️', snow: '❄️' })[S.weather];
 const weatherText = () => ({ sun: '맑음', cloud: '흐림', rain: '비 (밭에 물이 저절로)', snow: '눈' })[S.weather];
@@ -934,7 +923,40 @@ async function goToBed() {
   sleeping = true;
   panelOpen = true;
   try { await ads.maybeInterstitial(); } finally { panelOpen = false; sleeping = false; }
-  sleep();
+  sleepTransition(false);
+}
+
+// 잠자기 연출: 천천히 어두워짐 → (어두운 동안 하루 넘김) → 다음 날 날짜·날씨 → 밝아짐
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let transitioning = false;
+async function sleepTransition(fainted) {
+  if (transitioning) return;
+  transitioning = true;
+  panelOpen = true;
+  keys.clear();
+  const d = document.createElement('div');
+  d.className = 'night-fade';
+  d.innerHTML = `<div class="nf-icon">🌙</div><div class="nf-title">${fainted ? '털썩… 너무 늦게까지 일했어요' : '쿨쿨… 좋은 꿈 꾸세요'}</div><div class="nf-sub">${S.playerName} 님의 하루가 끝났어요</div>`;
+  document.body.append(d);
+  await wait(30);
+  d.classList.add('on');
+  sfx.play('sleep');
+  await wait(1300);
+  sleep(fainted);
+  if (fainted) player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1));
+  const cal = calendar(S.day), ev = activeEvents(S.day);
+  d.classList.add('morning');
+  d.innerHTML = `<div class="nf-icon">🌙 … ${weatherIcon()}</div>
+    <div class="nf-title">다음 날 · ${SEASONS[season()]} ${(S.day % DAYS_PER_SEASON) + 1}일 (${WEEKDAYS[S.day % 7]})</div>
+    <div class="nf-sub">${cal.m}월 ${cal.d}일 · ${weatherText()}${ev.length ? ` · 🎉 ${ev.map((e) => e.name).join(', ')}` : ''}</div>
+    ${fainted ? '<div class="nf-sub">기절해서 체력이 절반만 찼어요</div>' : ''}`;
+  sfx.play('morning');
+  await wait(1700);
+  d.classList.remove('on');
+  await wait(1100);
+  d.remove();
+  panelOpen = false;
+  transitioning = false;
 }
 
 function offerRevive(i) {
@@ -2050,7 +2072,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!panelOpen) {
     S.minutes += (dt * 1200) / DAY_SECONDS;
-    if (S.minutes >= 1560) { toast('😵 너무 늦게까지 일해서 기절했어요…'); sleep(true); player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1)); }
+    if (S.minutes >= 1560 && !transitioning) { S.minutes = 1560; sleepTransition(true); }
   }
   updatePlayer(dt);
   updateCarrier(dt);
