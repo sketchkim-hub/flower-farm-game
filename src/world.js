@@ -66,6 +66,7 @@ function buildTerrain() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.userData.baseColors = Float32Array.from(colors);   // 계절 색 바꿀 때 기준
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -101,7 +102,7 @@ function pathStrip(points, width, color) {
 
 export function buildWorld(scene, assets) {
   const colliders = []; // {x, z, hw, hd} 축정렬 상자 또는 {x, z, r} 원
-  const animated = { blades: null, clouds: [], water: null, lamps: [] };
+  const animated = { blades: null, clouds: [], water: null, lamps: [], terrain: null, pads: [], wildDecor: [] };
   const add = (name, x, z, rotY = 0, scale = 1) => {
     const o = assets.env.getObjectByName(name).clone(true);
     o.position.set(x, heightAt(x, z), z);
@@ -112,7 +113,8 @@ export function buildWorld(scene, assets) {
     return o;
   };
 
-  scene.add(buildTerrain());
+  animated.terrain = buildTerrain();
+  scene.add(animated.terrain);
 
   // 연못
   const water = new THREE.Mesh(
@@ -130,10 +132,12 @@ export function buildWorld(scene, assets) {
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.03, 7), padMat);
     pad.position.set(SPOTS.pond.x + Math.cos(a) * rr, -0.22, SPOTS.pond.z + Math.sin(a) * rr);
     scene.add(pad);
+    animated.pads.push(pad);
     if (i % 2 === 0) {
       const lotus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshLambertMaterial({ color: '#FF9EC2', flatShading: true }));
       lotus.position.copy(pad.position).y += 0.08;
       scene.add(lotus);
+      animated.pads.push(lotus);
     }
   }
 
@@ -198,6 +202,7 @@ export function buildWorld(scene, assets) {
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!free(x, z)) continue;
     const m = new THREE.Mesh(wildGeo, wild[i % 4]);
+    animated.wildDecor.push(m);
     m.position.set(x, heightAt(x, z) + 0.08, z);
     scene.add(m);
   }
@@ -266,4 +271,64 @@ export function mulberry(seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// ───────────── 계절 풍경 ─────────────
+// 봄: 기본 · 여름: 짙은 녹음 · 가을: 단풍과 누런 풀 · 겨울: 눈 덮인 땅·나무·지붕, 얼어붙은 연못
+const SNOW = new THREE.Color('#F3F6F8');
+const MAT_SEASON = {
+  foliage:  [null, '#4E9440', '#E0823A', '#EEF2F4'],
+  foliage2: [null, '#6AAE48', '#E9B44C', '#E4EBEE'],
+  pine:     [null, null, null, '#7FA894'],
+  roof:     [null, null, null, '#EEE6E4'],
+  roof_teal: [null, null, null, '#E6EEEE'],
+  berry:    [null, null, '#C0392B', '#D9546E'],
+  weed:     [null, null, '#B59B4A', '#DCE3DC'],
+  weed2:    [null, null, '#C9A94E', '#E6ECE6'],
+};
+export function applySeason(scene, assets, animated, season) {
+  // 지형: 정점 색을 계절 색으로 섞기 (언덕일수록 눈이 두껍게)
+  const t = animated.terrain;
+  if (t) {
+    const base = t.userData.baseColors, col = t.geometry.attributes.color, pos = t.geometry.attributes.position;
+    const c = new THREE.Color();
+    const tint = [null, new THREE.Color('#5E9E46'), new THREE.Color('#BDAF5C'), SNOW][season];
+    const amt = [0, 0.22, 0.42, 0.88][season];
+    for (let i = 0; i < col.count; i += 3) {
+      c.setRGB(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+      if (tint) {
+        const y = pos.getY(i);
+        const k = season === 3 ? Math.min(1, amt + y * 0.02 + ((i * 7919) % 13) / 130) : amt * (0.8 + ((i * 7919) % 11) / 50);
+        c.lerp(tint, k);
+      }
+      for (let j = 0; j < 3; j++) col.setXYZ(i + j, c.r, c.g, c.b);
+    }
+    col.needsUpdate = true;
+  }
+  // Blender 에셋 재질: 이름으로 찾아 계절 색으로 (처음 색은 userData 에 보관)
+  const seen = new Set();
+  const visit = (o) => o.traverse((m) => {
+    if (!m.isMesh) return;
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      const key = mat.name && mat.name.replace(/\.\d+$/, '');
+      const table = MAT_SEASON[key];
+      if (!table) continue;
+      if (!mat.userData.base) mat.userData.base = mat.color.clone();
+      const target = table[season];
+      mat.color.copy(mat.userData.base);
+      if (target) mat.color.lerp(new THREE.Color(target), season === 3 ? 0.85 : 0.75);
+    }
+  });
+  visit(scene);
+  if (assets) { visit(assets.env); visit(assets.flowers); }
+  // 연못: 겨울엔 얼음
+  if (animated.water) {
+    animated.water.material.color.set(season === 3 ? '#D6EAF5' : '#5FB3D9');
+    animated.water.material.opacity = season === 3 ? 0.97 : 0.85;
+    animated.water.material.shininess = season === 3 ? 140 : 90;
+  }
+  for (const p of animated.pads) p.visible = season !== 3;
+  for (const w of animated.wildDecor) w.visible = season !== 3;
 }

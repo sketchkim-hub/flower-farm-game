@@ -5,7 +5,7 @@ import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
   PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL,
 } from './data.js';
-import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
+import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline,
@@ -86,7 +86,7 @@ const load = (f) => new Promise((res, rej) => loader.load(`./models/${f}.${MODEL
 const assets = {};
 let farmer, lantern, joints = {};
 const plotVis = []; // 인덱스별 { soil, plant, key }
-let cursor, realData = null;
+let cursor, realData = null, shownSeason = -1;
 
 async function init() {
   try {
@@ -168,6 +168,7 @@ const soilGeo = new THREE.BoxGeometry(1.12, 0.08, 1.12);
 const ghSoilGeo = new THREE.BoxGeometry(1.2, 0.03, 1.08);
 const SOIL = {
   grass: new THREE.MeshLambertMaterial({ color: '#7DB65C' }),
+  snow: new THREE.MeshLambertMaterial({ color: '#E9EEF1' }),
   dry: new THREE.MeshLambertMaterial({ color: '#8A6243' }),
   wet: new THREE.MeshLambertMaterial({ color: '#553826' }),
 };
@@ -193,7 +194,7 @@ function refreshPlot(i, force = false) {
     scene.add(v.soil);
   }
   v.soil.visible = !plotLocked(p);
-  v.soil.material = !p.tilled ? SOIL.grass : p.watered ? SOIL.wet : SOIL.dry;
+  v.soil.material = !p.tilled ? (season() === 3 ? SOIL.snow : SOIL.grass) : p.watered ? SOIL.wet : SOIL.dry;
   if (p.rough && !v.rough) {
     v.rough = assets.env.getObjectByName(p.rough).clone(true);
     v.rough.position.set(p.x, p.y + 0.02, p.z);
@@ -698,7 +699,7 @@ function sleep(fainted = false) {
 function newDay(advance = true) {
   const r = Math.random();
   const sea = season();
-  S.weather = sea === 3 ? (r < 0.3 ? 'snow' : r < 0.6 ? 'cloud' : 'sun') : r < 0.18 ? 'rain' : r < 0.42 ? 'cloud' : 'sun';
+  S.weather = sea === 3 ? (r < 0.45 ? 'snow' : r < 0.7 ? 'cloud' : 'sun') : r < 0.18 ? 'rain' : r < 0.42 ? 'cloud' : 'sun';
   if (S.weather === 'rain') S.plots.forEach((p) => { if (!p.gh && p.tilled) p.watered = true; });
   // 경매 시세 (양재 화훼공판장 모델)
   if (advance) advanceMarket(S.market, FLOWER_KEYS, S.day);
@@ -842,6 +843,7 @@ function buildToolbar() {
 
 function updateHud() {
   const sea = season();
+  if (shownSeason !== season()) { shownSeason = season(); applySeason(scene, assets, world.animated, shownSeason); rebuildAllPlots(); refreshWild(); }
   const cal = calendar(S.day);
   $('date').textContent = `${SEASONS[sea]} ${(S.day % DAYS_PER_SEASON) + 1}일 (${WEEKDAYS[S.day % 7]})${S.day >= 28 ? ` · ${Math.floor(S.day / 28) + 1}년차` : ''}`;
   const ev = activeEvents(S.day);
@@ -1874,6 +1876,7 @@ function updateSky() {
   const dusk = hour > 16.5 && hour < 20.5 ? Math.sin(((hour - 16.5) / 4) * Math.PI) : hour < 7 ? 0.5 : 0;
   tmpC.copy(SKY.night).lerp(SKY.day, dayAmt).lerp(SKY.dusk, dusk * 0.55);
   if (S.weather !== 'sun') tmpC.lerp(new THREE.Color('#9aa7b5'), 0.35 * dayAmt);
+  if (season() === 3) tmpC.lerp(new THREE.Color('#DCE6EE'), 0.4 * dayAmt);   // 겨울 하늘은 희뿌옇게
   scene.background.copy(tmpC);
   scene.fog.color.copy(tmpC);
   const ang = t * Math.PI * 0.95 + 0.1;
@@ -1883,6 +1886,7 @@ function updateSky() {
   lights.sun.color.copy(new THREE.Color('#FFF4DC')).lerp(new THREE.Color('#FF9E5E'), dusk);
   lights.hemi.intensity = 0.35 + dayAmt * 1.1;
   sfx.setMood(hour >= 19.5 || hour < 6.2 ? 'night' : 'day');
+  sfx.setGround(season() === 3 ? 'snow' : 'grass');
   sfx.setRain(S.weather === 'rain' || rainBoost > 0);
   renderer.toneMappingExposure = 0.8 + dayAmt * 0.3;
   if (lantern) lantern.intensity = (1 - dayAmt) * 6;

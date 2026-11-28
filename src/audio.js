@@ -243,8 +243,9 @@ export function createAudio() {
     frost(t) { // 서리: 차갑게 반짝
       [100, 96, 103, 98].forEach((n, i) => tone(440 * Math.pow(2, (n - 69) / 12), t + i * 0.08, { dur: 0.8, gain: 0.04, partials: [[1, 1], [2.7, 0.3]] }));
     },
-    step(t) { // 발소리 (아주 작게)
-      noise(t, { dur: 0.06, gain: 0.05, type: 'lowpass', freq: 700 + Math.random() * 300 });
+    step(t) { // 발소리 (아주 작게) — 겨울엔 눈 밟는 뽀드득
+      if (ground === 'snow') noise(t, { dur: 0.09, gain: 0.07, type: 'bandpass', freq: 2600 + Math.random() * 800, q: 2 });
+      else noise(t, { dur: 0.06, gain: 0.05, type: 'lowpass', freq: 700 + Math.random() * 300 });
     },
     click(t) { tone(NOTE(84), t, { dur: 0.08, gain: 0.05, type: 'triangle' }); },
     open(t) { tone(NOTE(79), t, { dur: 0.15, gain: 0.06, type: 'triangle' }); tone(NOTE(84), t + 0.06, { dur: 0.2, gain: 0.06, type: 'triangle' }); },
@@ -276,7 +277,9 @@ export function createAudio() {
     if (f) f(ctx.currentTime + 0.01);
   }
 
+  let ground = 'grass';
   function setMood(m) { mood = m; }
+  function setGround(g) { ground = g; }
   function setRain(on) {
     raining = on;
     if (!ctx) return;
@@ -311,7 +314,7 @@ export function createAudio() {
 
   return {
     renderPreview,
-    play, setMood, setRain, setMusic, setSfx,
+    play, setMood, setGround, setRain, setMusic, setSfx,
     get music() { return settings.music; },
     get sfx() { return settings.sfx; },
     get started() { return !!ctx && ctx.state === 'running'; },
