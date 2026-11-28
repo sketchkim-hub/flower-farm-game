@@ -3,7 +3,7 @@
 씨앗을 심고 물을 주고, **봉오리일 때 잘라** 꽃 시장에 파는 로우폴리 3D 농장 게임입니다.
 모든 3D 모델은 Blender(bpy) 스크립트로 만들어 GLB로 내보내고, 게임은 Three.js로 돌아갑니다.
 
-**▶ 바로 플레이: https://sketchkim-hub.github.io/flower-farm-game/**
+**▶ 바로 플레이: https://sketchkim-hub.github.io/flower-farm-game/** · 안드로이드 앱(Google Play) 빌드: [docs/PLAY_STORE.md](docs/PLAY_STORE.md)
 
 ![컨셉](docs/concept.png)
 
