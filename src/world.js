@@ -1,0 +1,228 @@
+// 풍경: 지형, 하늘, 조명, Blender 에셋 배치, 충돌체, 상호작용 구역
+import * as THREE from 'three';
+
+export const FIELD = { cols: 6, rows: 4, gap: 1.3, x: -3.25, z: 0.5 };
+export const GREENHOUSE = { x: -14, z: -5 };
+export const SPOTS = {
+  house: { x: 12, z: -12, door: new THREE.Vector3(12.8, 0, -9.3) },
+  stall: { x: 9, z: 5, front: new THREE.Vector3(9, 0, 6.4) },
+  cooler: { x: 14, z: 0, front: new THREE.Vector3(14, 0, 1.6) },
+  well: { x: -6, z: 7 },
+  windmill: { x: 22, z: -24 },
+  pond: { x: -9, z: 16, r: 4.5 },
+};
+
+// 언덕: 가운데 농장(반경 30)은 평지, 바깥으로 갈수록 솟음
+export function heightAt(x, z) {
+  const r = Math.hypot(x, z);
+  const t = Math.min(Math.max((r - 30) / 25, 0), 1);
+  const s = t * t * (3 - 2 * t);
+  const n =
+    Math.sin(x * 0.11) * Math.cos(z * 0.09) * 3 +
+    Math.sin(x * 0.23 + z * 0.17) * 1.5 +
+    Math.cos(z * 0.31 - x * 0.07) * 0.8;
+  return s * (8 + n * 2.2);
+}
+
+function buildTerrain() {
+  const size = 200, seg = 110;
+  const geo = new THREE.PlaneGeometry(size, size, seg, seg);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    let y = heightAt(x, z);
+    const dp = Math.hypot(x - SPOTS.pond.x, z - SPOTS.pond.z);
+    if (dp < SPOTS.pond.r + 1) y -= Math.max(0, 1 - dp / (SPOTS.pond.r + 1)) * 1.2;
+    pos.setY(i, y);
+  }
+  const g = geo.toNonIndexed();
+  const p2 = g.attributes.position;
+  const colors = [];
+  const c = new THREE.Color();
+  const grassA = new THREE.Color('#8CC56A'), grassB = new THREE.Color('#86BF64'), hill = new THREE.Color('#5E9A4C');
+  const sand = new THREE.Color('#D9C18F');
+  for (let i = 0; i < p2.count; i += 3) {
+    let y = 0, x = 0, z = 0;
+    for (let k = 0; k < 3; k++) { y += p2.getY(i + k); x += p2.getX(i + k); z += p2.getZ(i + k); }
+    y /= 3; x /= 3; z /= 3;
+    const h = Math.min(y / 10, 1);
+    c.copy(Math.random() < 0.5 ? grassA : grassB).lerp(hill, h);
+    const dp = Math.hypot(x - SPOTS.pond.x, z - SPOTS.pond.z);
+    if (dp < SPOTS.pond.r + 1.2 && dp > SPOTS.pond.r - 0.6) c.copy(sand);
+    for (let k = 0; k < 3; k++) colors.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function pathStrip(points, width, color) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color });
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width, len + width), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = -Math.atan2(b[0] - a[0], b[1] - a[1]) + Math.PI;
+    m.position.set((a[0] + b[0]) / 2, 0.015 + i * 0.001, (a[1] + b[1]) / 2);
+    m.receiveShadow = true;
+    group.add(m);
+  }
+  // 디딤돌
+  const stone = new THREE.MeshLambertMaterial({ color: '#B9AE97', flatShading: true });
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let t = 0.7; t < len; t += 1.6) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.06, 6), stone);
+      s.position.set(a[0] + ((b[0] - a[0]) * t) / len + (Math.random() - 0.5) * 0.4, 0.03, a[1] + ((b[1] - a[1]) * t) / len + (Math.random() - 0.5) * 0.4);
+      s.rotation.y = Math.random() * 3;
+      s.receiveShadow = true;
+      group.add(s);
+    }
+  }
+  return group;
+}
+
+export function buildWorld(scene, assets) {
+  const colliders = []; // {x, z, hw, hd} 축정렬 상자 또는 {x, z, r} 원
+  const animated = { blades: null, clouds: [], water: null, lamps: [] };
+  const add = (name, x, z, rotY = 0, scale = 1) => {
+    const o = assets.env.getObjectByName(name).clone(true);
+    o.position.set(x, heightAt(x, z), z);
+    o.rotation.y = rotY;
+    o.scale.setScalar(scale);
+    o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    scene.add(o);
+    return o;
+  };
+
+  scene.add(buildTerrain());
+
+  // 연못
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(SPOTS.pond.r, 24),
+    new THREE.MeshPhongMaterial({ color: '#5FB3D9', transparent: true, opacity: 0.85, shininess: 90 }),
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(SPOTS.pond.x, -0.25, SPOTS.pond.z);
+  scene.add(water);
+  animated.water = water;
+  colliders.push({ x: SPOTS.pond.x, z: SPOTS.pond.z, r: SPOTS.pond.r - 0.3 });
+  const padMat = new THREE.MeshLambertMaterial({ color: '#4E9A44', flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * 6.28, rr = Math.random() * (SPOTS.pond.r - 1);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.03, 7), padMat);
+    pad.position.set(SPOTS.pond.x + Math.cos(a) * rr, -0.22, SPOTS.pond.z + Math.sin(a) * rr);
+    scene.add(pad);
+    if (i % 2 === 0) {
+      const lotus = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshLambertMaterial({ color: '#FF9EC2', flatShading: true }));
+      lotus.position.copy(pad.position).y += 0.08;
+      scene.add(lotus);
+    }
+  }
+
+  // 길: 밭 ↔ 판매대 ↔ 집, 밭 ↔ 온실
+  scene.add(pathStrip([[0, 6], [9, 7.2], [13.5, 2.5], [12.8, -8.5]], 1.6, '#D9C7A0'));
+  scene.add(pathStrip([[-4.5, 3], [-10, 0], [-14, 0.2]], 1.4, '#D9C7A0'));
+
+  // 건물 (Blender 모델)
+  add('Greenhouse', GREENHOUSE.x, GREENHOUSE.z);
+  const gx = GREENHOUSE.x, gz = GREENHOUSE.z;
+  colliders.push({ x: gx - 3.05, z: gz, hw: 0.15, hd: 4.1 }, { x: gx + 3.05, z: gz, hw: 0.15, hd: 4.1 });
+  colliders.push({ x: gx, z: gz - 4.05, hw: 3.1, hd: 0.15 });
+  colliders.push({ x: gx - 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 }, { x: gx + 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 });
+  colliders.push({ x: gx - 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 }, { x: gx + 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 });
+
+  add('House', SPOTS.house.x, SPOTS.house.z);
+  colliders.push({ x: SPOTS.house.x, z: SPOTS.house.z, hw: 2.6, hd: 2.1 });
+  add('Stall', SPOTS.stall.x, SPOTS.stall.z);
+  colliders.push({ x: SPOTS.stall.x, z: SPOTS.stall.z, hw: 1.45, hd: 0.65 });
+  add('Bouquet', SPOTS.stall.x + 0.9, SPOTS.stall.z + 0.1).position.y = 0.98;
+  add('Cooler', SPOTS.cooler.x, SPOTS.cooler.z);
+  colliders.push({ x: SPOTS.cooler.x, z: SPOTS.cooler.z, hw: 1.15, hd: 0.95 });
+  add('Well', SPOTS.well.x, SPOTS.well.z);
+  colliders.push({ x: SPOTS.well.x, z: SPOTS.well.z, r: 0.8 });
+  const mill = add('Windmill', SPOTS.windmill.x, SPOTS.windmill.z, -0.5);
+  animated.blades = mill.getObjectByName('WindmillBlades');
+  colliders.push({ x: SPOTS.windmill.x, z: SPOTS.windmill.z, r: 1.5 });
+  add('Sign', -4.6, 4.2, 0.3);
+  add('WateringCan', -5.2, 6.1, 1.2);
+
+  // 밭 울타리 (뒤쪽 · 양옆)
+  const fx0 = FIELD.x - 1.0, fx1 = FIELD.x + (FIELD.cols - 1) * FIELD.gap + 1.0;
+  const fz0 = FIELD.z - 1.0;
+  for (let x = fx0 + 1; x < fx1; x += 2) add('Fence', x, fz0);
+  for (let z = fz0 + 1; z < FIELD.z + (FIELD.rows - 1) * FIELD.gap; z += 2) {
+    add('Fence', fx0, z, Math.PI / 2);
+    add('Fence', fx1, z, Math.PI / 2);
+  }
+
+  // 나무 · 덤불 · 바위: 농장 바깥 고리에 흩뿌림
+  const rand = mulberry(7);
+  const keepOut = [
+    [0, 2, 8], [GREENHOUSE.x, GREENHOUSE.z, 6], [SPOTS.house.x, SPOTS.house.z, 5], [SPOTS.stall.x, SPOTS.stall.z, 4],
+    [SPOTS.cooler.x, SPOTS.cooler.z, 3], [SPOTS.well.x, SPOTS.well.z, 2.5], [SPOTS.windmill.x, SPOTS.windmill.z, 4],
+    [SPOTS.pond.x, SPOTS.pond.z, 6.5], [9, 7.2, 2.5], [13.5, 2.5, 2], [-10, 0, 2],
+  ];
+  const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
+  for (let i = 0; i < 140; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 14 + rand() * 70;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!free(x, z)) continue;
+    const kind = r > 34 ? (rand() < 0.65 ? 'Pine' : 'Tree') : rand() < 0.55 ? 'Tree' : rand() < 0.6 ? 'Bush' : 'Rock';
+    const s = 0.8 + rand() * 0.6;
+    add(kind, x, z, rand() * 6.28, s);
+    if (kind === 'Tree' || kind === 'Pine') colliders.push({ x, z, r: 0.35 * s });
+    else if (kind === 'Rock') colliders.push({ x, z, r: 0.6 * s });
+  }
+  // 들꽃
+  const wild = ['#FFFFFF', '#FFD23F', '#C9A3FF', '#FF9EC2'].map((c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+  const wildGeo = new THREE.IcosahedronGeometry(0.06, 0);
+  for (let i = 0; i < 260; i++) {
+    const a = rand() * 6.28, r = 9 + rand() * 30;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!free(x, z)) continue;
+    const m = new THREE.Mesh(wildGeo, wild[i % 4]);
+    m.position.set(x, heightAt(x, z) + 0.08, z);
+    scene.add(m);
+  }
+
+  // 구름
+  for (let i = 0; i < 9; i++) {
+    const c = add('Cloud', -80 + rand() * 160, -70 + rand() * 120, rand() * 3, 1 + rand() * 1.2);
+    c.position.y = 22 + rand() * 10;
+    c.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+    animated.clouds.push(c);
+  }
+
+  return { colliders, animated };
+}
+
+export function setupLights(scene) {
+  const hemi = new THREE.HemisphereLight('#DDF1FF', '#7A9A55', 1.4);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#FFF4DC', 2.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  const s = sun.shadow.camera;
+  s.left = -28; s.right = 28; s.top = 28; s.bottom = -28; s.near = 1; s.far = 120;
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+  return { hemi, sun };
+}
+
+export function mulberry(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

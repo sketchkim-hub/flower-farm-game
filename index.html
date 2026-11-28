@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>꽃길농장</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="loading"><div class="logo">🌷 꽃길농장</div><div id="loadmsg">모델을 불러오는 중…</div></div>
+
+<div id="hud" hidden>
+  <div id="topleft" class="card">
+    <div id="date">봄 1일 (월)</div>
+    <div class="row"><span id="clock">06:00</span><span id="weather">☀️</span></div>
+    <div id="gold">💰 200</div>
+  </div>
+  <div id="topright" class="card">
+    <div class="row"><b id="lvl">Lv.1</b><button id="btnSkills" class="pill">스킬 <span id="sp" class="badge">1</span> <kbd>K</kbd></button></div>
+    <div class="bar"><i id="xpbar"></i></div>
+    <div class="row small"><button id="btnBag" class="pill">가방 <kbd>B</kbd></button><button id="btnHelp" class="pill">도움말 <kbd>H</kbd></button></div>
+  </div>
+  <div id="prompt" hidden></div>
+  <div id="toasts"></div>
+
+  <div id="bottom">
+    <div id="meters" class="card">
+      <div class="meter"><span>⚡</span><div class="bar"><i id="stam"></i></div></div>
+      <div class="meter"><span>💧</span><div class="bar water"><i id="waterbar"></i></div></div>
+    </div>
+    <div id="toolbar"></div>
+    <div id="actives"></div>
+  </div>
+
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="tbtns"><button id="tUse">사용</button><button id="tAct">E</button></div>
+  </div>
+</div>
+
+<div id="panel" hidden>
+  <div class="panel-inner card">
+    <button id="panelClose" aria-label="닫기">✕</button>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

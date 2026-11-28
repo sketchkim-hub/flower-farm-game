@@ -1,0 +1,713 @@
+"""꽃길농장 (화훼 절화 농장 게임) 3D 에셋 — Blender bpy 로우폴리 모델링 + GLB 내보내기
+
+사용법:
+  python3 blender/flowerfarm3d.py export  public/models   # GLB 3개 내보내기
+  python3 blender/flowerfarm3d.py concept out/concept.png      # 내보내기 + 컨셉 시트 렌더 (Cycles CPU)
+
+내보내는 파일
+  farmer.glb       농부 캐릭터 '하나'. 팔·다리·머리는 관절 위치에 원점이 있는 노드라 게임에서 회전시켜 걷기/작업 모션을 만듭니다.
+  flowers.glb      절화 6종 × 성장 4단계 (노드 이름: rose_0 … gerbera_3)
+                   0 새싹 · 1 생장 · 2 봉오리(절화 수확 적기) · 3 만개
+  environment.glb  온실, 농가, 풍차(+날개), 판매대, 저온 저장고, 나무, 침엽수, 덤불, 바위, 울타리, 구름, 물뿌리개, 꽃다발
+
+환경변수 RES=가로x세로, SAMPLES=n
+Blender 좌표(Z 위, 정면 = -Y)는 glTF 내보내기에서 Y 위, 정면 = +Z로 바뀝니다.
+"""
+import bpy, math, os, sys, random
+from mathutils import Vector, Matrix
+
+MODE = sys.argv[1] if len(sys.argv) > 1 else "export"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "public/models"
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+col = scene.collection
+rnd = random.Random(11)
+
+# ───────────────────────── 재질 (팔레트) ─────────────────────────
+def hexrgb(h):
+    h = h.lstrip("#")
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return [((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c] + [1]
+
+_mats = {}
+def M(name, hexc, rough=0.8, metal=0.0, alpha=1.0, emit=0.0):
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = hexrgb(hexc)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    if alpha < 1:
+        b.inputs["Alpha"].default_value = alpha
+        try:
+            m.surface_render_method = "BLENDED"
+        except Exception:
+            pass
+    if emit:
+        b.inputs["Emission Color"].default_value = hexrgb(hexc)
+        b.inputs["Emission Strength"].default_value = emit
+    _mats[name] = m
+    return m
+
+SKIN = M("skin", "#F2C6A0")
+CHEEK = M("cheek", "#F29B8F")
+HAIR = M("hair", "#5A3A2A")
+EYE = M("eye", "#2B2320", 0.3)
+SHIRT = M("shirt", "#F6EBD9")
+APRON = M("apron", "#5E8C61")
+PANTS = M("pants", "#3E5C8A")
+BOOT = M("boot", "#7A4E2D")
+STRAW = M("straw", "#E8C77A")
+BAND = M("band", "#D9546E")
+STEEL = M("steel", "#C8CDD2", 0.3, 0.9)
+HANDLE = M("handle", "#E0533D", 0.5)
+
+STEM = M("stem", "#4F8A3C")
+LEAF = M("leaf", "#6BAA4A")
+LEAF_D = M("leaf_dark", "#3F7A35")
+SPROUT = M("sprout", "#8CCB5E")
+SOIL = M("soil", "#6B4A32")
+
+WOOD = M("wood", "#A8754A")
+WOOD_D = M("wood_dark", "#7A5233")
+PLANK = M("plank", "#D9B48A")
+WHITE = M("white", "#F4F1EA")
+ROOF = M("roof", "#C2523F")
+ROOF2 = M("roof_teal", "#3E8C8C")
+GLASS = M("glass", "#BFE3F0", 0.05, 0.0, alpha=0.35)
+FRAME = M("frame", "#EDEDED", 0.4, 0.2)
+STONE = M("stone", "#9AA0A6")
+STONE_D = M("stone_dark", "#767C82")
+FOLI = M("foliage", "#5FA24A")
+FOLI2 = M("foliage2", "#7DBA55")
+PINE = M("pine", "#2F6E46")
+TRUNK = M("trunk", "#7B5638")
+CLOUD = M("cloud", "#FFFFFF", 1.0)
+CAN = M("can", "#4FA3C7", 0.35, 0.4)
+AWN = M("awning", "#F2A93B")
+PAPER = M("paper", "#F4E3C8")
+RIBBON = M("ribbon", "#D9546E")
+LAMP = M("lamp", "#FFE7A3", 0.5, emit=2.0)
+
+# ───────────────────────── 기본 도형 ─────────────────────────
+def _finish(o, m, name, parent, smooth=False):
+    o.name = name
+    o.data.name = name
+    if m:
+        o.data.materials.append(m)
+    for p in o.data.polygons:
+        p.use_smooth = smooth
+    if parent:
+        parent_keep(o, parent)
+    return o
+
+def parent_keep(o, parent):
+    bpy.context.view_layer.update()
+    mw = o.matrix_world.copy()
+    o.parent = parent
+    o.matrix_world = mw
+
+def _apply(o, rot, scl):
+    o.rotation_euler = rot
+    o.scale = scl
+    bpy.context.view_layer.update()
+    o.data.transform(Matrix.LocRotScale(None, o.rotation_euler.to_quaternion(), o.scale))
+    o.rotation_euler = (0, 0, 0)
+    o.scale = (1, 1, 1)
+
+def box(name, size, loc, m, rot=(0, 0, 0), parent=None):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    o = bpy.context.object
+    _apply(o, rot, size)
+    return _finish(o, m, name, parent)
+
+def cyl(name, r, depth, loc, m, rot=(0, 0, 0), parent=None, verts=8, r2=None):
+    if r2 is None:
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=depth, location=loc, vertices=verts)
+    else:
+        bpy.ops.mesh.primitive_cone_add(radius1=r, radius2=r2, depth=depth, location=loc, vertices=verts)
+    o = bpy.context.object
+    _apply(o, rot, (1, 1, 1))
+    return _finish(o, m, name, parent)
+
+def ball(name, r, loc, m, scl=(1, 1, 1), rot=(0, 0, 0), parent=None, sub=1, smooth=False):
+    bpy.ops.mesh.primitive_ico_sphere_add(radius=r, subdivisions=sub, location=loc)
+    o = bpy.context.object
+    _apply(o, rot, scl)
+    return _finish(o, m, name, parent, smooth)
+
+def empty(name, loc=(0, 0, 0), parent=None):
+    e = bpy.data.objects.new(name, None)
+    col.objects.link(e)
+    e.location = loc
+    if parent:
+        parent_keep(e, parent)
+    return e
+
+def pivot_mesh(o, pivot):
+    """메시 모양은 그대로 두고 원점만 pivot(월드 좌표)으로 옮김 — 관절 회전용"""
+    bpy.context.view_layer.update()
+    pivot = Vector(pivot)
+    off = o.matrix_world.translation - pivot
+    o.data.transform(Matrix.Translation(off))
+    o.matrix_world.translation = pivot
+
+def tilt_toward(direction):
+    """+Z 축을 direction 방향으로 돌리는 오일러"""
+    return Vector((0, 0, 1)).rotation_difference(Vector(direction).normalized()).to_euler()
+
+def petal(name, length, width, base, direction, m, parent, thick=0.25):
+    """꽃잎: 납작한 타원체, base 에서 direction 쪽으로 뻗음"""
+    d = Vector(direction).normalized()
+    c = Vector(base) + d * (length / 2)
+    return ball(name, 0.5, c, m, scl=(width, width * thick, length), rot=tilt_toward(d), parent=parent, sub=1)
+
+# ───────────────────────── 캐릭터: 농부 '하나' ─────────────────────────
+def build_farmer():
+    root = empty("Farmer")
+    body = empty("Body", (0, 0, 0.78), root)          # 몸통 (숨쉬기 · 기울이기)
+    # 다리 (원점 = 엉덩이 관절)
+    for side, x in (("L", 0.11), ("R", -0.11)):
+        leg = cyl(f"Leg{side}", 0.075, 0.5, (x, 0, 0.48), PANTS, parent=root)
+        pivot_mesh(leg, (x, 0, 0.74))
+        cyl(f"Boot{side}", 0.085, 0.14, (x, 0, 0.12), BOOT, parent=leg)
+        box(f"Toe{side}", (0.15, 0.2, 0.08), (x, -0.05, 0.04), BOOT, parent=leg)
+    # 몸통
+    cyl("Torso", 0.2, 0.42, (0, 0, 0.98), SHIRT, parent=body, verts=10, r2=0.17)
+    cyl("Hips", 0.21, 0.14, (0, 0, 0.78), PANTS, parent=body, verts=10)
+    box("Apron", (0.3, 0.04, 0.46), (0, -0.19, 0.86), APRON, parent=body)
+    box("ApronPocket", (0.18, 0.02, 0.1), (0, -0.215, 0.76), M("apron_pocket", "#4C7550"), parent=body)
+    box("StrapL", (0.04, 0.02, 0.28), (0.1, -0.17, 1.12), APRON, rot=(0.15, 0, 0), parent=body)
+    box("StrapR", (0.04, 0.02, 0.28), (-0.1, -0.17, 1.12), APRON, rot=(0.15, 0, 0), parent=body)
+    # 팔 (원점 = 어깨)
+    for side, x in (("L", 0.25), ("R", -0.25)):
+        arm = cyl(f"Arm{side}", 0.06, 0.4, (x, 0, 0.97), SHIRT, parent=body)
+        pivot_mesh(arm, (x, 0, 1.15))
+        ball(f"Hand{side}", 0.065, (x, 0, 0.75), SKIN, parent=arm)
+        if side == "R":   # 오른손: 전정가위 (절화용)
+            sh = empty("Shears", (x, -0.04, 0.72), arm)
+            cyl("ShearBladeA", 0.012, 0.16, (x - 0.01, -0.09, 0.66), STEEL, rot=(0.9, 0, 0.12), parent=sh, verts=4)
+            cyl("ShearBladeB", 0.012, 0.16, (x + 0.01, -0.09, 0.66), STEEL, rot=(0.9, 0, -0.12), parent=sh, verts=4)
+            cyl("ShearGrip", 0.02, 0.1, (x, -0.01, 0.74), HANDLE, rot=(0.9, 0, 0), parent=sh, verts=6)
+    # 머리 (원점 = 목) — 2.5등신 귀여운 비율
+    head = empty("Head", (0, 0, 1.2), body)
+    cyl("Neck", 0.06, 0.08, (0, 0, 1.22), SKIN, parent=head)
+    ball("Face", 0.24, (0, 0, 1.45), SKIN, scl=(1, 0.95, 1.0), parent=head, sub=2, smooth=True)
+    ball("HairBack", 0.25, (0, 0.04, 1.49), HAIR, scl=(1.02, 0.95, 0.95), parent=head, sub=2, smooth=True)
+    box("Bangs", (0.38, 0.1, 0.1), (0, -0.17, 1.6), HAIR, rot=(0.35, 0, 0), parent=head)
+    for s in (1, -1):   # 땋은 머리
+        ball(f"Braid{'L' if s > 0 else 'R'}", 0.07, (s * 0.22, 0.05, 1.28), HAIR, scl=(1, 1, 1.6), parent=head)
+        ball(f"BraidTie{'L' if s > 0 else 'R'}", 0.03, (s * 0.22, 0.05, 1.17), BAND, parent=head)
+        ball(f"Eye{'L' if s > 0 else 'R'}", 0.035, (s * 0.085, -0.215, 1.45), EYE, scl=(1, 0.5, 1.3), parent=head)
+        ball(f"Cheek{'L' if s > 0 else 'R'}", 0.035, (s * 0.14, -0.2, 1.38), CHEEK, scl=(1.2, 0.4, 0.7), parent=head)
+    box("Mouth", (0.05, 0.01, 0.012), (0, -0.235, 1.36), M("mouth", "#B5524A"), parent=head)
+    # 밀짚모자 + 꽃 장식
+    cyl("HatBrim", 0.42, 0.03, (0, 0, 1.66), STRAW, parent=head, verts=16)
+    cyl("HatTop", 0.21, 0.18, (0, 0, 1.76), STRAW, parent=head, verts=16, r2=0.18)
+    cyl("HatBand", 0.215, 0.05, (0, 0, 1.7), BAND, parent=head, verts=16)
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        petal(f"HatFlower{k}", 0.07, 0.05, (0.2, -0.08, 1.72), (0, -0.4 + math.cos(a), math.sin(a)), M("hatflower", "#FFFFFF"), head)
+    ball("HatFlowerC", 0.025, (0.215, -0.09, 1.72), M("pollen", "#F6C445"), parent=head)
+    return root
+
+# ───────────────────────── 절화 6종 × 4단계 ─────────────────────────
+SPECIES = {
+    #           꽃색          보조색       줄기길이
+    "rose":     ("#D7263D", "#A3162B", 0.75),
+    "tulip":    ("#FF8FAB", "#FFD1DC", 0.5),
+    "sunflower": ("#F7C531", "#6B3E1E", 1.1),
+    "lily":     ("#FFF7F0", "#F4A6B8", 0.85),
+    "chrysanthemum": ("#F2A541", "#E07A2E", 0.6),
+    "gerbera":  ("#FF6B3D", "#3A2A1A", 0.55),
+}
+
+def leaves_on(stem_base, h, parent, n, m=LEAF, size=0.12, start=0.2):
+    for k in range(n):
+        t = start + (1 - start) * (k + 0.5) / n * 0.7
+        a = k * 2.4 + rnd.uniform(-0.3, 0.3)
+        d = Vector((math.cos(a), math.sin(a), 0.6))
+        petal(f"leaf", size * 2, size * 0.8, Vector(stem_base) + Vector((0, 0, h * t)), d, m, parent, thick=0.15)
+
+def flower_head(sp, stage, top, parent):
+    c1, c2, _ = SPECIES[sp]
+    m1, m2 = M(f"{sp}_a", c1, 0.6), M(f"{sp}_b", c2, 0.7)
+    top = Vector(top)
+    bud = stage == 2
+    if sp == "rose":
+        if bud:
+            ball("bud", 0.05, top + Vector((0, 0, 0.04)), m1, scl=(0.8, 0.8, 1.3), parent=parent)
+            for k in range(3):
+                a = k * 2.09
+                petal("sepal", 0.06, 0.03, top, (math.cos(a), math.sin(a), 1.4), LEAF_D, parent)
+        else:
+            for ring, (n, r, up) in enumerate(((5, 0.07, 0.5), (4, 0.045, 1.2), (3, 0.02, 2.5))):
+                for k in range(n):
+                    a = 2 * math.pi * k / n + ring * 0.6
+                    petal("petal", 0.09 - ring * 0.015, 0.07 - ring * 0.01, top + Vector((0, 0, ring * 0.02)),
+                          (math.cos(a) * r * 10, math.sin(a) * r * 10, up), m1 if ring else m2, parent, thick=0.3)
+            ball("core", 0.025, top + Vector((0, 0, 0.06)), m1, parent=parent)
+    elif sp == "tulip":
+        open_ = 0.25 if bud else 0.8
+        for k in range(6):
+            a = 2 * math.pi * k / 6
+            petal("petal", 0.11 if not bud else 0.09, 0.06, top, (math.cos(a) * open_, math.sin(a) * open_, 1.5),
+                  m1 if k % 2 else m2 if not bud else m1, parent, thick=0.35)
+    elif sp == "sunflower":
+        f = empty("face", top, parent)
+        f.rotation_euler = (0.6, 0, 0)      # 꽃머리를 앞(-Y)으로 기울임
+        if bud:
+            ball("bud", 0.08, (0, 0, 0.03), LEAF_D, scl=(1, 1, 0.6), parent=None).parent = f
+            for k in range(8):
+                a = 2 * math.pi * k / 8
+                p = petal("petal", 0.06, 0.03, (math.cos(a) * 0.05, math.sin(a) * 0.05, 0.03), (math.cos(a), math.sin(a), 1.5), m1, None)
+                p.parent = f
+        else:
+            cyl("disk", 0.11, 0.04, (0, 0, 0.03), m2, verts=14).parent = f
+            for k in range(16):
+                a = 2 * math.pi * k / 16
+                p = petal("petal", 0.12, 0.05, (math.cos(a) * 0.1, math.sin(a) * 0.1, 0.03), (math.cos(a), math.sin(a), 0.15), m1, None, thick=0.2)
+                p.parent = f
+        for o in f.children:
+            o.matrix_parent_inverse.identity()
+    elif sp == "lily":
+        if bud:
+            for k, a in enumerate((0, 2.1, 4.2)):
+                b = petal("bud", 0.16, 0.05, top, (math.cos(a) * 0.5, math.sin(a) * 0.5, 1), M("lily_bud", "#E8F2D0", 0.6), parent, thick=0.9)
+        else:
+            for k in range(6):
+                a = 2 * math.pi * k / 6
+                petal("petal", 0.17, 0.07, top, (math.cos(a), math.sin(a), 0.7), m1, parent, thick=0.2)
+                petal("stripe", 0.1, 0.02, top + Vector((0, 0, 0.01)), (math.cos(a), math.sin(a), 0.75), m2, parent, thick=0.5)
+            for k in range(5):
+                a = 2 * math.pi * k / 5
+                ball("anther", 0.012, top + Vector((math.cos(a) * 0.04, math.sin(a) * 0.04, 0.1)), M("anther", "#B5532E"), parent=parent)
+    elif sp == "chrysanthemum":
+        if bud:
+            ball("bud", 0.045, top + Vector((0, 0, 0.03)), LEAF_D, scl=(1, 1, 0.85), parent=parent)
+            ball("budtip", 0.03, top + Vector((0, 0, 0.06)), m1, parent=parent)
+        else:
+            for ring in range(3):
+                n = 12 - ring * 3
+                for k in range(n):
+                    a = 2 * math.pi * k / n + ring * 0.3
+                    petal("petal", 0.08 - ring * 0.015, 0.025, top + Vector((0, 0, ring * 0.015)),
+                          (math.cos(a), math.sin(a), 0.3 + ring * 0.9), m1 if ring != 1 else m2, parent, thick=0.4)
+    elif sp == "gerbera":
+        if bud:
+            ball("bud", 0.04, top + Vector((0, 0, 0.02)), LEAF_D, scl=(1, 1, 0.6), parent=parent)
+            for k in range(6):
+                a = 2 * math.pi * k / 6
+                petal("tip", 0.04, 0.02, top + Vector((0, 0, 0.02)), (math.cos(a) * 0.4, math.sin(a) * 0.4, 1), m1, parent)
+        else:
+            cyl("disk", 0.035, 0.03, top + Vector((0, 0, 0.01)), m2, verts=10, parent=parent)
+            for k in range(14):
+                a = 2 * math.pi * k / 14
+                petal("petal", 0.1, 0.035, top, (math.cos(a), math.sin(a), 0.12), m1, parent, thick=0.15)
+
+def build_flower(sp, stage):
+    _, _, H = SPECIES[sp]
+    root = empty(f"{sp}_{stage}")
+    # 한 칸(1m)에 3포기 — 위치를 조금씩 흩뜨림
+    spots = [(-0.18, -0.12), (0.18, -0.08), (0.0, 0.18)]
+    if stage == 0:
+        for k, (x, y) in enumerate(spots):
+            for j in range(2):
+                a = j * math.pi + k
+                petal("sprout", 0.1, 0.06, (x, y, 0.02), (math.cos(a), math.sin(a), 1.2), SPROUT, root, thick=0.2)
+        return root
+    grow = {1: 0.55, 2: 1.0, 3: 1.0}[stage]
+    for k, (x, y) in enumerate(spots):
+        h = H * grow * rnd.uniform(0.9, 1.08)
+        lean = Vector((rnd.uniform(-0.06, 0.06), rnd.uniform(-0.06, 0.06), 0))
+        top = Vector((x, y, h)) + lean
+        d = top - Vector((x, y, 0))
+        cyl("stem", 0.012 if sp != "sunflower" else 0.02, d.length, Vector((x, y, 0)) + d / 2, STEM,
+            rot=tilt_toward(d), parent=root, verts=5)
+        if sp == "tulip":
+            for j in range(2):
+                a = j * math.pi + k
+                petal("leaf", h * 0.6, 0.07, (x, y, 0.02), (math.cos(a) * 0.25, math.sin(a) * 0.25, 1), LEAF, root, thick=0.15)
+        elif sp == "gerbera":
+            for j in range(4):
+                a = j * math.pi / 2 + k
+                petal("leaf", 0.18, 0.08, (x, y, 0.02), (math.cos(a), math.sin(a), 0.35), LEAF_D, root, thick=0.12)
+        else:
+            leaves_on((x, y, 0), h, root, 3 if stage == 1 else 4, LEAF if k % 2 else LEAF_D,
+                      size=0.1 if sp != "sunflower" else 0.16)
+        if stage >= 2:
+            flower_head(sp, stage, top, root)
+        else:
+            ball("tip", 0.018, top, SPROUT, parent=root)
+    return root
+
+# ───────────────────────── 풍경 · 건물 · 소품 ─────────────────────────
+def build_greenhouse():
+    root = empty("Greenhouse")
+    W, D, Hw = 6.0, 8.0, 2.2
+    box("Base", (W + 0.2, D + 0.2, 0.25), (0, 0, 0.12), STONE, parent=root)
+    # 아치형 지붕: 늑재 + 유리판
+    n = 8
+    for i in range(n + 1):
+        y = -D / 2 + D * i / n
+        for s in (1, -1):
+            cyl("post", 0.05, Hw, (s * W / 2, y, 0.25 + Hw / 2), FRAME, parent=root, verts=6)
+        for k in range(8):
+            a0, a1 = math.pi * k / 8, math.pi * (k + 1) / 8
+            p0 = Vector((math.cos(a0) * W / 2, y, 0.25 + Hw + math.sin(a0) * 1.4))
+            p1 = Vector((math.cos(a1) * W / 2, y, 0.25 + Hw + math.sin(a1) * 1.4))
+            d = p1 - p0
+            cyl("rib", 0.04, d.length, (p0 + p1) / 2, FRAME, rot=tilt_toward(d), parent=root, verts=6)
+    for k in range(8):
+        a = math.pi * (k + 0.5) / 8
+        p = Vector((math.cos(a) * W / 2 * 0.99, 0, 0.25 + Hw + math.sin(a) * 1.4 * 0.99))
+        seg = math.pi * W / 2 / 8 * 1.05
+        box("roofglass", (seg, D, 0.02), p, GLASS, rot=(0, -(a - math.pi / 2) if a < 0 else (math.pi / 2 - a), 0), parent=root)
+    for s in (1, -1):
+        box("wallglass", (0.02, D, Hw), (s * W / 2, 0, 0.25 + Hw / 2), GLASS, parent=root)
+    box("backglass", (W, 0.02, Hw), (0, D / 2, 0.25 + Hw / 2), GLASS, parent=root)
+    # 앞쪽: 문틀 (열린 입구)
+    for s in (1, -1):
+        box("frontglass", (W / 2 - 0.8, 0.02, Hw), (s * (W / 4 + 0.4), -D / 2, 0.25 + Hw / 2), GLASS, parent=root)
+        cyl("doorpost", 0.06, Hw, (s * 0.8, -D / 2, 0.25 + Hw / 2), FRAME, parent=root, verts=6)
+    box("doortop", (1.6, 0.1, 0.12), (0, -D / 2, 0.25 + Hw), FRAME, parent=root)
+    # 실내 재배 베드 2줄 + 행잉 램프
+    for x in (-1.6, 1.6):
+        box("bed", (1.4, D - 1.6, 0.35), (x, 0.4, 0.42), WOOD_D, parent=root)
+        box("bedsoil", (1.3, D - 1.7, 0.05), (x, 0.4, 0.6), SOIL, parent=root)
+        for y in (-1.5, 0.5, 2.5):
+            cyl("lampcord", 0.01, 1.0, (x, y, 2.9), STONE_D, parent=root, verts=4)
+            cyl("lamp", 0.18, 0.12, (x, y, 2.35), LAMP, parent=root, verts=10, r2=0.08)
+    return root
+
+def build_house():
+    root = empty("House")
+    box("Walls", (5, 4, 2.6), (0, 0, 1.3), WHITE, parent=root)
+    box("Found", (5.2, 4.2, 0.3), (0, 0, 0.15), STONE_D, parent=root)
+    for s in (1, -1):
+        box("roof", (5.6, 2.55, 0.15), (0, s * 1.05, 3.25), ROOF, rot=(s * math.radians(-35), 0, 0), parent=root)
+    # 박공 (양쪽 삼각 벽)
+    me = bpy.data.meshes.new("gable")
+    v = []
+    for x in (-2.5, 2.5):
+        v += [(x, -2.0, 2.6), (x, 2.0, 2.6), (x, 0.0, 2.6 + 2.0 * math.tan(math.radians(35)))]
+    me.from_pydata(v, [], [(0, 1, 2), (3, 5, 4), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)])
+    g = bpy.data.objects.new("gable", me)
+    col.objects.link(g)
+    _finish(g, WHITE, "gable", root)
+    box("Door", (0.9, 0.08, 1.7), (0.8, -2.02, 0.95), WOOD_D, parent=root)
+    ball("Knob", 0.04, (1.1, -2.08, 0.95), M("brass", "#D4A940", 0.3, 0.8), parent=root)
+    for x in (-1.3,):
+        box("Window", (1.0, 0.08, 0.9), (x, -2.02, 1.5), GLASS, parent=root)
+        box("WinFrame", (1.15, 0.06, 0.08), (x, -2.03, 1.5), WOOD, parent=root)
+        box("WinFrame2", (0.08, 0.06, 1.0), (x, -2.03, 1.5), WOOD, parent=root)
+        box("Planter", (1.1, 0.25, 0.2), (x, -2.12, 0.95), WOOD, parent=root)
+        for k in range(5):
+            ball("pflower", 0.07, (x - 0.4 + k * 0.2, -2.15, 1.1), M(f"pf{k%3}", ["#FF6B8A", "#FFD23F", "#FFFFFF"][k % 3]), parent=root)
+    box("Chimney", (0.5, 0.5, 1.2), (1.6, 0.8, 3.8), STONE, parent=root)
+    box("Porch", (2.0, 1.0, 0.15), (0.8, -2.5, 0.08), PLANK, parent=root)
+    return root
+
+def build_windmill():
+    root = empty("Windmill")
+    cyl("Tower", 1.4, 6.0, (0, 0, 3.0), WHITE, parent=root, verts=8, r2=0.9)
+    cyl("Cap", 1.1, 1.4, (0, 0, 6.7), ROOF2, parent=root, verts=8, r2=0.0)
+    box("Door", (0.8, 0.1, 1.5), (0, -1.3, 0.75), WOOD_D, rot=(0.07, 0, 0), parent=root)
+    box("Win", (0.5, 0.1, 0.6), (0, -1.05, 3.8), GLASS, rot=(0.07, 0, 0), parent=root)
+    cyl("Axle", 0.15, 0.8, (0, -1.15, 5.8), WOOD_D, rot=(math.pi / 2, 0, 0), parent=root)
+    blades = empty("WindmillBlades", (0, -1.55, 5.8), root)
+    cyl("Hub", 0.28, 0.3, (0, -1.55, 5.8), WOOD_D, rot=(math.pi / 2, 0, 0), parent=blades)
+    for k in range(4):
+        a = math.pi / 2 * k + math.pi / 4
+        d = Vector((math.cos(a), 0, math.sin(a)))
+        side = Vector((-math.sin(a), 0, math.cos(a)))
+        r = (0, math.pi / 2 - a, 0)            # 로컬 Z → 날개 방향, 로컬 X → 옆
+        c = Vector((0, -1.6, 5.8)) + d * 1.9
+        box("spar", (0.12, 0.12, 3.6), c, WOOD, rot=r, parent=blades)
+        box("sail", (0.75, 0.03, 2.7), c + d * 0.35 - side * 0.45, PLANK, rot=r, parent=blades)
+        for t in range(5):
+            box("lath", (0.85, 0.05, 0.05), c + d * (-1.0 + t * 0.68) - side * 0.43, WOOD, rot=r, parent=blades)
+    return root
+
+def build_stall():
+    """꽃 시장 판매대 (주문 게시판 + 차양)"""
+    root = empty("Stall")
+    box("Counter", (2.6, 1.0, 0.9), (0, 0, 0.45), WOOD, parent=root)
+    box("Top", (2.8, 1.15, 0.08), (0, 0, 0.94), PLANK, parent=root)
+    for x in (-1.3, 1.3):
+        for y in (-0.5, 0.5):
+            cyl("pole", 0.05, 2.4, (x, y, 1.2), WOOD_D, parent=root, verts=6)
+    for k in range(6):   # 줄무늬 차양
+        box("awn", (2.9 / 6, 1.4, 0.06), (-1.45 + 2.9 / 12 + k * 2.9 / 6, -0.1, 2.45), AWN if k % 2 else WHITE, rot=(0.25, 0, 0), parent=root)
+    for k, (x, c) in enumerate(((-0.9, "#D7263D"), (-0.3, "#FF8FAB"), (0.3, "#F7C531"), (0.9, "#FFF7F0"))):
+        cyl("bucket", 0.18, 0.3, (x, -0.2, 1.13), CAN, parent=root, verts=10, r2=0.15)
+        for j in range(5):
+            a = j * 1.25
+            ball("bunch", 0.07, (x + math.cos(a) * 0.08, -0.2 + math.sin(a) * 0.08, 1.45 + (j % 2) * 0.05), M(f"stallf{k}", c), parent=root)
+    box("Board", (1.2, 0.06, 0.8), (0, 0.55, 1.75), M("board", "#3B4A3F"), parent=root)
+    for k in range(3):
+        box("note", (0.25, 0.02, 0.3), (-0.35 + k * 0.35, 0.51, 1.75), PAPER, rot=(0, rnd.uniform(-0.1, 0.1), 0), parent=root)
+    return root
+
+def build_cooler():
+    """저온 저장고 (절화 컨디셔닝)"""
+    root = empty("Cooler")
+    box("Body", (2.2, 1.8, 2.3), (0, 0, 1.15), M("cooler", "#DDE6EC", 0.4, 0.3), parent=root)
+    box("Door", (1.0, 0.06, 1.9), (0, -0.92, 1.05), M("cooler_door", "#C2CFD8", 0.4, 0.3), parent=root)
+    box("Handle", (0.06, 0.08, 0.5), (0.4, -0.97, 1.1), STEEL, parent=root)
+    box("Unit", (1.0, 0.8, 0.4), (0, 0.2, 2.5), STONE_D, parent=root)
+    cyl("Fan", 0.3, 0.05, (0, -0.21, 2.5), M("fan", "#2B3035"), rot=(math.pi / 2, 0, 0), parent=root, verts=12)
+    box("Snow", (0.3, 0.02, 0.3), (-0.6, -0.92, 1.9), M("snowsign", "#4FA3C7", emit=0.5), parent=root)
+    return root
+
+def build_tree(name="Tree"):
+    root = empty(name)
+    cyl("trunk", 0.18, 2.0, (0, 0, 1.0), TRUNK, parent=root, verts=7, r2=0.12)
+    for k, (x, y, z, r) in enumerate(((0, 0, 2.5, 1.1), (0.6, 0.2, 2.2, 0.7), (-0.5, -0.3, 2.3, 0.75), (0.1, -0.2, 3.1, 0.7))):
+        ball("leaves", r, (x, y, z), FOLI if k % 2 == 0 else FOLI2, parent=root)
+    return root
+
+def build_pine():
+    root = empty("Pine")
+    cyl("trunk", 0.15, 1.0, (0, 0, 0.5), TRUNK, parent=root, verts=6)
+    for k in range(3):
+        cyl("cone", 1.2 - k * 0.3, 1.4, (0, 0, 1.3 + k * 0.8), PINE, parent=root, verts=7, r2=0.0)
+    return root
+
+def build_props():
+    out = []
+    b = empty("Bush"); out.append(b)
+    for k in range(4):
+        ball("b", rnd.uniform(0.35, 0.5), (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.3, 0.3), 0.3), FOLI2 if k % 2 else FOLI, parent=b)
+    for k in range(3):
+        ball("berry", 0.06, (rnd.uniform(-0.4, 0.4), -0.35, rnd.uniform(0.3, 0.6)), M("berry", "#FF6B8A"), parent=b)
+    r = empty("Rock"); out.append(r)
+    ball("r1", 0.5, (0, 0, 0.2), STONE, scl=(1.3, 1, 0.7), parent=r, sub=1)
+    ball("r2", 0.3, (0.5, 0.2, 0.1), STONE_D, scl=(1, 1, 0.8), parent=r, sub=1)
+    f = empty("Fence"); out.append(f)   # 2m 한 칸
+    for x in (-1, 1):
+        box("post", (0.12, 0.12, 0.9), (x, 0, 0.45), WOOD, parent=f)
+        box("cap", (0.16, 0.16, 0.05), (x, 0, 0.92), WOOD_D, parent=f)
+    for z in (0.35, 0.7):
+        box("rail", (2.1, 0.06, 0.1), (0, 0, z), PLANK, parent=f)
+    c = empty("Cloud"); out.append(c)
+    for k in range(5):
+        ball("puff", rnd.uniform(0.9, 1.4), (k * 1.1 - 2.2, rnd.uniform(-0.3, 0.3), rnd.uniform(-0.2, 0.3)), CLOUD, parent=c, sub=2)
+    w = empty("WateringCan"); out.append(w)
+    cyl("canbody", 0.15, 0.25, (0, 0, 0.13), CAN, parent=w, verts=10)
+    cyl("spout", 0.025, 0.3, (0, -0.22, 0.2), CAN, rot=(-0.9, 0, 0), parent=w, verts=6)
+    cyl("rose", 0.05, 0.04, (0, -0.34, 0.3), STEEL, rot=(-0.9, 0, 0), parent=w, verts=8)
+    bq = empty("Bouquet"); out.append(bq)
+    cyl("wrap", 0.17, 0.4, (0, 0, 0.2), PAPER, parent=bq, verts=8, r2=0.03)
+    cyl("bow", 0.05, 0.06, (0, 0, 0.08), RIBBON, parent=bq, verts=8)
+    for k, c in enumerate(("#D7263D", "#FF8FAB", "#F7C531", "#FFF7F0", "#F2A541", "#FF6B3D", "#D7263D")):
+        a = k * 0.9
+        rr = 0.0 if k == 0 else 0.1
+        ball("bloom", 0.07, (math.cos(a) * rr, math.sin(a) * rr, 0.45 + (0.04 if k == 0 else 0)), M(f"bq{k}", c), parent=bq)
+    s = empty("Sign"); out.append(s)
+    box("signpost", (0.1, 0.1, 1.2), (0, 0, 0.6), WOOD_D, parent=s)
+    box("signboard", (1.0, 0.08, 0.45), (0, -0.05, 1.05), PLANK, parent=s)
+    wl = empty("Well"); out.append(wl)
+    cyl("wellring", 0.7, 0.7, (0, 0, 0.35), STONE, parent=wl, verts=12)
+    cyl("water", 0.6, 0.05, (0, 0, 0.6), M("water", "#5FB3D9", 0.1), parent=wl, verts=12)
+    for x in (-0.6, 0.6):
+        box("wpost", (0.1, 0.1, 1.4), (x, 0, 1.0), WOOD, parent=wl)
+    for s_ in (1, -1):
+        box("wroof", (1.6, 0.85, 0.08), (0, s_ * 0.33, 1.85), ROOF, rot=(s_ * math.radians(-30), 0, 0), parent=wl)
+    return out
+
+# ───────────────────────── 내보내기 ─────────────────────────
+def select_tree(roots):
+    bpy.ops.object.select_all(action="DESELECT")
+    for r in roots:
+        r.select_set(True)
+        for c in r.children_recursive:
+            c.select_set(True)
+
+def merge(node, stop=(), active_name=None):
+    """node 아래의 메시를 한 덩어리로 합침 (재질별 프리미티브만 남아 드로콜이 줄어듦).
+    stop 에 있는 이름의 하위 트리(관절, 회전 날개)는 따로 둠."""
+    meshes = []
+    def walk(o):
+        for c in o.children:
+            if c.name in stop:
+                continue
+            if c.type == "MESH":
+                meshes.append(c)
+            walk(c)
+    if node.type == "MESH":
+        meshes.append(node)
+    walk(node)
+    if len(meshes) < 2:
+        return
+    active = node if node.type == "MESH" else meshes[0]
+    bpy.ops.object.select_all(action="DESELECT")
+    for m in meshes:
+        m.select_set(True)
+    bpy.context.view_layer.objects.active = active
+    kids = [c for m in meshes for c in m.children if c not in meshes]   # 합쳐질 메시에 매달린 관절 등
+    saved = [(c, c.matrix_world.copy()) for c in kids]
+    bpy.ops.object.join()
+    for c, mw in saved:
+        c.parent = active
+        c.matrix_world = mw
+    if active is not node:
+        if active.parent is not node:
+            parent_keep(active, node)
+        active.name = active_name or node.name + "Mesh"
+
+def export(roots, path):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    select_tree(roots)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True,
+                              export_yup=True, export_materials="EXPORT", export_extras=False)
+    print("exported", path, sum(1 + len(r.children_recursive) for r in roots), "objects")
+
+def build_all(out_dir):
+    farmer = build_farmer()
+    joints = ("LegL", "LegR", "ArmL", "ArmR", "Head", "Body", "Shears")
+    for n in joints:
+        merge(bpy.data.objects[n], stop=joints)
+    export([farmer], os.path.join(out_dir, "farmer.glb"))
+    flowers = [build_flower(sp, st) for sp in SPECIES for st in range(4)]
+    for f in flowers:
+        merge(f)
+    export(flowers, os.path.join(out_dir, "flowers.glb"))
+    env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
+           build_tree(), build_pine()] + build_props()
+    for e in env:
+        merge(e, stop=("WindmillBlades",))
+    merge(bpy.data.objects["WindmillBlades"])
+    export(env, os.path.join(out_dir, "environment.glb"))
+    return farmer, flowers, env
+
+# ───────────────────────── 컨셉 시트 렌더 ─────────────────────────
+def concept(path):
+    farmer, flowers, env = build_all(os.environ.get("MODELS", "public/models"))
+    envd = {e.name: e for e in env}
+    # 무대: 잔디 바닥 + 흙 두둑
+    bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, 0))
+    _finish(bpy.context.object, M("grass", "#8BC46A"), "Ground", None)
+    # 배치: 왼쪽 앞 캐릭터, 가운데 꽃 6종 × 4단계 격자, 뒤쪽 건물
+    farmer.location = (-3.2, -2.6, 0)
+    farmer.rotation_euler = (0, 0, math.radians(-20))
+    for i, f in enumerate(flowers):
+        sp, st = divmod(i, 4)
+        f.location = (-1.4 + st * 1.1, -3.4 + sp * 1.1, 0)
+        box("bed", (1.0, 1.0, 0.06), (f.location.x, f.location.y, 0.03), SOIL)
+    envd["Greenhouse"].location = (-6.5, 9, 0)
+    envd["House"].location = (4.5, 11, 0)
+    envd["House"].rotation_euler = (0, 0, math.radians(-15))
+    envd["Windmill"].location = (11, 16, 0)
+    envd["Stall"].location = (5.6, 1.5, 0)
+    envd["Stall"].rotation_euler = (0, 0, math.radians(-35))
+    envd["Cooler"].location = (6.5, 5.5, 0)
+    envd["Tree"].location = (-9, 2, 0)
+    envd["Pine"].location = (-11, 6, 0)
+    envd["Bush"].location = (-4.5, 0.8, 0)
+    envd["Rock"].location = (3.2, -3.5, 0)
+    envd["Well"].location = (-5.0, 4.0, 0)
+    envd["WateringCan"].location = (-2.5, -3.4, 0)
+    envd["Bouquet"].location = (5.2, 1.0, 1.0)
+    envd["Sign"].location = (2.6, -1.0, 0)
+    envd["Cloud"].location = (2, 30, 12)
+    envd["Fence"].location = (-1.4, -4.5, 0)
+    # 카메라 · 조명
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    col.objects.link(cam)
+    cam.location = (3.5, -15.5, 7.5)
+    target = Vector((0.5, 1.5, 1.2))
+    cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = 30
+    scene.camera = cam
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    col.objects.link(sun)
+    sun.rotation_euler = (math.radians(50), math.radians(15), math.radians(-40))
+    sun.data.energy = 3.5
+    sun.data.angle = math.radians(8)
+    world = bpy.data.worlds.new("w")
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = hexrgb("#BFE6FF")
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.0
+    w, h = (int(v) for v in os.environ.get("RES", "1600x900").split("x"))
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = int(os.environ.get("SAMPLES", 24))
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 4
+    scene.view_settings.view_transform = "AgX"
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    print("rendered", path)
+
+def studio(cam_loc, target, lens, path, bg="#FFF4E0"):
+    cam = bpy.data.objects.get("cam") or bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    if cam.name not in col.objects:
+        col.objects.link(cam)
+    cam.location = cam_loc
+    cam.rotation_euler = (Vector(target) - Vector(cam_loc)).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = lens
+    scene.camera = cam
+    if not bpy.data.objects.get("sun"):
+        sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+        col.objects.link(sun)
+        sun.rotation_euler = (math.radians(45), math.radians(10), math.radians(-35))
+        sun.data.energy = 3.2
+        sun.data.angle = math.radians(10)
+    world = scene.world or bpy.data.worlds.new("w")
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = hexrgb(bg)
+    w, h = (int(v) for v in os.environ.get("RES", "1600x900").split("x"))
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = int(os.environ.get("SAMPLES", 24))
+    scene.cycles.use_denoising = True
+    scene.view_settings.view_transform = "AgX"
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    print("rendered", path)
+
+def sheet(out_dir):
+    """디자인 시트: 캐릭터 턴어라운드 + 절화 성장 단계표"""
+    farmer, flowers, env = build_all(os.environ.get("MODELS", "public/models"))
+    for e in env:
+        e.hide_render = True
+        for c in e.children_recursive:
+            c.hide_render = True
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0))
+    _finish(bpy.context.object, M("floor", "#F3E3C3", 1.0), "Floor", None)
+    # 캐릭터 4방향 (앞 · 3/4 · 옆 · 뒤)
+    copies = [farmer]
+    for k in range(3):
+        select_tree([farmer])
+        bpy.context.view_layer.objects.active = farmer
+        bpy.ops.object.duplicate(linked=True)
+        copies.append([o for o in bpy.context.selected_objects if o.parent is None][0])
+    for k, (c, ang) in enumerate(zip(copies, (0, -40, -90, 180))):
+        c.location = (-2.4 + k * 1.6, 0, 0)
+        c.rotation_euler = (0, 0, math.radians(ang))
+    for f in flowers:
+        f.location = (100, 0, 0)
+    studio((0, -10.5, 1.5), (0, 0, 0.95), 50, os.path.join(out_dir, "sheet_farmer.png"))
+    # 절화 6종 × 4단계
+    for c in copies:
+        c.location.x += 100
+    for i, f in enumerate(flowers):
+        sp, st = divmod(i, 4)
+        f.location = (-2.1 + st * 1.4, sp * 1.3, 0)
+        box("bed", (1.1, 1.1, 0.08), (f.location.x, f.location.y, 0.04), SOIL)
+    studio((0.0, -3.2, 4.2), (0.0, 2.9, 0.35), 26, os.path.join(out_dir, "sheet_flowers.png"))
+
+if MODE == "concept":
+    concept(OUT)
+elif MODE == "sheet":
+    sheet(OUT)
+else:
+    build_all(OUT)
