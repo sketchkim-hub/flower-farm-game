@@ -605,6 +605,88 @@ def build_land_props():
     box("glasspile", (1.2, 0.9, 0.3), (1.5, 1.5, 0.15), GLASS, parent=cs)
     return out
 
+def build_carriers():
+    """수확물 운반 도구 4단계 (게임에서 수확량 상한). 정면(-Y)이 농부 쪽 손잡이"""
+    out = []
+    WICKER = M("wicker", "#C99A5B", 0.9)
+    WICKER_D = M("wicker_d", "#A57A43", 0.9)
+    TIRE = M("tire", "#2E2E30", 0.8)
+    METAL = M("metal_green", "#4E8F5A", 0.5, 0.3)
+    # 큰 꽃바구니 (팔에 거는 손바구니)
+    b = empty("Basket"); out.append(b)
+    cyl("bbody", 0.16, 0.18, (0, 0, 0.09), WICKER, verts=10, r2=0.2, parent=b)
+    for k in range(3):
+        cyl("bband", 0.165 + k * 0.012, 0.015, (0, 0, 0.04 + k * 0.05), WICKER_D, verts=10, parent=b)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.17, minor_radius=0.012, location=(0, 0, 0.19), rotation=(0, math.pi / 2, 0), major_segments=16, minor_segments=6)
+    _finish(bpy.context.object, WICKER_D, "bhandle", b)
+    # 손수레 (외바퀴)
+    w = empty("Wheelbarrow"); out.append(w)
+    cyl("tray", 0.3, 0.28, (0, 0.1, 0.45), METAL, verts=4, r2=0.44, rot=(0, 0, math.pi / 4), parent=w)
+    cyl("wheel", 0.17, 0.08, (0, 0.62, 0.17), TIRE, rot=(0, math.pi / 2, 0), verts=12, parent=w)
+    cyl("hub", 0.05, 0.1, (0, 0.62, 0.17), STEEL, rot=(0, math.pi / 2, 0), verts=8, parent=w)
+    for x in (-0.22, 0.22):
+        box("arm", (0.04, 1.2, 0.04), (x, 0.05, 0.36), WOOD_D, rot=(0.12, 0, 0), parent=w)
+        box("leg", (0.04, 0.04, 0.3), (x, -0.15, 0.18), WOOD_D, parent=w)
+        cyl("grip", 0.025, 0.14, (x, -0.58, 0.3), HANDLE, rot=(math.pi / 2, 0, 0), verts=6, parent=w)
+    # 꽃 카트 (네 바퀴 나무 수레 + 양동이)
+    c = empty("FlowerCart"); out.append(c)
+    box("deck", (0.9, 1.3, 0.06), (0, 0.3, 0.38), PLANK, parent=c)
+    for x in (-0.47, 0.47):
+        box("rail", (0.04, 1.3, 0.18), (x, 0.3, 0.5), WOOD, parent=c)
+    box("rail_b", (0.94, 0.04, 0.18), (0, 0.95, 0.5), WOOD, parent=c)
+    for x in (-0.42, 0.42):
+        for y in (-0.15, 0.75):
+            cyl("cwheel", 0.16, 0.06, (x * 1.12, y, 0.16), TIRE, rot=(0, math.pi / 2, 0), verts=12, parent=c)
+    box("tongue", (0.05, 0.6, 0.05), (0, -0.55, 0.42), WOOD_D, parent=c)
+    box("tbar", (0.5, 0.05, 0.05), (0, -0.85, 0.42), WOOD_D, parent=c)
+    for k, x in enumerate((-0.25, 0.25)):
+        cyl("cbucket", 0.14, 0.24, (x, 0.75, 0.53), CAN, verts=10, r2=0.12, parent=c)
+    # 전동 운반차 (작은 전기 트럭)
+    e = empty("ECart"); out.append(e)
+    box("chassis", (1.0, 1.9, 0.18), (0, 0.35, 0.35), M("ecart", "#3E8C8C", 0.4, 0.2), parent=e)
+    box("bedwall", (1.0, 1.1, 0.05), (0, 0.75, 0.46), M("ecart", "#3E8C8C"), parent=e)
+    for x in (-0.5, 0.5):
+        box("side", (0.04, 1.1, 0.25), (x, 0.75, 0.58), WHITE, parent=e)
+    box("back", (1.0, 0.04, 0.25), (0, 1.3, 0.58), WHITE, parent=e)
+    box("hood", (0.95, 0.6, 0.35), (0, -0.35, 0.6), M("ecart", "#3E8C8C"), parent=e)
+    box("seat", (0.8, 0.3, 0.2), (0, 0.05, 0.62), M("seat", "#3B2F2A"), parent=e)
+    box("roof", (1.0, 0.8, 0.04), (0, -0.15, 1.35), WHITE, parent=e)
+    for x in (-0.45, 0.45):
+        box("post", (0.04, 0.04, 0.6), (x, 0.2, 1.05), STEEL, parent=e)
+        box("post2", (0.04, 0.04, 0.55), (x, -0.5, 1.07), STEEL, parent=e)
+        ball("headlight", 0.06, (x * 0.8, -0.66, 0.65), LAMP, parent=e)
+        for y in (-0.3, 0.95):
+            cyl("ewheel", 0.2, 0.1, (x * 1.08, y, 0.2), TIRE, rot=(0, math.pi / 2, 0), verts=14, parent=e)
+    box("windshield", (0.9, 0.03, 0.5), (0, -0.55, 1.05), GLASS, rot=(0.25, 0, 0), parent=e)
+    box("solar", (0.9, 0.7, 0.02), (0, -0.15, 1.38), M("solar", "#2B3E66", 0.2, 0.6), parent=e)
+    return out
+
+def build_watertank():
+    """온실 물탱크: 받침대 위 파란 탱크 + 온실로 가는 배관 + 수도 밸브(빨간 손잡이, 노드 'Valve' 를 돌림)"""
+    TANK = M("tank", "#3F8FD1", 0.35, 0.1)
+    PIPE = M("pipe", "#9AA3AB", 0.4, 0.6)
+    root = empty("WaterTank")
+    for x in (-0.55, 0.55):
+        for y in (-0.55, 0.55):
+            box("tleg", (0.08, 0.08, 1.0), (x, y, 0.5), PIPE, parent=root)
+    box("tdeck", (1.3, 1.3, 0.08), (0, 0, 1.02), WOOD_D, parent=root)
+    cyl("tbody", 0.62, 1.4, (0, 0, 1.76), TANK, verts=16, parent=root)
+    cyl("tlid", 0.64, 0.08, (0, 0, 2.5), M("tank_lid", "#2F6FA8"), verts=16, parent=root)
+    for z in (1.3, 1.8, 2.25):
+        cyl("tring", 0.635, 0.04, (0, 0, z), M("tank_lid", "#2F6FA8"), verts=16, parent=root)
+    box("gauge", (0.06, 0.02, 1.0), (0, -0.63, 1.76), WHITE, parent=root)
+    # 배관: 탱크 아래 → 땅 → 온실 쪽(+Y)으로
+    cyl("p1", 0.05, 0.9, (0.3, -0.3, 0.6), PIPE, verts=8, parent=root)
+    cyl("p2", 0.05, 1.6, (0.3, 0.5, 0.15), PIPE, rot=(math.pi / 2, 0, 0), verts=8, parent=root)
+    # 밸브 (원점 = 회전축)
+    v = empty("Valve", (0.3, -0.42, 0.75), root)
+    cyl("vstem", 0.02, 0.14, (0.3, -0.49, 0.75), PIPE, rot=(math.pi / 2, 0, 0), verts=6, parent=v)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.12, minor_radius=0.02, location=(0.3, -0.56, 0.75), rotation=(math.pi / 2, 0, 0), major_segments=14, minor_segments=6)
+    _finish(bpy.context.object, HANDLE, "vwheel", v)
+    for k in range(3):
+        box("vspoke", (0.24, 0.02, 0.02), (0.3, -0.56, 0.75), HANDLE, rot=(0, k * math.pi / 3, 0), parent=v)
+    return root
+
 def build_props():
     out = []
     b = empty("Bush"); out.append(b)
@@ -705,10 +787,11 @@ def build_all(out_dir):
         merge(f)
     export(flowers, os.path.join(out_dir, "flowers.glb"))
     env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
-           build_tree(), build_pine()] + build_props() + build_land_props() + [build_wild(k) for k in WILDFLOWERS]
+           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank()] + [build_wild(k) for k in WILDFLOWERS]
     for e in env:
-        merge(e, stop=("WindmillBlades",))
+        merge(e, stop=("WindmillBlades", "Valve"))
     merge(bpy.data.objects["WindmillBlades"])
+    merge(bpy.data.objects["Valve"])
     export(env, os.path.join(out_dir, "environment.glb"))
     return farmer, flowers, env
 

@@ -70,8 +70,23 @@ export const EXPANSIONS = [
   { id: 'south', name: '남쪽 밭 매입', icon: '🧭', level: 4, cost: 80000, desc: '연못 옆 밭 18칸 (개간 필요)' },
   { id: 'gh1b', name: '온실 1호 증설', icon: '🪴', level: 5, cost: 70000, req: 'gh1', desc: '온실 1호 베드 10칸' },
   { id: 'east', name: '동쪽 언덕 밭 매입', icon: '⛰️', level: 6, cost: 150000, desc: '저온 저장고 너머 밭 16칸 (개간 필요)' },
-  { id: 'gh2', name: '온실 2호 신축', icon: '🏗️', level: 8, cost: 300000, req: 'gh1b', desc: '새 유리온실 베드 10칸 + 자동 관수 설비' },
+  { id: 'gh2', name: '온실 2호 신축', icon: '🏗️', level: 8, cost: 300000, req: 'gh1b', desc: '새 유리온실 베드 10칸' },
+  { id: 'tank1', name: '온실 1호 물탱크 설치', icon: '🛢️', level: 3, cost: 25000, req: 'gh1', desc: '수도 밸브만 열면 온실 1호 베드에 매일 아침 물이 자동 공급' },
+  { id: 'coolerPlus', name: '저온 저장고 증설', icon: '❄️', level: 4, cost: 40000, desc: '저장고 용량 150 → 400송이' },
+  { id: 'tank2', name: '온실 2호 물탱크 설치', icon: '🛢️', level: 8, cost: 40000, req: 'gh2', desc: '온실 2호 자동 급수 (밸브를 열면 매일 아침 물 공급)' },
 ];
+// 확장 목록 표시 순서 (레벨 순)
+EXPANSIONS.sort((a, b) => a.level - b.level);
+
+// 수확물 운반 도구: 가방(=들고 다닐 수 있는 송이 수) 상한. 상점 '운반 도구' 탭에서 업그레이드
+export const CARRIERS = [
+  { id: 'small', name: '작은 바구니', icon: '🧺', cap: 25, level: 1, cost: 0, model: 'Basket', scale: 0.75, desc: '처음 들고 시작하는 손바구니' },
+  { id: 'basket', name: '큰 꽃바구니', icon: '🧺', cap: 45, level: 2, cost: 8000, model: 'Basket', scale: 1.1, desc: '팔에 거는 큰 버들 바구니' },
+  { id: 'barrow', name: '손수레', icon: '🛒', cap: 90, level: 3, cost: 30000, model: 'Wheelbarrow', desc: '외바퀴 수레. 뒤에 끌고 다녀요' },
+  { id: 'cart', name: '꽃 카트', icon: '🛻', cap: 150, level: 5, cost: 80000, model: 'FlowerCart', desc: '양동이를 실은 네 바퀴 나무 수레' },
+  { id: 'ecart', name: '전동 운반차', icon: '🚙', cap: 250, level: 7, cost: 200000, model: 'ECart', desc: '태양광 지붕을 단 작은 전기 트럭' },
+];
+export const TANK_CAP = 120; // 물탱크 용량 (베드 1칸 하루 = 1)
 
 export const QUALITY = {
   1: { label: '★', mult: 0.6 },
@@ -83,7 +98,7 @@ export const TOOLS = [
   { id: 'hoe', name: '괭이', icon: '⛏️', key: '1', desc: '잔디를 갈아 밭을 만들고, 새로 산 땅의 돌·잡초를 개간합니다' },
   { id: 'seed', name: '씨앗', icon: '🌰', key: '2', desc: '갈아 둔 밭에 씨앗을 심습니다 ([ ] 로 품종 변경)' },
   { id: 'can', name: '물뿌리개', icon: '🚿', key: '3', desc: '물을 줍니다 (우물에서 채우기)' },
-  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '수확량 +1 송이' },
+  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '한 칸에 뿌리면 그 칸 수확량 +1송이 (주황 알갱이 표시). 영양제(🧴 성장 +1일, 가방에서 사용)와 달라요' },
   { id: 'shears', name: '전정가위', icon: '✂️', key: '5', desc: '꽃을 잘라 수확합니다' },
 ];
 
@@ -95,7 +110,7 @@ export const PASSIVES = {
   floristry: { name: '플로리스트', icon: '💐', max: 3, desc: (l) => `꽃다발 가치 +${l * 20}%` },
   bargain: { name: '시장 협상', icon: '💰', max: 3, desc: (l) => `판매 가격 +${l * 10}%` },
   postHarvest: { name: '선도 유지', icon: '❄️', max: 3, desc: (l) => `하루 선도 감소 ${[25, 18, 12, 6][l]}% (저장고는 ${[5, 4, 2, 0][l]}%)` },
-  greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['기본', '온실 꽃 하루 더 자랄 확률 +15%', '온실 성장 확률 +30%', '온실 성장 +30% · 모든 온실 자동 관수'][l] },
+  greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['기본', '온실 꽃 하루 더 자랄 확률 +15%', '온실 성장 확률 +30%', '온실 성장 +30% · 물탱크 하루 보충량 2배'][l] },
   clearing: { name: '개간', icon: '🪓', max: 3, desc: (l) => `돌·잡초 정리 체력 ${[4, 3, 2, 1][l]}${l >= 2 ? ' · 정리하면 바로 갈린 밭' : ''}${l >= 3 ? ' · 앞쪽 3칸 한 번에' : ''}` },
   foraging: { name: '들꽃 채집', icon: '🧺', max: 3, desc: (l) => `들꽃 채취 +${l}송이 · 다시 피는 데 ${[3, 3, 2, 2][l]}일${l >= 3 ? ' · 들꽃 ★★★' : ''}` },
   stamina: { name: '체력 단련', icon: '💪', max: 3, desc: (l) => `최대 체력 ${100 + l * 25}` },

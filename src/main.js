@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
-  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS,
+  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP,
 } from './data.js';
-import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, greenhouseColliders } from './world.js';
+import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline,
@@ -50,7 +50,8 @@ function freshState() {
     day: 0, minutes: 360, gold: 20000, xp: 0, level: 1, sp: 1,
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
-    bag: {}, cooler: {}, bouquets: [],
+    bag: {}, cooler: {}, bouquets: [], carrier: 'small',
+    tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
     coop: { week: 0, total: 0, mine: 0, members: null, claimed: false }, giftDay: -1, forecastDay: -1,
@@ -64,6 +65,17 @@ const maxWater = () => (P('irrigation') >= 3 ? 40 : 20);
 const season = () => Math.floor(S.day / DAYS_PER_SEASON) % 4;
 const landOwned = (land) => land === 'base' || !!S.owned[land];
 const gh1Beds = () => (S.owned.gh1b ? 10 : S.owned.gh1 ? 6 : 0);
+// 들고 다니는 양: 운반 도구 용량 (꽃다발 1개 = 5송이 자리)
+const carrier = () => CARRIERS.find((c) => c.id === S.carrier) || CARRIERS[0];
+const bagCap = () => carrier().cap;
+const storeCount = (store) => Object.values(store).reduce((a, it) => a + it.n, 0);
+const bagCount = () => storeCount(S.bag) + S.bouquets.length * 5;
+const bagSpace = () => Math.max(0, bagCap() - bagCount());
+const coolerCap = () => (S.owned.coolerPlus ? 400 : 150);
+function bagFullToast(need) {
+  toast(`🧺 ${carrier().name}이(가) 가득 찼어요 (${bagCount()}/${bagCap()})${need ? ` · ${need}송이 자리가 더 필요해요` : ''} — 시장에 팔거나 저온 저장고에 넣고, 상점 '운반 도구'에서 업그레이드`);
+  sfx.play('error');
+}
 
 // ───────────── 에셋 로드 ─────────────
 const loader = new GLTFLoader();
@@ -107,7 +119,9 @@ async function init() {
   if (!loadGame()) newGame();
   rebuildAllPlots();
   refreshLand();
+  refreshTanks();
   refreshWild();
+  setupCarrier();
   buildToolbar();
   updateHud();
   $('loading').remove();
@@ -154,7 +168,12 @@ const SOIL = {
   wet: new THREE.MeshLambertMaterial({ color: '#553826' }),
 };
 const WILT = new THREE.MeshLambertMaterial({ color: '#8C6B3F', flatShading: true });
-const FERT_MAT = new THREE.MeshLambertMaterial({ color: '#E8E1C8' });
+// 비료 = 흙 위 주황·갈색 알갱이 (수확량 +1, 그 칸에 남음) / 영양제 = 연두색 빛 고리 (그날 하루 성장 +1일)
+const FERT_MAT = new THREE.MeshLambertMaterial({ color: '#E8913A', flatShading: true });
+const FERT_MAT2 = new THREE.MeshLambertMaterial({ color: '#C9C2A0', flatShading: true });
+const fertGeo = new THREE.IcosahedronGeometry(0.035, 0);
+const tonicGeo = new THREE.RingGeometry(0.5, 0.58, 24).rotateX(-Math.PI / 2);
+const TONIC_MAT = new THREE.MeshBasicMaterial({ color: '#4FE04A', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
 
 function rebuildAllPlots() {
   S.plots.forEach((_, i) => refreshPlot(i, true));
@@ -205,13 +224,27 @@ function refreshPlot(i, force = false) {
     v.key = key;
   }
   if (p.fert && p.sp && !v.fert) {
-    v.fert = new THREE.Mesh(new THREE.CircleGeometry(0.45, 10), FERT_MAT);
-    v.fert.rotation.x = -Math.PI / 2;
-    v.fert.position.set(p.x, p.y + 0.09, p.z);
+    v.fert = new THREE.Group();
+    for (let k = 0; k < 14; k++) {   // 포기 둘레에 뿌린 비료 알갱이
+      const g = new THREE.Mesh(fertGeo, k % 3 ? FERT_MAT : FERT_MAT2);
+      const a = k * 2.4, r = 0.15 + (k % 4) * 0.08;
+      g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      v.fert.add(g);
+    }
+    v.fert.position.set(p.x, p.y + 0.1, p.z);
     scene.add(v.fert);
   } else if ((!p.fert || !p.sp) && v.fert) {
     scene.remove(v.fert);
     v.fert = null;
+  }
+  const tonicOn = p.sp && p.tonicDay === S.day && !plotLocked(p);
+  if (tonicOn && !v.tonic) {
+    v.tonic = new THREE.Mesh(tonicGeo, TONIC_MAT);
+    v.tonic.position.set(p.x, p.y + 0.12, p.z);
+    scene.add(v.tonic);
+  } else if (!tonicOn && v.tonic) {
+    scene.remove(v.tonic);
+    v.tonic = null;
   }
 }
 
@@ -453,11 +486,12 @@ function useTool() {
     if (S.fert <= 0) return toast('비료가 없어요');
     if (!spend(1)) return;
     S.fert--; p.fert = true; animate('seed'); sfx.play('fert'); addXp(1);
-    floatText(p, '🧪 수확 +1송이', '#F2A93B'); burst(p, '#F2E1A0', 12);
+    floatText(p, '🧪 비료: 수확 +1송이', '#E07A1F'); burst(p, '#F2E1A0', 12);
   } else if (tool === 'shears') {
     if (!p.sp) return toast('수확할 꽃이 없어요');
     if (p.wilted) return toast('시들었어요… 괭이로 정리하세요');
     if (p.stage < 2) return toast(`아직 자라는 중 (${Math.floor(p.growth)}/${FLOWERS[p.sp].days}일)`);
+    if (harvestCount(p) > bagSpace()) return bagFullToast(harvestCount(p) - bagSpace());
     if (!spend(2)) return;
     harvest(i);
     animate('cut');
@@ -466,12 +500,14 @@ function useTool() {
   updateHud();
 }
 
+function harvestCount(p) { return 3 + (p.fert ? 1 : 0) + P('cutTiming'); }
 function harvest(i, forceQ = 0) {
   const p = S.plots[i];
+  if (harvestCount(p) > bagSpace()) { bagFullToast(harvestCount(p) - bagSpace()); return false; }
   let q = p.stage === 2 ? (p.missed === 0 ? 3 : 2) : P('cutTiming') >= 3 || FLOWERS[p.sp].regrow ? 2 : 1;
   if (forceQ) q = forceQ;
-  const n = 3 + (p.fert ? 1 : 0) + P('cutTiming');
-  if (p.fert) floatText(p, '🧪 비료 보너스 +1', '#F2A93B');
+  const n = harvestCount(p);
+  if (p.fert) floatText(p, '🧪 비료 +1송이', '#E07A1F');
   floatText({ x: p.x, y: p.y + 0.4, z: p.z }, `+${n}송이`, FLOWERS[p.sp].color === '#FFFFFF' ? '#9DB8A8' : FLOWERS[p.sp].color);
   addStems(S.bag, p.sp, q, n, 100);
   toast(`✂️ ${FLOWERS[p.sp].icon} ${FLOWERS[p.sp].name} ${n}송이 ${QUALITY[q].label}${p.stage === 2 ? ' — 봉오리 수확 적기!' : ' (만개: 꽃병 수명 짧음)'}`);
@@ -534,7 +570,7 @@ function castActive(id) {
   } else if (id === 'swift') {
     let c = 0;
     S.plots.forEach((p, i) => {
-      if (p.sp && p.stage === 2 && !p.wilted && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 4) { harvest(i, 3); c++; }
+      if (p.sp && p.stage === 2 && !p.wilted && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 4 && harvestCount(p) <= bagSpace()) { harvest(i, 3); c++; }
     });
     sfx.play('swift');
     if (!c) toast('🌀 주변에 봉오리 꽃이 없어요');
@@ -563,8 +599,7 @@ function sleep(fainted = false) {
     if (!p.sp || p.wilted) { p.watered = false; return; }
     if (p.stage < 2) {
       const inSeason = p.gh || FLOWERS[p.sp].seasons.includes(season());
-      const autoWater = p.land === 'gh2' || (p.gh && P('greenhouse') >= 3);
-      if ((p.watered || autoWater) && inSeason) advanceGrowth(p);
+      if (p.watered && inSeason) advanceGrowth(p);
       else if (inSeason) p.missed++;
     } else {
       p.budAge++;
@@ -604,6 +639,7 @@ function newDay(advance = true) {
   // 경매 시세 (양재 화훼공판장 모델)
   if (advance) advanceMarket(S.market, FLOWER_KEYS, S.day);
   coopDaily();
+  tanksMorning();
   S.orders = S.orders.filter((o) => S.day - o.day < 3);
   while (S.orders.length < 3) S.orders.push(makeOrder());
 }
@@ -637,7 +673,13 @@ function newGame() {
 function nearestSpot() {
   const p = player.pos;
   if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 씨앗 · 꽃다발 · 주문)' };
-  if (p.distanceTo(SPOTS.cooler.front) < 2.0) return { id: 'cooler', label: 'E: 저온 저장고 (선도 유지)' };
+  if (p.distanceTo(SPOTS.cooler.front) < 2.0) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}송이)` };
+  for (const [id, t] of Object.entries(TANKS)) {
+    if (S.owned['tank' + id.slice(2)] && Math.hypot(p.x - t.x, p.z - t.z) < 2.3) {
+      const tk = S.tanks[id];
+      return { id: 'tank', tank: id, label: `E: 수도 밸브 ${tk.open ? '잠그기' : '열기'} · 물탱크 ${Math.round(tk.water)}/${TANK_CAP}${tk.open ? ' · 💧 자동 급수 중' : ''}` };
+    }
+  }
   if (p.distanceTo(SPOTS.house.door) < 2.0) return { id: 'house', label: 'E: 잠자기 (다음 날로)' };
   if (nearWater()) return { id: 'water', label: 'E: 물통 채우기' };
   const w = nearestWild();
@@ -653,6 +695,7 @@ function interact() {
   else if (s.id === 'house') goToBed();
   else if (s.id === 'water') refill();
   else if (s.id === 'wild') pickWild(s.i);
+  else if (s.id === 'tank') toggleValve(s.tank);
 }
 
 // ───────────── 경험치 ─────────────
@@ -742,6 +785,12 @@ function updateHud() {
   $('sp').textContent = S.sp || '';
   $('stam').style.width = `${(S.stamina / maxStamina()) * 100}%`;
   $('waterbar').style.width = `${(S.water / maxWater()) * 100}%`;
+  const bc = bagCount(), cap = bagCap();
+  $('bagbar').style.width = `${Math.min(100, (bc / cap) * 100)}%`;
+  $('bagbar').parentElement.classList.toggle('full', bc >= cap);
+  $('bagtxt').textContent = `${bc}/${cap}`;
+  $('bagicon').textContent = carrier().icon;
+  updateLoad();
   const tb = $('toolbar').children;
   if (tb[2]) tb[2].querySelector('.n').textContent = S.water;
   if (tb[1]) tb[1].querySelector('.n').textContent = S.seeds[FLOWER_KEYS[S.seedIdx]] || 0;
@@ -921,7 +970,7 @@ let marketTab = 'price';
 let lastSale = null; // 방금 판 금액 (광고로 2배)
 function openMarket(tab = marketTab) {
   marketTab = tab;
-  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
+  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['tools', '운반 도구'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
   const cal = calendar(S.day);
   const ev = activeEvents(S.day);
   let body = '';
@@ -963,8 +1012,20 @@ function openMarket(tab = marketTab) {
         <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
         <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
     }).join('')}
-    <div class="item"><div class="t">🧴 영양제</div><div class="d">뿌리면 자라는 중인 모든 밭이 즉시 하루만큼 자랍니다 (봉오리 전 단계만). 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
-    <div class="item"><div class="t">🧪 비료 5포</div><div class="d">자라는 꽃에 주면 수확량 +1 송이</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
+    <div class="item" style="border-color:#8CF06A"><div class="t">🧴 영양제 <small class="muted">성장 +1일 · 밭 전체</small></div><div class="d">쓰는 즉시 자라는 중인 <b>모든 밭</b>이 하루만큼 자랍니다. 밭에 연두색 빛 고리가 그날 동안 남아요. 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
+    <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +1송이 · 한 칸씩</small></div><div class="d">4번 도구로 <b>한 칸</b>에 뿌리면 그 칸을 수확할 때 1송이 더. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
+  } else if (tab === 'tools') {
+    const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
+    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}송이). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요.</p>
+      <div class="grid">${CARRIERS.map((c, i) => {
+        const owned = i <= curIdx;
+        const can = !owned && S.level >= c.level && S.gold >= c.cost;
+        const why = owned ? (i === curIdx ? '사용 중' : '보유') : S.level < c.level ? `Lv.${c.level} 필요` : S.gold < c.cost ? '돈 부족' : `구입 ${won(c.cost)}`;
+        return `<div class="item" style="${i === curIdx ? 'border-color:#5e8c61' : ''}"><div class="t">${c.icon} ${c.name}</div>
+          <div class="d">${c.desc}</div><div class="d">용량 <b>${c.cap}송이</b> · Lv.${c.level}${c.cost ? ` · ${won(c.cost)}` : ''}</div>
+          <div class="row"><span></span><button data-carrier="${c.id}" ${can ? '' : 'disabled'}>${why}</button></div></div>`;
+      }).join('')}</div>
+      <p class="muted">저온 저장고 용량은 ${coolerCap()}송이예요. 스킬 창(K) 농장 확장에서 증설할 수 있어요.</p>`;
   } else if (tab === 'bouquet') {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
@@ -1016,6 +1077,15 @@ function openMarket(tab = marketTab) {
         if (S.gold < cost) return;
         S.gold -= cost; S.seeds[k] = (S.seeds[k] || 0) + n; S.seedIdx = FLOWER_KEYS.indexOf(k);
         openMarket();
+      }));
+      el.querySelectorAll('[data-carrier]').forEach((b) => (b.onclick = () => {
+        const c = CARRIERS.find((x) => x.id === b.dataset.carrier);
+        if (S.gold < c.cost || S.level < c.level) return;
+        S.gold -= c.cost; S.carrier = c.id;
+        sfx.play('cash'); setTimeout(() => sfx.play('levelup'), 250);
+        toast(`${c.icon} ${c.name} 구입! 이제 ${c.cap}송이까지 담을 수 있어요`);
+        setupCarrier();
+        openMarket('tools');
       }));
       el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 5000) { S.gold -= 5000; S.tonic = (S.tonic || 0) + 1; toast('🧴 영양제를 샀어요. 가방(B)에서 쓸 수 있어요'); openMarket(); } });
       el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 3000) { S.gold -= 3000; S.fert += 5; openMarket(); } });
@@ -1082,9 +1152,9 @@ function applyTonic(source) {
       aura(p);
       burst(p, '#9CE86B', 16);
       // 단계가 바뀐 밭만 이름을, 나머지는 짧게 +1일
-      if (after === 2) floatText(p, '봉오리!', '#FF5C86', 1.15);
-      else if (after !== before) floatText(p, '생장!', '#3E9B3A', 1.0);
-      else floatText(p, '+1일', '#3E9B3A', 0.8);
+      if (after === 2) floatText(p, '🧴 봉오리!', '#FF5C86', 1.15);
+      else if (after !== before) floatText(p, '🧴 생장!', '#3E9B3A', 1.0);
+      else floatText(p, '🧴 +1일', '#3E9B3A', 0.85);
       if (k % 3 === 0) sfx.play('plant');
     }, 350 + k * 70);
   });
@@ -1138,6 +1208,138 @@ function screenFlash(color) {
   setTimeout(() => d.remove(), 1000);
 }
 
+// ───────────── 운반 도구 (바구니 · 수레 · 카트) ─────────────
+let carrierObj = null, carrierLoad = null, carrierKind = '';
+// 짐 싣는 자리 (three 좌표, 운반 도구 기준): 가운데, 가로·세로 반폭, 최대 꽃 수
+const LOAD_AREA = {
+  Basket: { c: [0, 0.2, 0], hw: 0.1, hd: 0.1, max: 8 },
+  Wheelbarrow: { c: [0, 0.55, -0.1], hw: 0.2, hd: 0.22, max: 14 },
+  FlowerCart: { c: [0, 0.45, -0.2], hw: 0.36, hd: 0.36, max: 20 },
+  ECart: { c: [0, 0.55, -0.75], hw: 0.4, hd: 0.45, max: 28 },
+};
+function setupCarrier() {
+  if (carrierObj) carrierObj.parent.remove(carrierObj);
+  const c = carrier();
+  carrierObj = assets.env.getObjectByName(c.model).clone(true);
+  carrierObj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  carrierKind = c.model;
+  if (c.model === 'Basket') {   // 손바구니는 왼팔에 걸기
+    carrierObj.scale.setScalar(c.scale || 1);
+    carrierObj.position.set(0.02, -0.62, 0.06);
+    joints.ArmL.add(carrierObj);
+  } else {                       // 수레·카트는 뒤에서 따라옴
+    const back = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(1.6);
+    carrierObj.position.copy(player.pos).add(back);
+    scene.add(carrierObj);
+  }
+  carrierLoad = new THREE.Group();
+  carrierObj.add(carrierLoad);
+  lastLoadKey = '';
+  updateLoad();
+}
+const loadGeo = new THREE.IcosahedronGeometry(0.07, 0);
+const loadMats = {};
+let lastLoadKey = '';
+function updateLoad() {
+  if (!carrierLoad) return;
+  const a = LOAD_AREA[carrierKind];
+  const fill = Math.min(1, bagCount() / bagCap());
+  const n = Math.round(fill * a.max);
+  const colors = [];
+  for (const [k, it] of Object.entries(S.bag)) for (let j = 0; j < Math.ceil(it.n / 4); j++) colors.push(FLOWERS[k.split(':')[0]].color);
+  for (let j = 0; j < S.bouquets.length; j++) colors.push('#F4E3C8');
+  const key = n + colors.join();
+  if (key === lastLoadKey) return;
+  lastLoadKey = key;
+  carrierLoad.clear();
+  for (let j = 0; j < n; j++) {
+    const col = colors.length ? colors[j % colors.length] : '#ffffff';
+    const m = new THREE.Mesh(loadGeo, loadMats[col] || (loadMats[col] = new THREE.MeshLambertMaterial({ color: col, flatShading: true })));
+    const layer = Math.floor(j / 6);
+    m.position.set(a.c[0] + ((j * 0.37) % 1 - 0.5) * 2 * a.hw, a.c[1] + layer * 0.06, a.c[2] + ((j * 0.61) % 1 - 0.5) * 2 * a.hd);
+    if (j % 3 === 0) {   // 초록 잎도 섞어서 꽃다발 더미처럼
+      const leaf = new THREE.Mesh(loadGeo, loadMats['#5E9A4C'] || (loadMats['#5E9A4C'] = new THREE.MeshLambertMaterial({ color: '#5E9A4C', flatShading: true })));
+      leaf.position.copy(m.position).add(new THREE.Vector3(0.05, -0.03, 0.04));
+      leaf.scale.set(1.4, 0.5, 0.8);
+      carrierLoad.add(leaf);
+    }
+    carrierLoad.add(m);
+  }
+}
+function updateCarrier(dt) {
+  if (!carrierObj || carrierKind === 'Basket') return;
+  const dist = { Wheelbarrow: 1.35, FlowerCart: 1.7, ECart: 2.3 }[carrierKind];
+  const toPlayer = new THREE.Vector3(player.pos.x - carrierObj.position.x, 0, player.pos.z - carrierObj.position.z);
+  const d = toPlayer.length();
+  if (d > 8) { carrierObj.position.copy(player.pos).add(toPlayer.normalize().multiplyScalar(-dist)); return; }
+  if (d > dist) carrierObj.position.addScaledVector(toPlayer.normalize(), Math.min(d - dist, dt * 8 * (d - dist + 0.3)));
+  carrierObj.position.y = heightAt(carrierObj.position.x, carrierObj.position.z);
+  const ang = Math.atan2(player.pos.x - carrierObj.position.x, player.pos.z - carrierObj.position.z);
+  let dy = ang - carrierObj.rotation.y;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  carrierObj.rotation.y += dy * Math.min(1, dt * 6);
+}
+
+// ───────────── 온실 물탱크 · 수도 밸브 ─────────────
+const tankVis = {};
+const tankOwned = (id) => !!S.owned['tank' + id.slice(2)];
+function refreshTanks() {
+  for (const [id, t] of Object.entries(TANKS)) {
+    if (tankOwned(id) && !tankVis[id]) {
+      const o = world.add('WaterTank', t.x, t.z, Math.PI);   // 배관이 온실 쪽을 향하게
+      tankVis[id] = { o, valve: o.getObjectByName('Valve') };
+      world.colliders.push({ x: t.x, z: t.z, r: 0.9 });
+    }
+  }
+}
+// 밸브가 열려 있으면 그 온실의 심어 둔 베드에 물을 줌 (1칸 = 탱크 1)
+function tankWater(id, quiet = false) {
+  const tk = S.tanks[id];
+  const beds = S.plots.map((p, i) => [p, i]).filter(([p]) => p.land === id && p.sp && !p.watered && !plotLocked(p));
+  let used = 0;
+  for (const [p, i] of beds) {
+    if (tk.water < 1) break;
+    tk.water -= 1; used++;
+    p.watered = true;
+    refreshPlot(i);
+    if (!quiet) setTimeout(() => burst(p, '#6EC6F0', 8), Math.random() * 600);
+  }
+  if (beds.length > used) toast(`🛢️ ${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 부족해요 (${beds.length - used}칸 못 줌)`);
+  return used;
+}
+function toggleValve(id) {
+  const tk = S.tanks[id];
+  tk.open = !tk.open;
+  sfx.play(tk.open ? 'refill' : 'click');
+  if (tk.open) {
+    const n = tankWater(id);
+    toast(`💧 수도 밸브를 열었어요 · ${id === 'gh1' ? '온실 1호' : '온실 2호'}에 ${n}칸 물 공급. 열어 두면 매일 아침 자동으로 줘요`);
+    if (n) sfx.play('water');
+  } else toast('🔧 수도 밸브를 잠갔어요');
+  updateHud();
+}
+function tanksMorning() {
+  const refill = (S.weather === 'rain' ? 60 : 20) * (P('greenhouse') >= 3 ? 2 : 1);   // 빗물 받이 + 우물 펌프
+  for (const id of Object.keys(TANKS)) {
+    if (!tankOwned(id)) continue;
+    const tk = S.tanks[id];
+    tk.water = Math.min(TANK_CAP, tk.water + refill);
+    if (tk.open) tankWater(id, true);
+  }
+}
+function updateTanks(dt) {
+  for (const [id, v] of Object.entries(tankVis)) {
+    const tk = S.tanks[id];
+    const target = tk.open ? -Math.PI * 1.5 : 0;   // 밸브 손잡이 돌아감
+    v.valve.rotation.z += (target - v.valve.rotation.z) * Math.min(1, dt * 4);
+    if (tk.open && tk.water >= 1 && Math.random() < dt * 6) {   // 열려 있으면 온실 안에 물안개
+      const g = id === 'gh1' ? GREENHOUSE : GREENHOUSE2;
+      const b = GH_BEDS[Math.floor(Math.random() * GH_BEDS.length)];
+      burst({ x: g.x + b.x, y: 0.9, z: g.z + b.z }, '#BFE8FF', 1);
+    }
+  }
+}
+
 // ───────────── 농장 확장 ─────────────
 function lockedText(p) {
   if (p.land === 'gh1') return S.owned.gh1 ? '🔒 온실 1호 증설(스킬 창 K → 농장 확장)로 베드를 늘리세요' : '🔧 온실 1호 수리가 필요해요 (스킬 창 K → 농장 확장, Lv.3)';
@@ -1155,6 +1357,7 @@ function buyExpansion(id) {
   toast(`🏗️ ${e.name} 완료!`);
   rebuildAllPlots();
   refreshLand();
+  refreshTanks();
   saveGame();
   openSkills();
 }
@@ -1213,8 +1416,10 @@ function nearestWild() {
 function pickWild(i) {
   const t = wildType(i);
   if (!t || !wildReady(i) || player.act > 0) return;
+  if (bagSpace() <= 0) return bagFullToast(0);
   if (!spend(1)) return;
-  const n = 3 + Math.floor(Math.random() * 3) + P('foraging');
+  if (bagSpace() <= 0) return bagFullToast(0);
+  const n = Math.min(bagSpace(), 3 + Math.floor(Math.random() * 3) + P('foraging'));
   const q = P('foraging') >= 3 ? 3 : 2;
   addStems(S.bag, t, q, n, 100);
   S.wild[i] = S.day;
@@ -1271,11 +1476,21 @@ function openCooler() {
       : '<p class="muted">비어 있어요</p>';
   };
   openPanel(
-    `<h2>❄️ 저온 저장고 (2~4℃)</h2><p class="muted">수확한 꽃을 차갑게 보관하면 선도가 천천히 떨어져요. 가방 속 꽃은 하루에 ${[25, 18, 12, 6][P('postHarvest')]}%, 저장고 안의 꽃은 ${[5, 4, 2, 0][P('postHarvest')]}%씩 줄어듭니다.</p>
+    `<h2>❄️ 저온 저장고 (2~4℃)</h2><p><b>저장고 ${storeCount(S.cooler)}/${coolerCap()}송이</b> · ${carrier().icon} ${bagCount()}/${bagCap()}송이</p><p class="muted">수확한 꽃을 차갑게 보관하면 선도가 천천히 떨어져요. 가방 속 꽃은 하루에 ${[25, 18, 12, 6][P('postHarvest')]}%, 저장고 안의 꽃은 ${[5, 4, 2, 0][P('postHarvest')]}%씩 줄어듭니다.</p>
      <h3>가방</h3>${table(S.bag, 'put', '넣기')}<h3>저장고</h3>${table(S.cooler, 'take', '꺼내기')}
      <p><button class="btn" data-putall>모두 넣기</button> <button class="btn alt" data-takeall>모두 꺼내기</button></p>`,
     (el) => {
-      const move = (from, to, k) => { const it = from[k]; addStems(to, ...k.split(':').map((x, i) => (i ? +x : x)), it.n, it.fresh); delete from[k]; };
+      // 받는 쪽 자리만큼만 옮김 (가방 = 운반 도구 용량, 저장고 = 저장고 용량)
+      const move = (from, to, k) => {
+        const it = from[k];
+        const space = to === S.bag ? bagSpace() : coolerCap() - storeCount(S.cooler);
+        const n = Math.min(it.n, space);
+        if (n <= 0) { if (to === S.bag) bagFullToast(0); else { toast(`❄️ 저장고가 가득 찼어요 (${coolerCap()}송이)`); sfx.play('error'); } return; }
+        const [sp, q] = k.split(':');
+        addStems(to, sp, +q, n, it.fresh);
+        it.n -= n;
+        if (it.n <= 0) delete from[k];
+      };
       el.querySelectorAll('[data-put]').forEach((b) => (b.onclick = () => { move(S.bag, S.cooler, b.dataset.put); openCooler(); }));
       el.querySelectorAll('[data-take]').forEach((b) => (b.onclick = () => { move(S.cooler, S.bag, b.dataset.take); openCooler(); }));
       el.querySelector('[data-putall]').onclick = () => { Object.keys(S.bag).forEach((k) => move(S.bag, S.cooler, k)); openCooler(); };
@@ -1362,6 +1577,9 @@ function openHelp() {
     <li>봉오리가 되면 다음 날 만개하고, 사흘째에는 시들어요. 타이밍이 중요!</li>
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
+    <li><b>🧪 비료 vs 🧴 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +1송이</b> (흙 위 주황 알갱이). 영양제는 가방에서 써서 <b>모든 밭 성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루).</li>
+    <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
+    <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
     <li><b>들꽃</b>: 농장 둘레 풀밭에 핀 제비꽃·패랭이꽃·구절초 등을 E로 채취해요. 계절마다 다른 꽃이 피고 며칠 뒤 다시 핍니다.</li>
     <li><b>소재</b>: 안개꽃(채움꽃)과 유칼립투스(잎, 여러 번 수확)를 꽃다발에 넣으면 값이 올라요.</li>
@@ -1501,6 +1719,8 @@ function loop() {
     if (S.minutes >= 1560) { toast('😵 너무 늦게까지 일해서 기절했어요…'); sleep(true); player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1)); }
   }
   updatePlayer(dt);
+  updateCarrier(dt);
+  updateTanks(dt);
   updateFx(dt);
   updateSky();
 
@@ -1535,7 +1755,7 @@ function loop() {
     else if (p.sp) {
       const f = FLOWERS[p.sp];
       const st = p.wilted ? '시듦 🥀' : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];
-      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.fert ? ' · 🧪' : ''}${p.tonicDay === S.day ? ' · 🧴 영양제 받음' : ''}`;
+      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ' · 🧴 영양제(성장 +1일)' : ''}`;
     } else label = p.tilled ? '빈 밭 · 씨앗(2)을 심을 수 있어요' : '잔디 · 괭이(1)로 갈기';
   }
   $('prompt').hidden = !label || panelOpen;
@@ -1547,6 +1767,7 @@ function loop() {
   for (const c of a.clouds) { c.position.x += dt * 0.8; if (c.position.x > 100) c.position.x = -100; }
   const tt = performance.now() / 1000;
   plotVis.forEach((v, i) => {
+    if (v.tonic) v.tonic.material.opacity = 0.45 + Math.sin(tt * 3) * 0.25;
     if (!v.plant) return;
     v.plant.rotation.z = Math.sin(tt * 1.6 + i) * 0.03;
     if (v.pop > 0) {   // 영양제: 쑥 커졌다가 돌아오는 '뿅' 연출

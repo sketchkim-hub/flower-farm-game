@@ -4,6 +4,8 @@ import * as THREE from 'three';
 export const FIELD = { cols: 6, rows: 4, gap: 1.3, x: -3.25, z: 0.5 };
 export const GREENHOUSE = { x: -14, z: -5 };
 export const GREENHOUSE2 = { x: 20, z: 8 };
+// 온실 물탱크 자리 (온실 옆)
+export const TANKS = { gh1: { x: -18.4, z: -2.5, gh: 'gh1' }, gh2: { x: 24.4, z: 10.5, gh: 'gh2' } };
 // 사서 넓히는 땅 (밭 한 칸 간격 1.3m)
 export const LAND = {
   north: { name: '북쪽 밭', x: -3.25, z: -8.4, cols: 6, rows: 3 },
