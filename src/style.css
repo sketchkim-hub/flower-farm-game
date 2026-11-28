@@ -122,3 +122,5 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
   #toasts { top: auto; bottom: 360px; }
   .toast { white-space: normal; max-width: 86vw; text-align: center; }
 }
+.snd { display: flex; gap: 4px; margin-left: auto; margin-right: 6px; }
+.snd .pill { padding: 2px 7px; }

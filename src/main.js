@@ -10,6 +10,9 @@ import {
   loadRealPrices, won, sparkline,
 } from './economy.js';
 import { createAds, REWARDED } from './ads.js';
+import { createAudio } from './audio.js';
+
+const sfx = createAudio();
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'flowerfarm-save-v2';
@@ -215,6 +218,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') openBag();
   if (e.code === 'KeyH') openHelp();
   if (e.code === 'KeyJ') openCoop();
+  if (e.code === 'KeyM') $('btnMusic').click();
   if (e.code === 'KeyR') openRewards();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -298,7 +302,9 @@ function updatePlayer(dt) {
     let d = target - player.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     player.yaw += d * Math.min(1, dt * 12);
+    const before = Math.sin(player.walk);
     player.walk += dt * 9;
+    if (Math.sign(before) !== Math.sign(Math.sin(player.walk))) sfx.play('step');
   } else {
     player.walk *= 0.85;
   }
@@ -356,7 +362,7 @@ function cycleSeed(dir) {
 }
 
 function spend(n) {
-  if (S.stamina < n) { toast('😵 너무 지쳤어요. 집에서 쉬세요'); return false; }
+  if (S.stamina < n) { toast('😵 너무 지쳤어요. 집에서 쉬세요'); sfx.play('error'); return false; }
   S.stamina -= n;
   return true;
 }
@@ -375,7 +381,7 @@ function useTool() {
 
   if (tool === 'hoe') {
     if (p.wilted) return offerRevive(i);
-    else if (!p.tilled) { if (!spend(3)) return; p.tilled = true; animate('hoe'); addXp(1); burst(p, '#8A6243', 10); }
+    else if (!p.tilled) { if (!spend(3)) return; p.tilled = true; animate('hoe'); sfx.play('hoe'); addXp(1); burst(p, '#8A6243', 10); }
     else return toast('이미 갈아 둔 밭이에요');
   } else if (tool === 'seed') {
     const k = FLOWER_KEYS[S.seedIdx];
@@ -386,7 +392,7 @@ function useTool() {
     if (!spend(1)) return;
     S.seeds[k]--;
     Object.assign(p, { sp: k, growth: 0, stage: 0, budAge: 0, missed: 0, fert: false, wilted: false });
-    animate('seed'); addXp(2); burst(p, '#8CCB5E', 8);
+    animate('seed'); sfx.play('plant'); addXp(2); burst(p, '#8CCB5E', 8);
   } else if (tool === 'can') {
     if (S.water <= 0) return toast('💧 물통이 비었어요. 우물이나 연못에서 채우세요 (E)');
     if (!spend(1)) return;
@@ -398,13 +404,13 @@ function useTool() {
       .sort((a, b) => a[1] - b[1])
       .slice(0, lv === 1 ? 3 : 9);
     for (const [j] of targets) { S.plots[j].watered = true; refreshPlot(j); burst(S.plots[j], '#6EC6F0', 6); }
-    animate('can'); addXp(1);
+    animate('can'); sfx.play('water'); addXp(1);
   } else if (tool === 'fert') {
     if (!p.sp || p.stage >= 2) return toast('자라는 중인 꽃에만 줄 수 있어요');
     if (p.fert) return toast('이미 비료를 줬어요');
     if (S.fert <= 0) return toast('비료가 없어요');
     if (!spend(1)) return;
-    S.fert--; p.fert = true; animate('seed'); addXp(1);
+    S.fert--; p.fert = true; animate('seed'); sfx.play('fert'); addXp(1);
   } else if (tool === 'shears') {
     if (!p.sp) return toast('수확할 꽃이 없어요');
     if (p.wilted) return toast('시들었어요… 괭이로 정리하세요');
@@ -425,6 +431,7 @@ function harvest(i, forceQ = 0) {
   addStems(S.bag, p.sp, q, n, 100);
   toast(`✂️ ${FLOWERS[p.sp].icon} ${FLOWERS[p.sp].name} ${n}송이 ${QUALITY[q].label}${p.stage === 2 ? ' — 봉오리 수확 적기!' : ' (만개: 꽃병 수명 짧음)'}`);
   burst(p, FLOWERS[p.sp].color, 18);
+  sfx.play('snip');
   S.stats.harvested += n;
   coopAdd(n, false);
   addXp(4 + q * 2);
@@ -446,6 +453,7 @@ function refill() {
   S.water = maxWater();
   animate('can');
   toast('💧 물통을 가득 채웠어요');
+  sfx.play('refill');
   updateHud();
 }
 
@@ -460,6 +468,7 @@ function castActive(id) {
   if (id === 'rain') {
     S.plots.forEach((p, i) => { if (!p.gh && p.tilled) { p.watered = true; refreshPlot(i); } });
     rainBoost = 6;
+    sfx.play('rain');
     toast('🌧️ 단비가 밭을 적셔요!');
   } else if (id === 'bloom') {
     let c = 0;
@@ -469,12 +478,14 @@ function castActive(id) {
         refreshPlot(i); burst(p, '#FFF3A0', 14); c++;
       }
     });
+    sfx.play('bloom');
     toast(c ? `✨ ${c}칸이 한 단계 자랐어요` : '✨ 주변에 자라는 꽃이 없어요');
   } else if (id === 'swift') {
     let c = 0;
     S.plots.forEach((p, i) => {
       if (p.sp && p.stage === 2 && !p.wilted && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 4) { harvest(i, 3); c++; }
     });
+    sfx.play('swift');
     if (!c) toast('🌀 주변에 봉오리 꽃이 없어요');
   }
   animate('cut');
@@ -526,6 +537,8 @@ function sleep(fainted = false) {
   rebuildAllPlots();
   saveGame();
   const sea = season();
+  sfx.play('sleep');
+  setTimeout(() => sfx.play('morning'), 1800);
   fade(`${SEASONS[sea]} ${(S.day % DAYS_PER_SEASON) + 1}일 · ${weatherText()}`);
   if (S.day % DAYS_PER_SEASON === 0) toast(`🍃 ${SEASONS[sea]}이 왔어요! 제철 꽃: ${FLOWER_KEYS.filter((k) => FLOWERS[k].seasons.includes(sea)).map((k) => FLOWERS[k].name).join(', ') || '없음 (온실 재배)'}`);
   updateHud();
@@ -594,6 +607,7 @@ function addXp(n) {
     S.xp -= xpForLevel(S.level);
     S.level++;
     S.sp++;
+    sfx.play('levelup');
     toast(`🎉 레벨 ${S.level}! 스킬 포인트 +1 (K)`);
     burst({ x: player.pos.x, y: player.pos.y + 1, z: player.pos.z }, '#FFD23F', 30);
   }
@@ -678,6 +692,7 @@ function updateHud() {
 }
 
 function openPanel(html, after) {
+  if (!panelOpen) sfx.play('open');
   panelOpen = true;
   keys.clear();
   $('panelBody').innerHTML = html;
@@ -685,6 +700,7 @@ function openPanel(html, after) {
   after && after($('panelBody'));
 }
 function closePanel() {
+  if (panelOpen) sfx.play('close');
   panelOpen = false;
   lastSale = null;
   ads.banner(false);
@@ -697,6 +713,10 @@ $('panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'panel')
 $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
+const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
+$('btnMusic').onclick = () => { sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
+$('btnSfx').onclick = () => { sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx ? '🔊 효과음 켬' : '🔈 효과음 끔'); };
+soundLabels();
 $('btnCoop').onclick = () => openCoop();
 $('btnAds').onclick = () => openRewards();
 $('gift').onclick = () => openRewards();
@@ -720,6 +740,7 @@ const adBtn = (id, text) => {
 
 async function watch(id) {
   const ok = await ads.showRewarded(id);
+  if (ok) sfx.play('reward');
   if (!ok) toast('광고를 끝까지 보지 않아 보상이 없어요');
   return ok;
 }
@@ -742,9 +763,9 @@ function offerRevive(i) {
     el.querySelector('#clearPlot').onclick = () => {
       if (!spend(2)) return;
       Object.assign(p, { sp: null, wilted: false, fert: false });
-      refreshPlot(i); animate('hoe'); toast('시든 꽃을 정리했어요'); closePanel();
+      refreshPlot(i); animate('hoe'); sfx.play('hoe'); toast('시든 꽃을 정리했어요'); closePanel();
     };
-    bindAds(el, { revive: () => { Object.assign(p, { wilted: false, stage: 3, budAge: 1, missed: Math.max(1, p.missed) }); refreshPlot(i); burst(p, '#8CCB5E', 20); toast('🌱 꽃이 다시 살아났어요! 오늘 안에 수확하세요'); } });
+    bindAds(el, { revive: () => { Object.assign(p, { wilted: false, stage: 3, budAge: 1, missed: Math.max(1, p.missed) }); refreshPlot(i); burst(p, '#8CCB5E', 20); sfx.play('revive'); toast('🌱 꽃이 다시 살아났어요! 오늘 안에 수확하세요'); } });
   });
 }
 
@@ -836,7 +857,7 @@ function openCoop() {
     c.onclick = () => {
       S.coop.claimed = true; S.gold += reward;
       for (const k of FLOWER_KEYS) S.seeds[k] = (S.seeds[k] || 0) + 1;
-      addXp(40); toast(`🤝 작목반 보상 ${won(reward)} + 씨앗 6종`); openCoop();
+      sfx.play('cash'); addXp(40); toast(`🤝 작목반 보상 ${won(reward)} + 씨앗 6종`); openCoop();
     };
     bindAds(el, { coopCheer: () => openCoop() });
   });
@@ -924,13 +945,14 @@ function openMarket(tab = marketTab) {
         S.gold += g; S.stats.sold += it.n; S.stats.earned += g; delete S.bag[k];
         S.market[sp].sold += it.n;
         addXp(Math.ceil(g / 1500));
+        sfx.play(g >= 10000 ? 'cash' : 'coin');
         toast(`💰 +${won(g)}`);
         lastSale = { g };
         openMarket();
       }));
       el.querySelector('[data-sellbq]')?.addEventListener('click', () => {
         const g = S.bouquets.reduce((a, b) => a + b, 0);
-        S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 1500)); toast(`💐 +${won(g)}`); lastSale = { g }; openMarket();
+        S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 1500)); sfx.play('cash'); toast(`💐 +${won(g)}`); lastSale = { g }; openMarket();
       });
       el.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.buy, n = +b.dataset.n, cost = FLOWERS[k].seed * n;
@@ -946,6 +968,7 @@ function openMarket(tab = marketTab) {
         v = Math.round(v * (1.3 + P('floristry') * 0.2));
         S.bouquets.push(v);
         addXp(15);
+        sfx.play('bouquet');
         toast(`💐 꽃다발 완성! 가치 ${won(v)}`);
         openMarket();
       });
@@ -955,6 +978,7 @@ function openMarket(tab = marketTab) {
         else takeStems(o.sp, o.n, o.minQ);
         S.gold += o.reward; S.stats.earned += o.reward; addXp(25);
         S.orders = S.orders.filter((x) => x !== o);
+        sfx.play('cash');
         toast(`${o.icon} ${o.who}: 고마워요! +${won(o.reward)}`);
         openMarket();
       }));
@@ -1063,6 +1087,7 @@ function openHelp() {
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그, 휠 줌</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 ( [ ] 또는 Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
+    <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터</li>
   </ul>
   <h3>절화 재배 요령</h3>
@@ -1150,6 +1175,8 @@ function updateSky() {
   lights.sun.intensity = (S.weather === 'sun' ? 2.6 : 1.1) * Math.max(0.05, dayAmt);
   lights.sun.color.copy(new THREE.Color('#FFF4DC')).lerp(new THREE.Color('#FF9E5E'), dusk);
   lights.hemi.intensity = 0.35 + dayAmt * 1.1;
+  sfx.setMood(hour >= 19.5 || hour < 6.2 ? 'night' : 'day');
+  sfx.setRain(S.weather === 'rain' || rainBoost > 0);
   renderer.toneMappingExposure = 0.8 + dayAmt * 0.3;
   if (lantern) lantern.intensity = (1 - dayAmt) * 6;
 }
@@ -1230,6 +1257,6 @@ function loop() {
 }
 
 // 디버그/테스트용 훅
-window.__farm = { get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
+window.__farm = { sfx, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
 
 init();

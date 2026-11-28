@@ -1,0 +1,312 @@
+// 사운드: 배경음악과 효과음을 Web Audio API로 실시간 합성 (음원 파일·저작권 걱정 없음)
+//
+// 배경음악: C장조 I–vi–IV–V (C · Am · F · G) 진행. 오르골/마림바 멜로디 + 부드러운 패드 + 베이스 + 리버브.
+//          낮엔 84BPM 밝게, 밤엔 느리고 낮은 음역으로 조용히. 비 오는 날엔 빗소리.
+// 브라우저 정책상 첫 클릭/키 입력 뒤에 소리가 시작됩니다.
+
+const KEY = 'flowerfarm-audio-v1';
+const MUSIC_GAIN = 2.0;
+const SFX_GAIN = 1.6;
+const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // MIDI → Hz
+
+// 화음 (MIDI): 패드용 3화음, 베이스 근음, 멜로디에 쓰는 음계(펜타토닉 + 화음 구성음)
+const PROGRESSION = [
+  { pad: [60, 64, 67], bass: 48, tones: [72, 74, 76, 79, 81, 84] }, // C
+  { pad: [57, 60, 64], bass: 45, tones: [69, 72, 74, 76, 79, 81] }, // Am
+  { pad: [53, 57, 60], bass: 41, tones: [69, 72, 74, 77, 79, 81] }, // F
+  { pad: [55, 59, 62], bass: 43, tones: [67, 71, 74, 79, 81, 83] }, // G
+];
+
+export function createAudio() {
+  let settings = { music: true, sfx: true, volume: 1.0 };
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장 불가 */ } };
+
+  let ctx = null, master, musicBus, sfxBus, reverb, rainGain, rainSrc;
+  let mood = 'day', raining = false;
+  let nextBar = 0, bar = 0, melodyIdx = 2, schedTimer = null;
+
+  function init(offline = null) {
+    if (ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC && !offline) return;
+    ctx = offline || new AC();
+    master = ctx.createGain();
+    master.gain.value = settings.volume;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 3;
+    master.connect(comp).connect(ctx.destination);
+
+    reverb = ctx.createConvolver();
+    reverb.buffer = impulse(2.6, 2.2);
+    const wet = ctx.createGain(); wet.gain.value = 0.32;
+    reverb.connect(wet).connect(master);
+
+    musicBus = ctx.createGain(); musicBus.gain.value = settings.music ? MUSIC_GAIN : 0;
+    musicBus.connect(master); musicBus.connect(reverb);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = settings.sfx ? SFX_GAIN : 0;
+    sfxBus.connect(master);
+    const sfxVerb = ctx.createGain(); sfxVerb.gain.value = 0.25;
+    sfxBus.connect(sfxVerb).connect(reverb);
+
+    // 빗소리: 핑크 노이즈 → 대역 통과
+    rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = noiseBuffer(3, true);
+    rainSrc.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.4;
+    rainGain = ctx.createGain(); rainGain.gain.value = 0;
+    rainSrc.connect(bp).connect(rainGain).connect(master);
+    rainSrc.start();
+
+    nextBar = ctx.currentTime + 0.2;
+    if (!offline) schedTimer = setInterval(schedule, 120);
+  }
+
+  // 첫 사용자 입력에서 오디오 시작 (자동 재생 정책)
+  const unlock = () => {
+    init();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  };
+  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, unlock, { passive: true }));
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend(); else ctx.resume();
+  });
+
+  // ── 합성 도구 ──
+  function impulse(sec, decay) {
+    const len = Math.floor(ctx.sampleRate * sec);
+    const b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return b;
+  }
+  function noiseBuffer(sec, pink = false) {
+    const len = Math.floor(ctx.sampleRate * sec);
+    const b = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (pink) {
+        b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0526;
+        d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.25;
+      } else d[i] = w;
+    }
+    return b;
+  }
+  let whiteBuf = null;
+  const white = () => whiteBuf || (whiteBuf = noiseBuffer(1.5));
+
+  // 음 하나: 사인/삼각파 + 배음, ADSR
+  function tone(freq, t, { dur = 0.4, type = 'sine', gain = 0.2, attack = 0.005, bus = sfxBus, partials = null, glide = 0, pan = 0 } = {}) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = g;
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    out.connect(bus);
+    for (const [mult, amp] of partials || [[1, 1]]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq * mult, t);
+      if (glide) o.frequency.exponentialRampToValueAtTime(freq * mult * glide, t + dur);
+      const og = ctx.createGain(); og.gain.value = amp;
+      o.connect(og).connect(g);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+  }
+  // 노이즈 한 번: 필터로 색을 입힘 (물, 흙, 바람)
+  function noise(t, { dur = 0.3, gain = 0.3, type = 'lowpass', freq = 1000, freqEnd = null, q = 1, attack = 0.005, bus = sfxBus }) {
+    const s = ctx.createBufferSource();
+    s.buffer = white();
+    const f = ctx.createBiquadFilter();
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(bus);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  }
+  // 오르골 음색 (맑은 배음)
+  const BELL = [[1, 1], [2, 0.35], [3.01, 0.12], [4.2, 0.06]];
+  const MARIMBA = [[1, 1], [4, 0.18], [10, 0.04]];
+
+  // ── 배경음악 스케줄러 (한 마디씩 미리 예약) ──
+  function schedule() {
+    if (!ctx || ctx.state !== 'running') return;
+    while (nextBar < ctx.currentTime + 0.6) {
+      playBar(nextBar);
+      const bpm = mood === 'night' ? 66 : 84;
+      nextBar += (60 / bpm) * 4;
+      bar++;
+    }
+  }
+  function playBar(t0) {
+    const night = mood === 'night';
+    const bpm = night ? 66 : 84;
+    const beat = 60 / bpm;
+    const ch = PROGRESSION[bar % 4];
+    const shift = night ? -12 : 0;
+    // 패드: 부드러운 화음 (4박 길게)
+    for (const n of ch.pad) {
+      tone(NOTE(n + shift), t0, { dur: beat * 4.2, type: 'triangle', gain: night ? 0.035 : 0.03, attack: beat * 0.8, bus: musicBus, partials: [[1, 1], [1.003, 0.6]] });
+    }
+    // 베이스: 1, 3박
+    tone(NOTE(ch.bass + shift), t0, { dur: beat * 1.8, type: 'sine', gain: 0.09, attack: 0.02, bus: musicBus });
+    tone(NOTE(ch.bass + 7 + shift), t0 + beat * 2, { dur: beat * 1.6, type: 'sine', gain: 0.06, attack: 0.02, bus: musicBus });
+    // 멜로디: 음계 안에서 걷듯이 이동 (8분음표, 쉼표 섞기). 4마디마다 한 번은 쉬어 가며 숨 고르기
+    const rest = bar % 8 === 7;
+    const steps = night ? 4 : 8;
+    for (let i = 0; i < steps; i++) {
+      if (rest && i > 2) break;
+      const skip = night ? Math.random() < 0.35 : Math.random() < (i % 2 ? 0.45 : 0.15);
+      if (skip) continue;
+      melodyIdx = Math.max(0, Math.min(ch.tones.length - 1, melodyIdx + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+      const t = t0 + i * (beat * 4 / steps) + (Math.random() - 0.5) * 0.012;
+      const n = ch.tones[melodyIdx] + (night ? -12 : 0);
+      tone(NOTE(n), t, { dur: night ? 1.6 : 1.1, gain: night ? 0.05 : 0.055, bus: musicBus, partials: night ? BELL : MARIMBA, pan: (Math.random() - 0.5) * 0.4 });
+    }
+    // 반짝임: 가끔 높은 오르골 장식음
+    if (!night && bar % 2 === 1 && Math.random() < 0.6) {
+      const n = ch.tones[ch.tones.length - 1] + 12;
+      tone(NOTE(n), t0 + beat * 3.5, { dur: 1.4, gain: 0.025, bus: musicBus, partials: BELL, pan: 0.3 });
+    }
+  }
+
+  // ── 효과음 ──
+  const SFX = {
+    hoe(t) { // 흙을 내리찍는 '툭' + 흙 부스러기
+      tone(110, t, { dur: 0.18, type: 'sine', gain: 0.35, glide: 0.5 });
+      noise(t, { dur: 0.22, gain: 0.25, type: 'lowpass', freq: 900, freqEnd: 300 });
+      for (let i = 0; i < 4; i++) noise(t + 0.06 + i * 0.03, { dur: 0.05, gain: 0.06, type: 'bandpass', freq: 2500 + Math.random() * 2000, q: 3 });
+    },
+    plant(t) { // 씨앗 '뽁' + 작은 반짝
+      tone(520, t, { dur: 0.12, gain: 0.18, glide: 1.8, type: 'sine' });
+      tone(NOTE(84), t + 0.08, { dur: 0.5, gain: 0.06, partials: BELL });
+    },
+    water(t) { // 물 흘러내리는 소리 + 물방울
+      noise(t, { dur: 0.9, gain: 0.18, type: 'bandpass', freq: 1800, freqEnd: 900, q: 0.8, attack: 0.08 });
+      noise(t, { dur: 0.7, gain: 0.08, type: 'highpass', freq: 5000, attack: 0.05 });
+      for (let i = 0; i < 6; i++) {
+        const tt = t + 0.1 + Math.random() * 0.7;
+        tone(800 + Math.random() * 900, tt, { dur: 0.09, gain: 0.07, glide: 1.9, type: 'sine', pan: (Math.random() - 0.5) * 0.8 });
+      }
+    },
+    refill(t) { // 우물물 채우기: 꿀렁꿀렁 상승
+      for (let i = 0; i < 7; i++) tone(260 + i * 70, t + i * 0.07, { dur: 0.12, gain: 0.08, glide: 1.6, type: 'sine' });
+      noise(t, { dur: 0.6, gain: 0.1, type: 'bandpass', freq: 900, freqEnd: 1800, q: 1 });
+    },
+    fert(t) { // 비료 뿌리기: 사락사락
+      for (let i = 0; i < 3; i++) noise(t + i * 0.09, { dur: 0.12, gain: 0.12, type: 'highpass', freq: 3500, attack: 0.02 });
+      tone(NOTE(79), t + 0.25, { dur: 0.4, gain: 0.05, partials: BELL });
+    },
+    snip(t) { // 전정가위 '싹둑' 두 번 + 반짝이는 화음
+      for (const dt of [0, 0.09]) {
+        noise(t + dt, { dur: 0.04, gain: 0.35, type: 'highpass', freq: 4000 });
+        tone(2200, t + dt, { dur: 0.05, gain: 0.08, type: 'square' });
+      }
+      [76, 79, 84, 88].forEach((n, i) => tone(NOTE(n), t + 0.16 + i * 0.06, { dur: 0.7, gain: 0.07, partials: BELL }));
+    },
+    coin(t) { // 판매: 동전 '띠링'
+      tone(NOTE(88), t, { dur: 0.12, gain: 0.12, type: 'square', partials: [[1, 0.4]] });
+      tone(NOTE(93), t + 0.08, { dur: 0.5, gain: 0.12, partials: BELL });
+    },
+    cash(t) { // 큰 판매 / 주문 납품: 동전 여러 개
+      for (let i = 0; i < 5; i++) tone(NOTE(86 + (i % 3) * 3), t + i * 0.06, { dur: 0.35, gain: 0.08, partials: BELL, pan: (i % 2 ? 0.3 : -0.3) });
+    },
+    levelup(t) { // 레벨업 팡파레 (C 아르페지오)
+      [72, 76, 79, 84, 88].forEach((n, i) => tone(NOTE(n), t + i * 0.09, { dur: 0.9, gain: 0.1, partials: BELL }));
+      tone(NOTE(60), t, { dur: 1.2, gain: 0.08, type: 'triangle' });
+    },
+    rain(t) { // 단비 부르기: 하강 반짝 + 쏴아
+      [96, 91, 88, 84, 79].forEach((n, i) => tone(NOTE(n), t + i * 0.07, { dur: 0.6, gain: 0.06, partials: BELL }));
+      noise(t + 0.2, { dur: 1.6, gain: 0.15, type: 'bandpass', freq: 2500, q: 0.5, attack: 0.4 });
+    },
+    bloom(t) { // 성장의 손길: 위로 솟는 반짝임
+      for (let i = 0; i < 8; i++) tone(NOTE(72 + i * 2), t + i * 0.05, { dur: 0.6, gain: 0.05, partials: BELL, pan: (i % 2 ? 0.4 : -0.4) });
+    },
+    swift(t) { // 신속 수확: 바람 휘익 + 싹둑
+      noise(t, { dur: 0.5, gain: 0.2, type: 'bandpass', freq: 600, freqEnd: 4000, q: 2, attack: 0.1 });
+      SFX.snip(t + 0.3);
+    },
+    step(t) { // 발소리 (아주 작게)
+      noise(t, { dur: 0.06, gain: 0.05, type: 'lowpass', freq: 700 + Math.random() * 300 });
+    },
+    click(t) { tone(NOTE(84), t, { dur: 0.08, gain: 0.05, type: 'triangle' }); },
+    open(t) { tone(NOTE(79), t, { dur: 0.15, gain: 0.06, type: 'triangle' }); tone(NOTE(84), t + 0.06, { dur: 0.2, gain: 0.06, type: 'triangle' }); },
+    close(t) { tone(NOTE(84), t, { dur: 0.12, gain: 0.05, type: 'triangle' }); tone(NOTE(79), t + 0.05, { dur: 0.15, gain: 0.05, type: 'triangle' }); },
+    error(t) { tone(220, t, { dur: 0.15, gain: 0.08, type: 'triangle' }); tone(196, t + 0.1, { dur: 0.2, gain: 0.08, type: 'triangle' }); },
+    reward(t) { // 광고 보상 받기
+      [79, 84, 88, 91, 96].forEach((n, i) => tone(NOTE(n), t + i * 0.07, { dur: 0.8, gain: 0.08, partials: BELL }));
+    },
+    bouquet(t) { // 꽃다발 완성: 리본 묶는 '사각' + 화음
+      noise(t, { dur: 0.25, gain: 0.12, type: 'bandpass', freq: 3000, q: 2 });
+      [72, 76, 79, 84].forEach((n) => tone(NOTE(n), t + 0.2, { dur: 1.2, gain: 0.05, partials: BELL }));
+    },
+    sleep(t) { // 잠자기: 자장가처럼 내려가는 오르골
+      [84, 79, 76, 72, 67].forEach((n, i) => tone(NOTE(n), t + i * 0.22, { dur: 1.4, gain: 0.07, partials: BELL }));
+    },
+    morning(t) { // 아침: 새소리 짹짹
+      for (let k = 0; k < 2; k++) {
+        const tt = t + k * 0.5;
+        for (let i = 0; i < 3; i++) tone(2600 + Math.random() * 600, tt + i * 0.09, { dur: 0.07, gain: 0.04, glide: 1.35, type: 'sine', pan: 0.5 });
+      }
+    },
+    wilt(t) { tone(NOTE(67), t, { dur: 0.5, gain: 0.06, type: 'triangle', glide: 0.7 }); },
+    revive(t) { SFX.bloom(t); SFX.plant(t + 0.3); },
+  };
+
+  function play(name) {
+    if (!ctx || !settings.sfx || ctx.state !== 'running') return;
+    const f = SFX[name];
+    if (f) f(ctx.currentTime + 0.01);
+  }
+
+  function setMood(m) { mood = m; }
+  function setRain(on) {
+    raining = on;
+    if (!ctx) return;
+    rainGain.gain.setTargetAtTime(on && settings.sfx ? 0.12 : 0, ctx.currentTime, 0.8);
+  }
+
+  function setMusic(on) {
+    settings.music = on; save();
+    if (ctx) musicBus.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, ctx.currentTime, 0.3);
+  }
+  function setSfx(on) {
+    settings.sfx = on; save();
+    if (ctx) { sfxBus.gain.setTargetAtTime(on ? SFX_GAIN : 0, ctx.currentTime, 0.1); setRain(raining); }
+  }
+
+  // 미리듣기 렌더 (개발용): 낮 음악 + 효과음 몇 개를 오프라인으로 합성해 AudioBuffer 로 반환
+  async function renderPreview(seconds = 24, withSfx = true) {
+    const off = new OfflineAudioContext(2, Math.floor(44100 * seconds), 44100);
+    init(off);
+    let t = 0.2;
+    while (t < seconds - 1) {
+      playBar(t);
+      t += (60 / (mood === 'night' ? 66 : 84)) * 4;
+      bar++;
+    }
+    if (withSfx) {
+      const seq = [['hoe', 2], ['plant', 3.2], ['water', 4.4], ['fert', 6], ['snip', 7.2], ['coin', 8.6], ['bouquet', 9.6], ['levelup', 11]];
+      for (const [n, at] of seq) if (at < seconds) SFX[n](at);
+    }
+    return off.startRendering();
+  }
+
+  return {
+    renderPreview,
+    play, setMood, setRain, setMusic, setSfx,
+    get music() { return settings.music; },
+    get sfx() { return settings.sfx; },
+    get started() { return !!ctx && ctx.state === 'running'; },
+  };
+}
