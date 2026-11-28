@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
-  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP,
+  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT,
 } from './data.js';
 import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
@@ -266,6 +266,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   const d = e.code.match(/^Digit([1-5])$/);
   if (d) selectTool(+d[1] - 1);
+  if (e.code === 'Digit6') useTonicSlot();
   if (e.code === 'Space') { e.preventDefault(); useTool(); }
   if (e.code === 'KeyE') interact();
   if (e.code === 'BracketLeft') cycleSeed(-1);
@@ -756,6 +757,13 @@ function buildToolbar() {
     b.onclick = () => (t.id === 'seed' && S.tool === i ? cycleSeed(1) : selectTool(i));
     tb.append(b);
   });
+  // 6번: 영양제 (쓰면 모든 밭 +1일)
+  const tb6 = document.createElement('button');
+  tb6.className = 'slot tonic' + ((S.tonic || 0) > 0 ? '' : ' empty');
+  tb6.title = '영양제 (6): 자라는 중인 모든 밭이 바로 하루만큼 자라요. 꽃 시장 씨앗 상점에서 5,000원';
+  tb6.innerHTML = `<span class="k">6</span>${TONIC_ICON}<span class="n">${S.tonic || 0}</span>`;
+  tb6.onclick = () => useTonicSlot();
+  tb.append(tb6);
   const ac = $('actives');
   ac.innerHTML = '';
   for (const [id, a] of Object.entries(ACTIVES)) {
@@ -795,6 +803,7 @@ function updateHud() {
   if (tb[2]) tb[2].querySelector('.n').textContent = S.water;
   if (tb[1]) tb[1].querySelector('.n').textContent = S.seeds[FLOWER_KEYS[S.seedIdx]] || 0;
   if (tb[3]) tb[3].querySelector('.n').textContent = S.fert;
+  if (tb[5]) { tb[5].querySelector('.n').textContent = S.tonic || 0; tb[5].classList.toggle('empty', !(S.tonic > 0)); }
 }
 
 function openPanel(html, after) {
@@ -1012,7 +1021,7 @@ function openMarket(tab = marketTab) {
         <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
         <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
     }).join('')}
-    <div class="item" style="border-color:#8CF06A"><div class="t">🧴 영양제 <small class="muted">성장 +1일 · 밭 전체</small></div><div class="d">쓰는 즉시 자라는 중인 <b>모든 밭</b>이 하루만큼 자랍니다. 밭에 연두색 빛 고리가 그날 동안 남아요. 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
+    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 <small class="muted">성장 +1일 · 밭 전체</small></div><div class="d">쓰는 즉시 자라는 중인 <b>모든 밭</b>이 하루만큼 자랍니다. 밭에 연두색 빛 고리가 그날 동안 남아요. 6번 칸이나 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
     <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +1송이 · 한 칸씩</small></div><div class="d">4번 도구로 <b>한 칸</b>에 뿌리면 그 칸을 수확할 때 1송이 더. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'tools') {
     const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
@@ -1087,7 +1096,7 @@ function openMarket(tab = marketTab) {
         setupCarrier();
         openMarket('tools');
       }));
-      el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 5000) { S.gold -= 5000; S.tonic = (S.tonic || 0) + 1; toast('🧴 영양제를 샀어요. 가방(B)에서 쓸 수 있어요'); openMarket(); } });
+      el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 5000) { S.gold -= 5000; S.tonic = (S.tonic || 0) + 1; toast(`${TONIC_TXT} 영양제를 샀어요. 6번 칸이나 가방(B)에서 쓸 수 있어요`); openMarket(); } });
       el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 3000) { S.gold -= 3000; S.fert += 5; openMarket(); } });
       el.querySelector('[data-mkbq]')?.addEventListener('click', () => {
         const plan = bouquetPlan();
@@ -1120,11 +1129,21 @@ function openMarket(tab = marketTab) {
   );
 }
 // ───────────── 영양제 (눈에 보이는 성장 연출) ─────────────
+function useTonicSlot() {
+  if (panelOpen) return;
+  if (!(S.tonic > 0)) {
+    toast(`${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점(5,000원)이나 보상 센터(R)에서 받으세요`);
+    sfx.play('error');
+    return;
+  }
+  applyTonic('item');
+  buildToolbar();
+}
 const STAGE_NAME = ['새싹', '생장', '봉오리', '만개'];
 function applyTonic(source) {
   const targets = S.plots.map((p, i) => [p, i]).filter(([p]) => p.sp && p.stage < 2 && !p.wilted && !plotLocked(p));
   if (!targets.length) {
-    toast('🧴 자라는 중인 밭이 없어요' + (source === 'item' ? ' · 영양제는 그대로 남았어요' : ''));
+    toast(`${TONIC_TXT} 자라는 중인 밭이 없어요` + (source === 'item' ? ' · 영양제는 그대로 남았어요' : ''));
     sfx.play('error');
     return;
   }
@@ -1152,9 +1171,9 @@ function applyTonic(source) {
       aura(p);
       burst(p, '#9CE86B', 16);
       // 단계가 바뀐 밭만 이름을, 나머지는 짧게 +1일
-      if (after === 2) floatText(p, '🧴 봉오리!', '#FF5C86', 1.15);
-      else if (after !== before) floatText(p, '🧴 생장!', '#3E9B3A', 1.0);
-      else floatText(p, '🧴 +1일', '#3E9B3A', 0.85);
+      if (after === 2) floatText(p, `${TONIC_TXT} 봉오리!`, '#FF5C86', 1.15);
+      else if (after !== before) floatText(p, `${TONIC_TXT} 생장!`, '#3E9B3A', 1.0);
+      else floatText(p, `${TONIC_TXT} +1일`, '#3E9B3A', 0.85);
       if (k % 3 === 0) sfx.play('plant');
     }, 350 + k * 70);
   });
@@ -1163,7 +1182,7 @@ function applyTonic(source) {
   const ready = targets.filter(([p]) => p.stage === 2).length;
   setTimeout(() => {
     if (panelOpen) return;
-    openPanel(`<h2>🧴 영양제 효과</h2>
+    openPanel(`<h2>${TONIC_ICON} 영양제 효과</h2>
       <p><b>${targets.length}칸</b>이 하루만큼 자랐어요${ready ? ` · 그중 <b>${ready}칸</b>은 지금 바로 수확할 수 있는 봉오리예요 ✂️` : ''}.</p>
       <table class="inv">${Object.entries(changes).map(([k, n]) => `<tr><td>${k}</td><td style="text-align:right">${n}칸</td></tr>`).join('')}</table>
       <p class="muted">영양제는 물 준 것과 같은 하루치 성장입니다. 오늘 물을 주면 밤에 한 번 더 자라요.${source === 'item' ? ` 남은 영양제 ${S.tonic}개.` : ''}</p>
@@ -1543,7 +1562,7 @@ function openBag() {
   openPanel(
     `<h2>🎒 가방</h2><h3>씨앗</h3><p>${PLANTABLE.map((k) => `${FLOWERS[k].icon} ${FLOWERS[k].name} ${S.seeds[k] || 0}`).join(' · ')}</p>
      <p>🧪 비료 ${S.fert} · 💧 물 ${S.water}/${maxWater()} · 💐 꽃다발 ${S.bouquets.length}</p>
-     <div class="skill"><div class="ic">🧴</div><div><b>영양제 ${S.tonic || 0}개</b><div class="muted">자라는 중인 모든 밭이 바로 하루만큼 자라요 (${S.plots.filter((q) => q.sp && q.stage < 2 && !plotLocked(q)).length}칸 대상)</div></div><button class="btn" id="useTonic" ${S.tonic > 0 ? '' : 'disabled'}>사용</button></div>
+     <div class="skill"><div class="ic">${TONIC_ICON}</div><div><b>영양제 ${S.tonic || 0}개</b><div class="muted">자라는 중인 모든 밭이 바로 하루만큼 자라요 (${S.plots.filter((q) => q.sp && q.stage < 2 && !plotLocked(q)).length}칸 대상)</div></div><button class="btn" id="useTonic" ${S.tonic > 0 ? '' : 'disabled'}>사용</button></div>
      <h3>광고</h3><p><label><input type="checkbox" id="removeAds" ${ads.removeAds ? 'checked' : ''}> 광고 제거 구매 (데모 토글: 전면·배너 광고가 사라지고, 보상형 광고는 원할 때만 계속 볼 수 있어요)</label></p>
      <h3>수확한 꽃</h3>${rows.length ? `<table class="inv"><tr><th>꽃</th><th>수량</th><th>선도</th><th>예상가</th></tr>${rows.map(({ sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}</td><td>${Math.round(it.fresh)}%</td><td>${won(stemPrice(sp, q, it.fresh))}</td></tr>`).join('')}</table>` : '<p class="muted">없음</p>'}
      <h3>기록</h3><p class="muted">수확 ${S.stats.harvested}송이 · 판매 ${S.stats.sold}송이 · 총수입 ${won(S.stats.earned || 0)}</p>
@@ -1577,7 +1596,7 @@ function openHelp() {
     <li>봉오리가 되면 다음 날 만개하고, 사흘째에는 시들어요. 타이밍이 중요!</li>
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
-    <li><b>🧪 비료 vs 🧴 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +1송이</b> (흙 위 주황 알갱이). 영양제는 가방에서 써서 <b>모든 밭 성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루).</li>
+    <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +1송이</b> (흙 위 주황 알갱이). 영양제는 6번 칸(또는 가방)에서 써서 <b>모든 밭 성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루).</li>
     <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
@@ -1755,7 +1774,7 @@ function loop() {
     else if (p.sp) {
       const f = FLOWERS[p.sp];
       const st = p.wilted ? '시듦 🥀' : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];
-      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ' · 🧴 영양제(성장 +1일)' : ''}`;
+      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ` · ${TONIC_TXT} 영양제(성장 +1일)` : ''}`;
     } else label = p.tilled ? '빈 밭 · 씨앗(2)을 심을 수 있어요' : '잔디 · 괭이(1)로 갈기';
   }
   $('prompt').hidden = !label || panelOpen;

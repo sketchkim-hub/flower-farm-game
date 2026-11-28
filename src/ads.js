@@ -7,6 +7,8 @@
 // 원칙: 보상형은 언제나 '선택'(opt-in). 전면 광고는 하루가 바뀔 때만, 첫 이틀은 없음, 빈도 제한.
 //       '광고 제거' 구매자는 전면·배너가 사라지지만 보상형은 계속 고를 수 있음.
 
+import { TONIC_ICON } from './data.js';
+
 const AD_UNITS = {
   rewarded: 'ca-app-pub-3940256099942544/5224354917',
   interstitial: 'ca-app-pub-3940256099942544/1033173712',
@@ -21,7 +23,7 @@ export const REWARDED = {
   revive: { label: '시든 꽃 되살리기', icon: '🌱', cap: 3 },
   forecast: { label: '내일 경매 시세 미리 보기', icon: '📈', cap: 2 },
   refreshOrders: { label: '주문 새로 받기', icon: '📋', cap: 2 },
-  growBoost: { label: '영양제 (모든 밭 +1일 성장)', icon: '🧴', cap: 1 },
+  growBoost: { label: '영양제 (모든 밭 +1일 성장)', icon: TONIC_ICON, cap: 1 },
   skillReset: { label: '액티브 스킬 다시 쓰기', icon: '🔄', cap: 2 },
   coopCheer: { label: '작목반 응원 (+공동 목표)', icon: '📣', cap: 5 },
 };

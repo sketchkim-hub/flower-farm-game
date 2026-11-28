@@ -128,3 +128,12 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 .bar.bag i { background: #e3a92b; }
 .bar.bag.full i { background: #d9546e; }
 #bagtxt { font-size: 11px; font-weight: 700; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.ico-tonic { display: inline-block; vertical-align: -0.15em; }
+.slot .ico-tonic { width: 40px; height: 40px; }
+.slot.tonic { border-color: #8CD97A; background: #f1fbe9; }
+.slot.tonic.empty { opacity: .55; }
+.skill .ic .ico-tonic { width: 28px; height: 28px; }
+@media (max-width: 640px) { .slot .ico-tonic { width: 32px; height: 32px; } .snd .pill { padding: 1px 5px; } }
+#btnSkills { white-space: nowrap; }
+@media (max-width: 640px) { #topright { width: 196px; } #topright .row { gap: 4px; } .snd { margin-right: 2px; } }

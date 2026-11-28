@@ -1,5 +1,9 @@
 // 게임 데이터: 절화 품종, 계절, 스킬, 주문
 
+// 영양제 아이콘 (이모지 🧴 는 기기에 따라 안 보여서 직접 그린 SVG 사용)
+export const TONIC_ICON = '<svg class="ico-tonic" viewBox="0 0 32 32" width="1em" height="1em" aria-label="영양제"><rect x="12" y="2" width="8" height="5" rx="1.5" fill="#2f7d3b"/><rect x="13.5" y="6" width="5" height="4" fill="#cfe8c2"/><path d="M10 12c0-1.7 1.3-3 3-3h6c1.7 0 3 1.3 3 3v15c0 1.7-1.3 3-3 3h-6c-1.7 0-3-1.3-3-3z" fill="#5fcf5a" stroke="#2f7d3b" stroke-width="1.5"/><path d="M16 15c3 0 4.5 2.5 4 5.5-3 0-4.5-2.5-4-5.5z" fill="#ffffff"/><path d="M16 15c-3 0-4.5 2.5-4 5.5 3 0 4.5-2.5 4-5.5z" fill="#e9ffd9"/><path d="M16 17v8" stroke="#2f7d3b" stroke-width="1.3"/><path d="M12 24h8" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.2"/></svg>';
+export const TONIC_TXT = '💚'; // 글자만 쓰는 곳(알림·안내 문구·떠오르는 글자)
+
 export const SEASONS = ['봄', '여름', '가을', '겨울'];
 export const DAYS_PER_SEASON = 7;
 export const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -98,7 +102,7 @@ export const TOOLS = [
   { id: 'hoe', name: '괭이', icon: '⛏️', key: '1', desc: '잔디를 갈아 밭을 만들고, 새로 산 땅의 돌·잡초를 개간합니다' },
   { id: 'seed', name: '씨앗', icon: '🌰', key: '2', desc: '갈아 둔 밭에 씨앗을 심습니다 ([ ] 로 품종 변경)' },
   { id: 'can', name: '물뿌리개', icon: '🚿', key: '3', desc: '물을 줍니다 (우물에서 채우기)' },
-  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '한 칸에 뿌리면 그 칸 수확량 +1송이 (주황 알갱이 표시). 영양제(🧴 성장 +1일, 가방에서 사용)와 달라요' },
+  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '한 칸에 뿌리면 그 칸 수확량 +1송이 (주황 알갱이 표시). 영양제(6번, 모든 밭 성장 +1일)와 달라요' },
   { id: 'shears', name: '전정가위', icon: '✂️', key: '5', desc: '꽃을 잘라 수확합니다' },
 ];
 
