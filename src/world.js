@@ -104,7 +104,9 @@ export function buildWorld(scene, assets) {
   const colliders = []; // {x, z, hw, hd} 축정렬 상자 또는 {x, z, r} 원
   const animated = { blades: null, clouds: [], water: null, lamps: [], terrain: null, pads: [], wildDecor: [] };
   const add = (name, x, z, rotY = 0, scale = 1) => {
-    const o = assets.env.getObjectByName(name).clone(true);
+    const src = assets.env.getObjectByName(name);
+    if (!src) console.warn('모델 없음:', name);
+    const o = src ? src.clone(true) : new THREE.Group();
     o.position.set(x, heightAt(x, z), z);
     o.rotation.y = rotY;
     o.scale.setScalar(scale);

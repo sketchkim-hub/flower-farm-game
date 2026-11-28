@@ -82,7 +82,8 @@ function bagFullToast(need) {
 const loader = new GLTFLoader();
 // 기본은 GLB. 바이너리를 못 올리는 호스팅에서는 window.MODEL_EXT = 'gltf.json' (버퍼를 base64로 넣은 glTF)
 const MODEL_EXT = window.MODEL_EXT || 'glb';
-const load = (f) => new Promise((res, rej) => loader.load(`./models/${f}.${MODEL_EXT}`, (g) => res(g.scene), undefined, rej));
+const BUILD = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
+const load = (f) => new Promise((res, rej) => loader.load(`./models/${f}.${MODEL_EXT}?v=${BUILD}`, (g) => res(g.scene), undefined, rej));
 const assets = {};
 let farmer, lantern, joints = {};
 const plotVis = []; // 인덱스별 { soil, plant, key }
@@ -131,6 +132,13 @@ async function init() {
   setupNameTags();
   if (!resumed) openNameDialog(true);
   requestAnimationFrame(loop);
+}
+
+// 모델을 이름으로 꺼내기. 없으면(예전 파일이 캐시된 경우 등) 빈 묶음을 돌려줘 게임이 멈추지 않게 함
+function model(name, from = assets.env) {
+  const o = from.getObjectByName(name);
+  if (!o) { console.warn('모델 없음:', name); return new THREE.Group(); }
+  return o.clone(true);
 }
 
 // ───────────── 밭 ─────────────
@@ -196,7 +204,7 @@ function refreshPlot(i, force = false) {
   v.soil.visible = !plotLocked(p);
   v.soil.material = !p.tilled ? (season() === 3 ? SOIL.snow : SOIL.grass) : p.watered ? SOIL.wet : SOIL.dry;
   if (p.rough && !v.rough) {
-    v.rough = assets.env.getObjectByName(p.rough).clone(true);
+    v.rough = model(p.rough);
     v.rough.position.set(p.x, p.y + 0.02, p.z);
     v.rough.rotation.y = i * 1.3;
     v.rough.scale.setScalar(1.6);
@@ -212,8 +220,7 @@ function refreshPlot(i, force = false) {
     if (v.plant) scene.remove(v.plant);
     v.plant = null;
     if (p.sp) {
-      const src = assets.flowers.getObjectByName(`${p.sp}_${p.stage}`);
-      v.plant = src.clone(true);
+      v.plant = model(`${p.sp}_${p.stage}`, assets.flowers);
       v.plant.traverse((m) => {
         if (m.isMesh) {
           m.castShadow = true;
@@ -254,7 +261,7 @@ function refreshPlot(i, force = false) {
   }
   // 자라는 꽃 사이 잡초
   if (p.weeds && !v.weed) {
-    v.weed = assets.env.getObjectByName('Weeds').clone(true);
+    v.weed = model('Weeds');
     v.weed.position.set(p.x + 0.12, p.y + 0.05, p.z - 0.1);
     v.weed.rotation.y = i * 2.1;
     v.weed.scale.setScalar(1.25);
@@ -942,7 +949,13 @@ async function sleepTransition(fainted) {
   d.classList.add('on');
   sfx.play('sleep');
   await wait(1300);
-  sleep(fainted);
+  try {
+    sleep(fainted);
+  } catch (err) {
+    // 하루 넘기기 중 문제가 생겨도 화면은 반드시 다시 밝아지게
+    console.error('잠자기 처리 오류', err);
+    setTimeout(() => toast('⚠️ 하루를 넘기는 중 문제가 생겼어요. 새로고침하면 대부분 해결돼요'), 2600);
+  }
   if (fainted) player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1));
   const cal = calendar(S.day), ev = activeEvents(S.day);
   d.classList.add('morning');
@@ -957,6 +970,8 @@ async function sleepTransition(fainted) {
   d.remove();
   panelOpen = false;
   transitioning = false;
+  // 혹시 남은 전환 화면이 있으면 정리
+  document.querySelectorAll('.night-fade').forEach((x) => x.remove());
 }
 
 function offerRevive(i) {
@@ -1433,7 +1448,7 @@ const LOAD_AREA = {
 function setupCarrier() {
   if (carrierObj) carrierObj.parent.remove(carrierObj);
   const c = carrier();
-  carrierObj = assets.env.getObjectByName(c.model).clone(true);
+  carrierObj = model(c.model);
   carrierObj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   carrierKind = c.model;
   if (c.model === 'Basket') {   // 손바구니는 왼팔에 걸기
