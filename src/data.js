@@ -9,31 +9,69 @@ export const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 // 봉오리 다음 날 만개, 만개 후 2일이 지나면 시듦
 export const FLOWERS = {
   tulip: {
-    name: '튤립', icon: '🌷', color: '#FF8FAB', seasons: [0], days: 3, seed: 900,
+    kind: 'flower', name: '튤립', icon: '🌷', color: '#FF8FAB', seasons: [0], days: 3, seed: 900,
     tip: '봄 꽃. 꽃잎 끝에 색이 막 오른 봉오리일 때 잘라야 꽃병에서 오래 갑니다.',
   },
   rose: {
-    name: '장미', icon: '🌹', color: '#D7263D', seasons: [0, 1, 2], days: 5, seed: 1500,
+    kind: 'flower', name: '장미', icon: '🌹', color: '#D7263D', seasons: [0, 1, 2], days: 5, seed: 1500,
     tip: '꽃받침이 벌어지고 겉꽃잎이 1~2장 풀릴 때가 절화 적기입니다.',
   },
   sunflower: {
-    name: '해바라기', icon: '🌻', color: '#F7C531', seasons: [1], days: 4, seed: 800,
+    kind: 'flower', name: '해바라기', icon: '🌻', color: '#F7C531', seasons: [1], days: 4, seed: 800,
     tip: '여름 꽃. 혀꽃이 반쯤 펼쳐졌을 때 자르세요.',
   },
   lily: {
-    name: '백합', icon: '🤍', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 2000,
+    kind: 'flower', name: '백합', icon: '🤍', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 2000,
     tip: '맨 아래 봉오리에 색이 들고 부풀었을 때 줄기째 수확합니다.',
   },
   chrysanthemum: {
-    name: '국화', icon: '🏵️', color: '#F2A541', seasons: [2], days: 4, seed: 800,
+    kind: 'flower', name: '국화', icon: '🏵️', color: '#F2A541', seasons: [2], days: 4, seed: 800,
     tip: '가을 꽃. 꽃이 절반쯤 피었을 때 수확하면 2주 넘게 갑니다.',
   },
   gerbera: {
-    name: '거베라', icon: '🌼', color: '#FF6B3D', seasons: [0, 2], days: 4, seed: 700,
+    kind: 'flower', name: '거베라', icon: '🌼', color: '#FF6B3D', seasons: [0, 2], days: 4, seed: 700,
     tip: '바깥쪽 대롱꽃 2~3줄의 꽃가루가 보일 때가 적기입니다.',
   },
+  // ── 시장 필수 절화 · 소재 ──
+  carnation: {
+    name: '카네이션', icon: '🌺', color: '#E8475F', kind: 'flower', seasons: [0, 2], days: 4, seed: 900,
+    tip: '어버이날·스승의날 대표 꽃. 꽃잎이 꽃받침 위로 2cm쯤 올라온 봉오리 때 수확합니다.',
+  },
+  lisianthus: {
+    name: '리시안셔스', icon: '🪻', color: '#8A5CC9', kind: 'flower', seasons: [1, 2], days: 5, seed: 1200,
+    tip: '한 줄기에 꽃이 2~3송이 피었을 때 자릅니다. 결혼식 꽃다발 단골.',
+  },
+  gypsophila: {
+    name: '안개꽃', icon: '☁️', color: '#FFFFFF', kind: 'filler', seasons: [0, 1], days: 4, seed: 1000,
+    tip: '꽃다발을 풍성하게 채우는 소재. 잔꽃이 30~50% 피었을 때 수확합니다. 꽃다발에 넣으면 +15%.',
+  },
+  eucalyptus: {
+    name: '유칼립투스', icon: '🌿', color: '#9DB8A8', kind: 'foliage', seasons: [0, 1, 2], days: 6, regrow: 2, seed: 2500,
+    tip: '은청색 잎을 파는 절엽 소재. 한 번 심으면 자른 뒤 이틀 만에 다시 자라 계속 수확합니다. 꽃다발에 넣으면 +15%.',
+  },
+  // ── 들꽃 (심을 수 없고 풀밭에서 채취) ──
+  violet: { name: '제비꽃', icon: '🟣', color: '#7B4FC9', kind: 'wild', wild: true, seasons: [0], tip: '봄 들꽃' },
+  dandelion: { name: '민들레', icon: '🌼', color: '#F7D23E', kind: 'wild', wild: true, seasons: [0], tip: '봄 들꽃' },
+  pink: { name: '패랭이꽃', icon: '🩷', color: '#F06C9B', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
+  fleabane: { name: '개망초', icon: '🤍', color: '#FFFFFF', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
+  guJeolCho: { name: '구절초', icon: '🌸', color: '#FBF6F0', kind: 'wild', wild: true, seasons: [2], tip: '가을 들꽃' },
+  aster: { name: '쑥부쟁이', icon: '💜', color: '#B9A6E8', kind: 'wild', wild: true, seasons: [2], tip: '가을 들꽃' },
 };
 export const FLOWER_KEYS = Object.keys(FLOWERS);
+export const PLANTABLE = FLOWER_KEYS.filter((k) => !FLOWERS[k].wild);
+export const KIND_LABEL = { flower: '절화', filler: '소재 (채움꽃)', foliage: '소재 (절엽)', wild: '들꽃' };
+// 계절별 들꽃 (채취 자리마다 둘 중 하나)
+export const WILD_BY_SEASON = [['violet', 'dandelion'], ['pink', 'fleabane'], ['guJeolCho', 'aster'], []];
+
+// 농장 확장: 레벨과 돈으로 땅을 사고 온실을 짓는 단계
+export const EXPANSIONS = [
+  { id: 'north', name: '북쪽 밭 매입', icon: '🧭', level: 2, cost: 30000, desc: '밭 18칸. 돌과 잡초를 괭이로 개간해야 씁니다' },
+  { id: 'gh1', name: '온실 1호 수리', icon: '🔧', level: 3, cost: 50000, desc: '서쪽 유리온실 베드 6칸. 계절과 상관없이 재배' },
+  { id: 'south', name: '남쪽 밭 매입', icon: '🧭', level: 4, cost: 80000, desc: '연못 옆 밭 18칸 (개간 필요)' },
+  { id: 'gh1b', name: '온실 1호 증설', icon: '🪴', level: 5, cost: 70000, req: 'gh1', desc: '온실 1호 베드 10칸' },
+  { id: 'east', name: '동쪽 언덕 밭 매입', icon: '⛰️', level: 6, cost: 150000, desc: '저온 저장고 너머 밭 16칸 (개간 필요)' },
+  { id: 'gh2', name: '온실 2호 신축', icon: '🏗️', level: 8, cost: 300000, req: 'gh1b', desc: '새 유리온실 베드 10칸 + 자동 관수 설비' },
+];
 
 export const QUALITY = {
   1: { label: '★', mult: 0.6 },
@@ -42,7 +80,7 @@ export const QUALITY = {
 };
 
 export const TOOLS = [
-  { id: 'hoe', name: '괭이', icon: '⛏️', key: '1', desc: '잔디를 갈아 밭을 만듭니다' },
+  { id: 'hoe', name: '괭이', icon: '⛏️', key: '1', desc: '잔디를 갈아 밭을 만들고, 새로 산 땅의 돌·잡초를 개간합니다' },
   { id: 'seed', name: '씨앗', icon: '🌰', key: '2', desc: '갈아 둔 밭에 씨앗을 심습니다 ([ ] 로 품종 변경)' },
   { id: 'can', name: '물뿌리개', icon: '🚿', key: '3', desc: '물을 줍니다 (우물에서 채우기)' },
   { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '수확량 +1 송이' },
@@ -57,7 +95,9 @@ export const PASSIVES = {
   floristry: { name: '플로리스트', icon: '💐', max: 3, desc: (l) => `꽃다발 가치 +${l * 20}%` },
   bargain: { name: '시장 협상', icon: '💰', max: 3, desc: (l) => `판매 가격 +${l * 10}%` },
   postHarvest: { name: '선도 유지', icon: '❄️', max: 3, desc: (l) => `하루 선도 감소 ${[25, 18, 12, 6][l]}% (저장고는 ${[5, 4, 2, 0][l]}%)` },
-  greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['온실 잠김', '온실 베드 6칸 개방 (계절 무관 재배)', '온실 베드 10칸', '온실 10칸 + 자동 관수'][l] },
+  greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['기본', '온실 꽃 하루 더 자랄 확률 +15%', '온실 성장 확률 +30%', '온실 성장 +30% · 모든 온실 자동 관수'][l] },
+  clearing: { name: '개간', icon: '🪓', max: 3, desc: (l) => `돌·잡초 정리 체력 ${[4, 3, 2, 1][l]}${l >= 2 ? ' · 정리하면 바로 갈린 밭' : ''}${l >= 3 ? ' · 앞쪽 3칸 한 번에' : ''}` },
+  foraging: { name: '들꽃 채집', icon: '🧺', max: 3, desc: (l) => `들꽃 채취 +${l}송이 · 다시 피는 데 ${[3, 3, 2, 2][l]}일${l >= 3 ? ' · 들꽃 ★★★' : ''}` },
   stamina: { name: '체력 단련', icon: '💪', max: 3, desc: (l) => `최대 체력 ${100 + l * 25}` },
 };
 

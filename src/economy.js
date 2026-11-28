@@ -22,6 +22,12 @@ export const MARKET_REF = {
   lily: 14000,
   chrysanthemum: 6500,
   gerbera: 4500,
+  carnation: 8000,
+  lisianthus: 12000,
+  gypsophila: 9000,
+  eucalyptus: 6000,
+  // 들꽃: 공판장 경매 품목은 아니고 꽃집·카페 직거래 기준 (추정)
+  violet: 3000, dandelion: 2500, pink: 3500, fleabane: 2500, guJeolCho: 4000, aster: 3500,
 };
 
 // 월별 계절지수 (1월 … 12월)
@@ -32,17 +38,28 @@ export let SEASONAL = {
   lily:          [1.25, 1.30, 1.05, 0.95, 1.05, 0.90, 0.80, 0.85, 1.20, 1.05, 1.00, 1.25],
   chrysanthemum: [1.20, 1.20, 1.05, 1.00, 1.00, 0.95, 0.90, 0.95, 1.15, 1.00, 0.95, 1.10],
   gerbera:       [1.25, 1.45, 1.10, 0.95, 1.15, 0.85, 0.75, 0.75, 0.90, 1.00, 1.00, 1.20],
+  carnation:     [1.05, 1.15, 1.00, 1.20, 1.70, 0.80, 0.70, 0.70, 0.85, 0.95, 0.95, 1.10],
+  lisianthus:    [1.30, 1.25, 1.05, 1.00, 1.05, 0.90, 0.85, 0.85, 1.00, 1.00, 1.05, 1.20],
+  gypsophila:    [1.20, 1.35, 1.05, 0.95, 1.15, 0.85, 0.80, 0.85, 0.95, 1.00, 1.05, 1.20],
+  eucalyptus:    [1.15, 1.20, 1.00, 0.95, 1.00, 0.95, 0.90, 0.90, 0.95, 1.00, 1.05, 1.20],
+  violet:    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  dandelion: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  pink:      [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  fleabane:  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  guJeolCho: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  aster:     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 };
 
 // 꽃 소비 행사 (월, 시작일, 끝일, 품목별 수요 배수)
 export const EVENTS = [
-  { name: '졸업·입학 시즌', m: 2, from: 1, to: 25, boost: { rose: 1.25, gerbera: 1.25, tulip: 1.15, sunflower: 1.15 } },
+  { name: '졸업·입학 시즌', m: 2, from: 1, to: 25, boost: { rose: 1.25, gerbera: 1.25, tulip: 1.15, sunflower: 1.15, gypsophila: 1.3 } },
   { name: '발렌타인데이', m: 2, from: 8, to: 14, boost: { rose: 1.2 } },
   { name: '화이트데이', m: 3, from: 8, to: 14, boost: { rose: 1.1, tulip: 1.1 } },
-  { name: '어버이날·스승의날', m: 5, from: 1, to: 15, boost: { rose: 1.25, gerbera: 1.2, lily: 1.1 } },
+  { name: '어버이날·스승의날', m: 5, from: 1, to: 15, boost: { carnation: 1.6, rose: 1.25, gerbera: 1.2, lily: 1.1, gypsophila: 1.15 } },
   { name: '추석', m: 9, from: 15, to: 30, boost: { lily: 1.25, chrysanthemum: 1.25 } },
+  { name: '결혼 성수기', m: 10, from: 1, to: 31, boost: { lisianthus: 1.2, gypsophila: 1.1 } },
   { name: '국화 축제', m: 10, from: 15, to: 31, boost: { chrysanthemum: 1.15 } },
-  { name: '크리스마스·연말', m: 12, from: 10, to: 31, boost: { rose: 1.2, lily: 1.2 } },
+  { name: '크리스마스·연말', m: 12, from: 10, to: 31, boost: { rose: 1.2, lily: 1.2, eucalyptus: 1.25 } },
 ];
 
 // 게임 날짜 → 달력 날짜. 계절 7일 = 실제 3개월 (게임 하루 ≈ 13일)

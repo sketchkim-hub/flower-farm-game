@@ -21,6 +21,10 @@ ITEMS = {  # 게임 품종 키 ← CSV 품목명에 들어 있는 낱말
     "lily": ["백합", "나리"],
     "chrysanthemum": ["국화"],
     "gerbera": ["거베라"],
+    "carnation": ["카네이션"],
+    "lisianthus": ["리시안", "유스토마"],
+    "gypsophila": ["안개"],
+    "eucalyptus": ["유칼립"],
 }
 CANDIDATES = {
     "date": ["경매일자", "경락일자", "거래일자", "일자", "날짜", "saleDate"],

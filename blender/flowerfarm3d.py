@@ -223,6 +223,22 @@ SPECIES = {
     "lily":     ("#FFF7F0", "#F4A6B8", 0.85),
     "chrysanthemum": ("#F2A541", "#E07A2E", 0.6),
     "gerbera":  ("#FF6B3D", "#3A2A1A", 0.55),
+    # 시장 필수 절화 · 소재 (2차 추가)
+    "carnation": ("#E8475F", "#FF8FA3", 0.6),
+    "lisianthus": ("#8A5CC9", "#F2ECFA", 0.7),
+    "gypsophila": ("#FFFFFF", "#EEF2E6", 0.65),   # 안개꽃 (소재: 꽃다발 채움)
+    "eucalyptus": ("#9DB8A8", "#7E9C8E", 0.8),    # 유칼립투스 (절엽 소재, 여러 번 수확)
+}
+ORIGINAL6 = ["rose", "tulip", "sunflower", "lily", "chrysanthemum", "gerbera"]
+
+# 야생화 (한국 들꽃): 꽃색, 중심색, 크기, 모양
+WILDFLOWERS = {
+    "violet":     ("#7B4FC9", "#F2E36B", 0.035, "violet"),     # 제비꽃 (봄)
+    "dandelion":  ("#F7D23E", "#F2B705", 0.04, "puff"),        # 민들레 (봄)
+    "pink":       ("#F06C9B", "#B8325E", 0.045, "fringe"),     # 패랭이꽃 (여름)
+    "fleabane":   ("#FFFFFF", "#F2C94C", 0.03, "daisy"),       # 개망초 (여름)
+    "guJeolCho":  ("#FBF6F0", "#F2C94C", 0.055, "daisy"),      # 구절초 (가을)
+    "aster":      ("#B9A6E8", "#F2C94C", 0.045, "daisy"),      # 쑥부쟁이 (가을)
 }
 
 def leaves_on(stem_base, h, parent, n, m=LEAF, size=0.12, start=0.2):
@@ -296,6 +312,39 @@ def flower_head(sp, stage, top, parent):
                     a = 2 * math.pi * k / n + ring * 0.3
                     petal("petal", 0.08 - ring * 0.015, 0.025, top + Vector((0, 0, ring * 0.015)),
                           (math.cos(a), math.sin(a), 0.3 + ring * 0.9), m1 if ring != 1 else m2, parent, thick=0.4)
+    elif sp == "carnation":
+        if bud:
+            cyl("calyx", 0.022, 0.07, top + Vector((0, 0, 0.02)), LEAF_D, verts=8, r2=0.028, parent=parent)
+            ball("tip", 0.024, top + Vector((0, 0, 0.065)), m1, scl=(1, 1, 0.7), parent=parent)
+        else:
+            cyl("calyx", 0.022, 0.06, top + Vector((0, 0, 0.0)), LEAF_D, verts=8, r2=0.03, parent=parent)
+            for ring in range(3):     # 프릴 꽃잎: 짧은 꽃잎을 여러 겹, 위쪽일수록 세움
+                n = 10 - ring * 2
+                for k in range(n):
+                    a = 2 * math.pi * k / n + ring * 0.4
+                    petal("petal", 0.05, 0.035, top + Vector((0, 0, 0.03 + ring * 0.012)),
+                          (math.cos(a), math.sin(a), 0.4 + ring * 0.8), m1 if ring != 1 else m2, parent, thick=0.35)
+    elif sp == "lisianthus":
+        if bud:   # 꼬인 원뿔 봉오리
+            ball("bud", 0.028, top + Vector((0, 0, 0.05)), m1, scl=(0.8, 0.8, 2.0), parent=parent)
+        else:     # 종 모양으로 벌어진 꽃
+            for k in range(5):
+                a = 2 * math.pi * k / 5
+                petal("petal", 0.08, 0.06, top, (math.cos(a) * 0.55, math.sin(a) * 0.55, 1), m1, parent, thick=0.3)
+            ball("eye", 0.015, top + Vector((0, 0, 0.03)), M("lis_eye", "#F2E36B"), parent=parent)
+    elif sp == "gypsophila":
+        # 잔가지 끝마다 작은 흰 꽃 (봉오리: 연두색 점)
+        mm = m1 if not bud else M("gyp_bud", "#DDEBC8")
+        for k in range(9):
+            a = k * 2.4
+            r = 0.04 + (k % 3) * 0.035
+            tip = top + Vector((math.cos(a) * r, math.sin(a) * r, -0.04 + (k % 4) * 0.02))
+            d = tip - (top - Vector((0, 0, 0.1)))
+            cyl("twig", 0.004, d.length, (top - Vector((0, 0, 0.1))) + d / 2, STEM, rot=tilt_toward(d), verts=4, parent=parent)
+            for j in range(3):
+                ball("floret", 0.012 if not bud else 0.008, tip + Vector((rnd.uniform(-0.02, 0.02), rnd.uniform(-0.02, 0.02), rnd.uniform(0, 0.02))), mm, parent=parent, sub=1)
+    elif sp == "eucalyptus":
+        pass   # 꽃 없음 (잎이 상품) — build_flower 에서 둥근 잎을 붙임
     elif sp == "gerbera":
         if bud:
             ball("bud", 0.04, top + Vector((0, 0, 0.02)), LEAF_D, scl=(1, 1, 0.6), parent=parent)
@@ -327,7 +376,20 @@ def build_flower(sp, stage):
         d = top - Vector((x, y, 0))
         cyl("stem", 0.012 if sp != "sunflower" else 0.02, d.length, Vector((x, y, 0)) + d / 2, STEM,
             rot=tilt_toward(d), parent=root, verts=5)
-        if sp == "tulip":
+        if sp == "eucalyptus":   # 은청색 동전 모양 잎이 줄기를 따라 마주남
+            n = 4 if stage == 1 else 7 if stage == 2 else 9
+            for j in range(n):
+                t = 0.25 + 0.75 * j / n
+                c = Vector((x, y, 0)) + d * t
+                for sgn in (1, -1):
+                    a = j * 1.3 + (0 if sgn > 0 else math.pi)
+                    off = Vector((math.cos(a), math.sin(a), 0)) * 0.035
+                    ball("coin", 0.032, c + off, M("euc_leaf", "#9DB8A8", 0.9) if j % 2 else M("euc_leaf2", "#86A797", 0.9),
+                         scl=(1, 0.25, 1), rot=(0, 0, a + math.pi / 2), parent=root)
+            continue
+        if sp == "gypsophila":
+            leaves_on((x, y, 0), h * 0.5, root, 2, LEAF_D, size=0.06)
+        elif sp == "tulip":
             for j in range(2):
                 a = j * math.pi + k
                 petal("leaf", h * 0.6, 0.07, (x, y, 0.02), (math.cos(a) * 0.25, math.sin(a) * 0.25, 1), LEAF, root, thick=0.15)
@@ -477,6 +539,72 @@ def build_pine():
         cyl("cone", 1.2 - k * 0.3, 1.4, (0, 0, 1.3 + k * 0.8), PINE, parent=root, verts=7, r2=0.0)
     return root
 
+def build_wild(key):
+    """들꽃 한 무더기 (채취 대상)"""
+    c1, c2, size, shape = WILDFLOWERS[key]
+    m1, m2 = M(f"wild_{key}_a", c1, 0.7), M(f"wild_{key}_b", c2, 0.7)
+    root = empty(f"wild_{key}")
+    for k in range(4):   # 바닥 잎
+        a = k * 1.6
+        petal("wleaf", 0.14, 0.06, (0, 0, 0.01), (math.cos(a), math.sin(a), 0.25), LEAF_D, root, thick=0.15)
+    for k in range(8):
+        a = k * 2.4
+        r = 0.08 + (k % 3) * 0.07
+        h = (0.12 if shape == "violet" else 0.22) + rnd.uniform(0, 0.12)
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+        top = base + Vector((rnd.uniform(-0.03, 0.03), rnd.uniform(-0.03, 0.03), h))
+        d = top - base
+        cyl("wstem", 0.006, d.length, base + d / 2, STEM, rot=tilt_toward(d), verts=4, parent=root)
+        if shape == "puff" and k % 3 == 0:   # 민들레 홀씨
+            ball("puff", size * 1.1, top + Vector((0, 0, 0.02)), M("puff", "#F4F4EE", 1.0), parent=root, sub=1)
+            continue
+        if shape == "violet":
+            for j in range(5):
+                aa = 2 * math.pi * j / 5
+                petal("wpetal", size * 1.3, size, top, (math.cos(aa), math.sin(aa) * 0.6, 0.4 + (0.6 if j < 2 else 0)), m1, root, thick=0.3)
+        elif shape == "fringe":
+            for j in range(5):
+                aa = 2 * math.pi * j / 5
+                petal("wpetal", size, size * 0.9, top, (math.cos(aa), math.sin(aa), 0.3), m1, root, thick=0.25)
+                petal("fringe", size * 0.5, size * 0.3, top + Vector((0, 0, 0.004)), (math.cos(aa), math.sin(aa), 0.5), m2, root, thick=0.4)
+        else:
+            n = 12 if shape == "daisy" else 16
+            for j in range(n):
+                aa = 2 * math.pi * j / n
+                petal("wpetal", size, size * 0.3, top, (math.cos(aa), math.sin(aa), 0.15), m1, root, thick=0.2)
+        ball("wcenter", size * 0.35, top + Vector((0, 0, 0.005)), m2, scl=(1, 1, 0.6), parent=root)
+    return root
+
+def build_land_props():
+    out = []
+    s = empty("ForSaleSign"); out.append(s)    # 매물 팻말
+    box("fpost", (0.08, 0.08, 1.3), (0, 0, 0.65), WOOD_D, parent=s)
+    box("fboard", (0.9, 0.06, 0.55), (0, -0.05, 1.15), M("forsale", "#E8533F", 0.6), parent=s)
+    box("fband", (0.8, 0.07, 0.12), (0, -0.06, 1.15), WHITE, parent=s)
+    st = empty("Stake"); out.append(st)        # 경계 말뚝 + 끈
+    box("stake", (0.07, 0.07, 0.6), (0, 0, 0.3), PLANK, parent=st)
+    box("flag", (0.12, 0.01, 0.08), (0.06, 0, 0.55), M("flag", "#F2A93B"), parent=st)
+    w = empty("Weeds"); out.append(w)          # 개간 전 잡초
+    for k in range(7):
+        a = k * 0.9
+        petal("weed", rnd.uniform(0.25, 0.4), 0.05, (math.cos(a) * 0.25, math.sin(a) * 0.25, 0), (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 1),
+              M("weed", "#6E9A3E") if k % 2 else M("weed2", "#88A84A"), w, thick=0.2)
+    st2 = empty("Stones"); out.append(st2)     # 개간 전 돌
+    for k in range(3):
+        ball("stone", rnd.uniform(0.09, 0.16), (rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0.05), STONE if k % 2 else STONE_D, scl=(1.2, 1, 0.7), parent=st2)
+    cs = empty("Construction"); out.append(cs) # 온실 공사 예정지
+    for x in (-3, 3):
+        for y in (-4, 4):
+            box("cpost", (0.1, 0.1, 0.8), (x, y, 0.4), PLANK, parent=cs)
+    for y in (-4, 4):
+        box("crope", (6, 0.03, 0.03), (0, y, 0.7), M("rope", "#F2A93B"), parent=cs)
+    for x in (-3, 3):
+        box("crope", (0.03, 8, 0.03), (x, 0, 0.7), M("rope", "#F2A93B"), parent=cs)
+    for k in range(4):
+        box("lumber", (2.4, 0.18, 0.1), (-1.0, -2.0 + k * 0.22, 0.05 + (k % 2) * 0.1), WOOD, parent=cs)
+    box("glasspile", (1.2, 0.9, 0.3), (1.5, 1.5, 0.15), GLASS, parent=cs)
+    return out
+
 def build_props():
     out = []
     b = empty("Bush"); out.append(b)
@@ -577,7 +705,7 @@ def build_all(out_dir):
         merge(f)
     export(flowers, os.path.join(out_dir, "flowers.glb"))
     env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
-           build_tree(), build_pine()] + build_props()
+           build_tree(), build_pine()] + build_props() + build_land_props() + [build_wild(k) for k in WILDFLOWERS]
     for e in env:
         merge(e, stop=("WindmillBlades",))
     merge(bpy.data.objects["WindmillBlades"])
@@ -699,11 +827,33 @@ def sheet(out_dir):
     # 절화 6종 × 4단계
     for c in copies:
         c.location.x += 100
-    for i, f in enumerate(flowers):
+    beds = []
+    for i, f in enumerate(flowers[:24]):
+        sp, st = divmod(i, 4)
+        f.location = (-2.1 + st * 1.4, sp * 1.3, 0)
+        beds.append(box("bed", (1.1, 1.1, 0.08), (f.location.x, f.location.y, 0.04), SOIL))
+    studio((0.0, -3.2, 4.2), (0.0, 2.9, 0.35), 26, os.path.join(out_dir, "sheet_flowers.png"))
+    # 2차: 시장 필수 절화 · 소재 4종 × 4단계 + 들꽃 6종 + 개간 소품
+    for f in flowers[:24]:
+        f.location.x += 200
+    for b in beds:
+        b.location.x += 200
+    for i, f in enumerate(flowers[24:]):
         sp, st = divmod(i, 4)
         f.location = (-2.1 + st * 1.4, sp * 1.3, 0)
         box("bed", (1.1, 1.1, 0.08), (f.location.x, f.location.y, 0.04), SOIL)
-    studio((0.0, -3.2, 4.2), (0.0, 2.9, 0.35), 26, os.path.join(out_dir, "sheet_flowers.png"))
+    envd = {e.name: e for e in env}
+    for k, key in enumerate(WILDFLOWERS):
+        o = envd[f"wild_{key}"]
+        o.location = (3.3, -0.3 + k * 0.9, 0)
+        for c in [o] + list(o.children_recursive):
+            c.hide_render = False
+    for name, loc in (("Weeds", (-3.4, 0.2, 0)), ("Stones", (-3.4, 1.3, 0)), ("ForSaleSign", (-3.5, 2.6, 0))):
+        o = envd[name]
+        o.location = loc
+        for c in [o] + list(o.children_recursive):
+            c.hide_render = False
+    studio((0.0, -4.6, 4.4), (0.0, 2.2, 0.3), 24, os.path.join(out_dir, "sheet_newcrops.png"))
 
 if MODE == "concept":
     concept(OUT)

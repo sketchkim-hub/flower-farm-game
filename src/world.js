@@ -3,6 +3,15 @@ import * as THREE from 'three';
 
 export const FIELD = { cols: 6, rows: 4, gap: 1.3, x: -3.25, z: 0.5 };
 export const GREENHOUSE = { x: -14, z: -5 };
+export const GREENHOUSE2 = { x: 20, z: 8 };
+// 사서 넓히는 땅 (밭 한 칸 간격 1.3m)
+export const LAND = {
+  north: { name: '북쪽 밭', x: -3.25, z: -8.4, cols: 6, rows: 3 },
+  south: { name: '남쪽 밭', x: -1.0, z: 10.5, cols: 6, rows: 3 },
+  east: { name: '동쪽 언덕 밭', x: 17.5, z: -5.5, cols: 4, rows: 4 },
+};
+// 온실 재배 베드 (온실 중심 기준) — 2줄 × 5칸
+export const GH_BEDS = [2.0, 0.8, -0.4, -1.6, -2.8].flatMap((z) => [-1.6, 1.6].map((x) => ({ x, z })));
 export const SPOTS = {
   house: { x: 12, z: -12, door: new THREE.Vector3(12.8, 0, -9.3) },
   stall: { x: 9, z: 5, front: new THREE.Vector3(9, 0, 6.4) },
@@ -132,11 +141,7 @@ export function buildWorld(scene, assets) {
 
   // 건물 (Blender 모델)
   add('Greenhouse', GREENHOUSE.x, GREENHOUSE.z);
-  const gx = GREENHOUSE.x, gz = GREENHOUSE.z;
-  colliders.push({ x: gx - 3.05, z: gz, hw: 0.15, hd: 4.1 }, { x: gx + 3.05, z: gz, hw: 0.15, hd: 4.1 });
-  colliders.push({ x: gx, z: gz - 4.05, hw: 3.1, hd: 0.15 });
-  colliders.push({ x: gx - 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 }, { x: gx + 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 });
-  colliders.push({ x: gx - 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 }, { x: gx + 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 });
+  colliders.push(...greenhouseColliders(GREENHOUSE.x, GREENHOUSE.z));
 
   add('House', SPOTS.house.x, SPOTS.house.z);
   colliders.push({ x: SPOTS.house.x, z: SPOTS.house.z, hw: 2.6, hd: 2.1 });
@@ -168,6 +173,8 @@ export function buildWorld(scene, assets) {
     [0, 2, 8], [GREENHOUSE.x, GREENHOUSE.z, 6], [SPOTS.house.x, SPOTS.house.z, 5], [SPOTS.stall.x, SPOTS.stall.z, 4],
     [SPOTS.cooler.x, SPOTS.cooler.z, 3], [SPOTS.well.x, SPOTS.well.z, 2.5], [SPOTS.windmill.x, SPOTS.windmill.z, 4],
     [SPOTS.pond.x, SPOTS.pond.z, 6.5], [9, 7.2, 2.5], [13.5, 2.5, 2], [-10, 0, 2],
+    [GREENHOUSE2.x, GREENHOUSE2.z, 6.5],
+    ...Object.values(LAND).map((l) => [l.x + ((l.cols - 1) * 1.3) / 2, l.z + ((l.rows - 1) * 1.3) / 2, Math.max(l.cols, l.rows) * 0.95 + 1.5]),
   ];
   const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
   for (let i = 0; i < 140; i++) {
@@ -193,6 +200,16 @@ export function buildWorld(scene, assets) {
     scene.add(m);
   }
 
+  // 들꽃 채취 자리: 농장 둘레 풀밭에 고정 배치 (계절마다 다른 꽃이 핌)
+  const wildSpots = [];
+  const wr = mulberry(21);
+  for (let tries = 0; wildSpots.length < 16 && tries < 400; tries++) {
+    const a = wr() * Math.PI * 2, r = 9 + wr() * 20;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!free(x, z) || wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 4)) continue;
+    wildSpots.push({ x, z, y: heightAt(x, z) });
+  }
+
   // 구름
   for (let i = 0; i < 9; i++) {
     const c = add('Cloud', -80 + rand() * 160, -70 + rand() * 120, rand() * 3, 1 + rand() * 1.2);
@@ -201,7 +218,16 @@ export function buildWorld(scene, assets) {
     animated.clouds.push(c);
   }
 
-  return { colliders, animated };
+  return { colliders, animated, wildSpots, add };
+}
+
+export function greenhouseColliders(gx, gz) {
+  return [
+    { x: gx - 3.05, z: gz, hw: 0.15, hd: 4.1 }, { x: gx + 3.05, z: gz, hw: 0.15, hd: 4.1 },
+    { x: gx, z: gz - 4.05, hw: 3.1, hd: 0.15 },
+    { x: gx - 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 }, { x: gx + 2.0, z: gz + 4.05, hw: 1.15, hd: 0.15 },
+    { x: gx - 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 }, { x: gx + 1.6, z: gz - 0.4, hw: 0.72, hd: 3.2 },
+  ];
 }
 
 export function setupLights(scene) {
