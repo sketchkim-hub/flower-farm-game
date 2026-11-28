@@ -4,31 +4,32 @@ export const SEASONS = ['봄', '여름', '가을', '겨울'];
 export const DAYS_PER_SEASON = 7;
 export const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
+// seed = 씨앗 1개 값(원). 판매가는 economy.js 의 경매 시세를 따름
 // days = 물 준 날 기준, 새싹 → 봉오리(수확 적기)까지 걸리는 일수
 // 봉오리 다음 날 만개, 만개 후 2일이 지나면 시듦
 export const FLOWERS = {
   tulip: {
-    name: '튤립', icon: '🌷', color: '#FF8FAB', seasons: [0], days: 3, seed: 20, price: 18,
+    name: '튤립', icon: '🌷', color: '#FF8FAB', seasons: [0], days: 3, seed: 900,
     tip: '봄 꽃. 꽃잎 끝에 색이 막 오른 봉오리일 때 잘라야 꽃병에서 오래 갑니다.',
   },
   rose: {
-    name: '장미', icon: '🌹', color: '#D7263D', seasons: [0, 1, 2], days: 5, seed: 40, price: 32,
+    name: '장미', icon: '🌹', color: '#D7263D', seasons: [0, 1, 2], days: 5, seed: 1500,
     tip: '꽃받침이 벌어지고 겉꽃잎이 1~2장 풀릴 때가 절화 적기입니다.',
   },
   sunflower: {
-    name: '해바라기', icon: '🌻', color: '#F7C531', seasons: [1], days: 4, seed: 30, price: 26,
+    name: '해바라기', icon: '🌻', color: '#F7C531', seasons: [1], days: 4, seed: 800,
     tip: '여름 꽃. 혀꽃이 반쯤 펼쳐졌을 때 자르세요.',
   },
   lily: {
-    name: '백합', icon: '🤍', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 45, price: 40,
+    name: '백합', icon: '🤍', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 2000,
     tip: '맨 아래 봉오리에 색이 들고 부풀었을 때 줄기째 수확합니다.',
   },
   chrysanthemum: {
-    name: '국화', icon: '🏵️', color: '#F2A541', seasons: [2], days: 4, seed: 25, price: 22,
+    name: '국화', icon: '🏵️', color: '#F2A541', seasons: [2], days: 4, seed: 800,
     tip: '가을 꽃. 꽃이 절반쯤 피었을 때 수확하면 2주 넘게 갑니다.',
   },
   gerbera: {
-    name: '거베라', icon: '🌼', color: '#FF6B3D', seasons: [0, 2], days: 4, seed: 30, price: 28,
+    name: '거베라', icon: '🌼', color: '#FF6B3D', seasons: [0, 2], days: 4, seed: 700,
     tip: '바깥쪽 대롱꽃 2~3줄의 꽃가루가 보일 때가 적기입니다.',
   },
 };

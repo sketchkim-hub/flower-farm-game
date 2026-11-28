@@ -17,12 +17,15 @@
   <div id="topleft" class="card">
     <div id="date">봄 1일 (월)</div>
     <div class="row"><span id="clock">06:00</span><span id="weather">☀️</span></div>
-    <div id="gold">💰 200</div>
+    <div id="cal" class="small"></div>
+    <div id="gold">💰 20,000원</div>
+    <button id="gift" class="pill adpill" hidden>🎁 아침 선물</button>
   </div>
   <div id="topright" class="card">
     <div class="row"><b id="lvl">Lv.1</b><button id="btnSkills" class="pill">스킬 <span id="sp" class="badge">1</span> <kbd>K</kbd></button></div>
     <div class="bar"><i id="xpbar"></i></div>
-    <div class="row small"><button id="btnBag" class="pill">가방 <kbd>B</kbd></button><button id="btnHelp" class="pill">도움말 <kbd>H</kbd></button></div>
+    <div class="row small"><button id="btnBag" class="pill">가방 <kbd>B</kbd></button><button id="btnCoop" class="pill">🤝 작목반 <kbd>J</kbd></button></div>
+    <div class="row small"><button id="btnAds" class="pill">📺 보상 <kbd>R</kbd></button><button id="btnHelp" class="pill">도움말 <kbd>H</kbd></button></div>
   </div>
   <div id="prompt" hidden></div>
   <div id="toasts"></div>
@@ -30,6 +33,7 @@
   <div id="bottom">
     <div id="meters" class="card">
       <div class="meter"><span>⚡</span><div class="bar"><i id="stam"></i></div></div>
+      <button id="stamAd" class="pill adpill" hidden>📺 체력 +50</button>
       <div class="meter"><span>💧</span><div class="bar water"><i id="waterbar"></i></div></div>
     </div>
     <div id="toolbar"></div>

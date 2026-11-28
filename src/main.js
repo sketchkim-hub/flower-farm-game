@@ -5,9 +5,14 @@ import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
 } from './data.js';
 import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, SPOTS } from './world.js';
+import {
+  GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
+  loadRealPrices, won, sparkline,
+} from './economy.js';
+import { createAds, REWARDED } from './ads.js';
 
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = 'flowerfarm-save-v1';
+const SAVE_KEY = 'flowerfarm-save-v2';
 const DAY_SECONDS = 300; // 06:00 → 26:00 를 실제 5분에
 
 // ───────────── 렌더러 · 장면 ─────────────
@@ -38,12 +43,13 @@ addEventListener('resize', () => {
 function freshState() {
   const passives = Object.fromEntries(Object.keys(PASSIVES).map((k) => [k, 0]));
   return {
-    day: 0, minutes: 360, gold: 300, xp: 0, level: 1, sp: 1,
+    day: 0, minutes: 360, gold: 20000, xp: 0, level: 1, sp: 1,
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3,
     bag: {}, cooler: {}, bouquets: [],
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {},
-    weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0 },
+    weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
+    coop: { week: 0, total: 0, mine: 0, members: null, claimed: false }, giftDay: -1, forecastDay: -1,
   };
 }
 let S = freshState();
@@ -62,7 +68,7 @@ const load = (f) => new Promise((res, rej) => loader.load(`./models/${f}.${MODEL
 const assets = {};
 let farmer, lantern, joints = {};
 const plotVis = []; // 인덱스별 { soil, plant, key }
-let cursor;
+let cursor, realData = null;
 
 async function init() {
   try {
@@ -89,6 +95,7 @@ async function init() {
   cursor.geometry.rotateZ(Math.PI / 4);
   scene.add(cursor);
 
+  realData = await loadRealPrices();
   createPlots();
   if (!loadGame()) newGame();
   rebuildAllPlots();
@@ -191,7 +198,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
   if (e.code === 'Escape') { closePanel(); return; }
   if (panelOpen) {
-    if (['KeyK', 'KeyB', 'KeyH'].includes(e.code)) closePanel();
+    if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR'].includes(e.code)) closePanel();
     return;
   }
   keys.add(e.code);
@@ -207,6 +214,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') openSkills();
   if (e.code === 'KeyB') openBag();
   if (e.code === 'KeyH') openHelp();
+  if (e.code === 'KeyJ') openCoop();
+  if (e.code === 'KeyR') openRewards();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -365,7 +374,7 @@ function useTool() {
   if (plotLocked(p)) { toast('🔒 온실 관리 스킬로 베드를 열 수 있어요'); return; }
 
   if (tool === 'hoe') {
-    if (p.wilted) { if (!spend(2)) return; Object.assign(p, { sp: null, wilted: false, fert: false }); animate('hoe'); toast('시든 꽃을 정리했어요'); }
+    if (p.wilted) return offerRevive(i);
     else if (!p.tilled) { if (!spend(3)) return; p.tilled = true; animate('hoe'); addXp(1); burst(p, '#8A6243', 10); }
     else return toast('이미 갈아 둔 밭이에요');
   } else if (tool === 'seed') {
@@ -417,6 +426,7 @@ function harvest(i, forceQ = 0) {
   toast(`✂️ ${FLOWERS[p.sp].icon} ${FLOWERS[p.sp].name} ${n}송이 ${QUALITY[q].label}${p.stage === 2 ? ' — 봉오리 수확 적기!' : ' (만개: 꽃병 수명 짧음)'}`);
   burst(p, FLOWERS[p.sp].color, 18);
   S.stats.harvested += n;
+  coopAdd(n, false);
   addXp(4 + q * 2);
   Object.assign(p, { sp: null, growth: 0, stage: 0, budAge: 0, fert: false, missed: 0, wilted: false });
   refreshPlot(i);
@@ -444,7 +454,7 @@ function castActive(id) {
   if (panelOpen) return;
   const a = ACTIVES[id];
   if (!S.actives[id]) return toast(`🔒 ${a.name}: 스킬 창(K)에서 배우세요`);
-  if (S.usedToday[id]) return toast(`${a.name}은(는) 내일 다시 쓸 수 있어요`);
+  if (S.usedToday[id]) return offerSkillReset(id);
   if (!spend(a.stamina)) return;
   S.usedToday[id] = true;
   if (id === 'rain') {
@@ -521,16 +531,14 @@ function sleep(fainted = false) {
   updateHud();
 }
 
-function newDay() {
+function newDay(advance = true) {
   const r = Math.random();
   const sea = season();
   S.weather = sea === 3 ? (r < 0.3 ? 'snow' : r < 0.6 ? 'cloud' : 'sun') : r < 0.18 ? 'rain' : r < 0.42 ? 'cloud' : 'sun';
   if (S.weather === 'rain') S.plots.forEach((p) => { if (!p.gh && p.tilled) p.watered = true; });
-  // 경매 시세: 제철이 아닌 꽃은 비쌈
-  for (const k of FLOWER_KEYS) {
-    const off = FLOWERS[k].seasons.includes(sea) ? 1 : 1.35;
-    S.market[k] = +(off * (0.8 + Math.random() * 0.45)).toFixed(2);
-  }
+  // 경매 시세 (양재 화훼공판장 모델)
+  if (advance) advanceMarket(S.market, FLOWER_KEYS, S.day);
+  coopDaily();
   S.orders = S.orders.filter((o) => S.day - o.day < 3);
   while (S.orders.length < 3) S.orders.push(makeOrder());
 }
@@ -538,19 +546,20 @@ function newDay() {
 function makeOrder() {
   const c = ORDER_CLIENTS[Math.floor(Math.random() * ORDER_CLIENTS.length)];
   if (Math.random() < 0.25 && S.level >= 2) {
-    return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'bouquet', reward: 260 + S.level * 40 };
+    return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'bouquet', reward: 25000 + S.level * 3000 };
   }
   const sp = FLOWER_KEYS[Math.floor(Math.random() * FLOWER_KEYS.length)];
   const n = 4 + Math.floor(Math.random() * 6) + S.level;
   const minQ = Math.random() < 0.4 ? 3 : Math.random() < 0.6 ? 2 : 1;
-  return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'stems', sp, n, minQ, reward: Math.round(n * FLOWERS[sp].price * (1.3 + minQ * 0.25)) };
+  return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'stems', sp, n, minQ, reward: Math.round((n * bundlePrice(S.market, sp, S.day) / STEMS_PER_BUNDLE) * (1.3 + minQ * 0.25) / 100) * 100 };
 }
 
 function newGame() {
   S = freshState();
   createPlots();
   for (let i = 0; i < 6; i++) S.plots[i].tilled = true;
-  newDay();
+  S.market = initMarket(FLOWER_KEYS, 0);
+  newDay(false);
   S.weather = 'sun';
   setTimeout(() => {
     toast('🌷 꽃길농장에 오신 걸 환영해요!');
@@ -574,7 +583,7 @@ function interact() {
   if (!s) return;
   if (s.id === 'stall') openMarket();
   else if (s.id === 'cooler') openCooler();
-  else if (s.id === 'house') sleep();
+  else if (s.id === 'house') goToBed();
   else if (s.id === 'water') refill();
 }
 
@@ -591,8 +600,9 @@ function addXp(n) {
 }
 
 // ───────────── 가격 ─────────────
+// 송이당 판매가 = 오늘 양재 경매가(원/속, 특) × 등급 배수 ÷ 10 × 선도 × 협상 스킬
 const stemPrice = (sp, q, fresh) =>
-  Math.max(1, Math.round(FLOWERS[sp].price * QUALITY[q].mult * (S.market[sp] || 1) * (0.4 + 0.6 * fresh / 100) * (1 + P('bargain') * 0.1)));
+  Math.max(10, Math.round((bundlePrice(S.market, sp, S.day) * GRADES[q].mult / STEMS_PER_BUNDLE) * (0.4 + 0.6 * fresh / 100) * (1 + P('bargain') * 0.1)));
 
 // ───────────── UI ─────────────
 function toast(msg) {
@@ -646,11 +656,16 @@ function buildToolbar() {
 
 function updateHud() {
   const sea = season();
+  const cal = calendar(S.day);
   $('date').textContent = `${SEASONS[sea]} ${(S.day % DAYS_PER_SEASON) + 1}일 (${WEEKDAYS[S.day % 7]})${S.day >= 28 ? ` · ${Math.floor(S.day / 28) + 1}년차` : ''}`;
+  const ev = activeEvents(S.day);
+  $('cal').textContent = `${cal.m}월 ${cal.d}일${ev.length ? ' · 🎉 ' + ev.map((e) => e.name).join(', ') : ''}`;
+  $('gift').hidden = S.giftDay === S.day || ads.remaining('morningGift') <= 0;
+  $('stamAd').hidden = !(S.stamina < maxStamina() * 0.2 && ads.remaining('stamina') > 0);
   const h = Math.floor(S.minutes / 60) % 24, m = Math.floor(S.minutes % 60 / 10) * 10;
   $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   $('weather').textContent = weatherIcon();
-  $('gold').textContent = `💰 ${S.gold.toLocaleString()}`;
+  $('gold').textContent = `💰 ${won(S.gold)}`;
   $('lvl').textContent = `Lv.${S.level}`;
   $('xpbar').style.width = `${(S.xp / xpForLevel(S.level)) * 100}%`;
   $('sp').textContent = S.sp || '';
@@ -671,6 +686,8 @@ function openPanel(html, after) {
 }
 function closePanel() {
   panelOpen = false;
+  lastSale = null;
+  ads.banner(false);
   $('panel').hidden = true;
   updateHud();
   buildToolbar();
@@ -680,6 +697,10 @@ $('panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'panel')
 $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
+$('btnCoop').onclick = () => openCoop();
+$('btnAds').onclick = () => openRewards();
+$('gift').onclick = () => openRewards();
+$('stamAd').onclick = async () => { if (await watch('stamina')) REWARD_HANDLERS.stamina(); updateHud(); };
 
 const qBadge = (q) => `<span style="color:#e3a92b">${QUALITY[q].label}</span>`;
 const bagRows = (store) =>
@@ -688,70 +709,228 @@ const bagRows = (store) =>
     return { k, sp, q: +q, it };
   });
 
-let marketTab = 'sell';
+// ───────────── 광고 (보상형 · 전면) ─────────────
+// 보상형 광고를 볼 때마다 작목반 공동 목표에 '응원' +20 → 혼자 보는 광고가 모두의 보상이 됨
+const ads = createAds({ getDay: () => S.day, onReward: () => coopAdd(20, true) });
+
+const adBtn = (id, text) => {
+  const left = ads.remaining(id);
+  return `<button class="btn ad" data-ad="${id}" ${left > 0 ? '' : 'disabled'}>📺 ${text || REWARDED[id].label} <small>(오늘 ${Math.max(0, left)}회)</small></button>`;
+};
+
+async function watch(id) {
+  const ok = await ads.showRewarded(id);
+  if (!ok) toast('광고를 끝까지 보지 않아 보상이 없어요');
+  return ok;
+}
+
+// 하루 전환: 전면 광고(빈도 제한) → 잠자기
+let sleeping = false;
+async function goToBed() {
+  if (sleeping) return;
+  sleeping = true;
+  panelOpen = true;
+  try { await ads.maybeInterstitial(); } finally { panelOpen = false; sleeping = false; }
+  sleep();
+}
+
+function offerRevive(i) {
+  const p = S.plots[i];
+  openPanel(`<h2>🥀 시든 ${FLOWERS[p.sp].name}</h2>
+    <p>꽃이 시들었어요. 정리하고 다시 심거나, 광고를 보고 되살릴 수 있어요. 되살린 꽃은 만개 상태(★★ 이하)로 돌아옵니다.</p>
+    <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button class="btn alt" id="clearPlot">정리하기 (체력 2)</button>${adBtn('revive')}</div>`, (el) => {
+    el.querySelector('#clearPlot').onclick = () => {
+      if (!spend(2)) return;
+      Object.assign(p, { sp: null, wilted: false, fert: false });
+      refreshPlot(i); animate('hoe'); toast('시든 꽃을 정리했어요'); closePanel();
+    };
+    bindAds(el, { revive: () => { Object.assign(p, { wilted: false, stage: 3, budAge: 1, missed: Math.max(1, p.missed) }); refreshPlot(i); burst(p, '#8CCB5E', 20); toast('🌱 꽃이 다시 살아났어요! 오늘 안에 수확하세요'); } });
+  });
+}
+
+function offerSkillReset(id) {
+  const a = ACTIVES[id];
+  openPanel(`<h2>${a.icon} ${a.name}</h2><p>오늘은 이미 썼어요. 내일 다시 쓰거나, 광고를 보고 지금 한 번 더 쓸 수 있어요.</p>${adBtn('skillReset')}`,
+    (el) => bindAds(el, { skillReset: () => { S.usedToday[id] = false; closePanel(); castActive(id); } }));
+}
+
+// 광고 버튼 연결: 보상 처리 함수 표
+function bindAds(el, handlers) {
+  el.querySelectorAll('[data-ad]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.ad;
+    b.disabled = true;
+    if (await watch(id)) handlers[id]?.();
+    updateHud();
+  }));
+}
+
+const REWARD_HANDLERS = {
+  morningGift: () => {
+    S.giftDay = S.day;
+    const inSeason = FLOWER_KEYS.filter((k) => FLOWERS[k].seasons.includes(season()));
+    const pick = (inSeason.length ? inSeason : FLOWER_KEYS)[Math.floor(Math.random() * (inSeason.length || FLOWER_KEYS.length))];
+    S.seeds[pick] = (S.seeds[pick] || 0) + 4; S.fert += 2;
+    toast(`🎁 ${FLOWERS[pick].name} 씨앗 4개 + 비료 2포를 받았어요`);
+    buildToolbar();
+  },
+  stamina: () => { S.stamina = Math.min(maxStamina(), S.stamina + 50); toast('⚡ 체력 +50'); },
+  growBoost: () => {
+    let c = 0;
+    S.plots.forEach((p, i) => { if (p.sp && p.stage < 2 && !plotLocked(p)) { advanceGrowth(p); refreshPlot(i); c++; } });
+    toast(c ? `🧴 ${c}칸이 하루만큼 자랐어요` : '🧴 자라는 꽃이 없어서 영양제가 그대로 남았어요');
+  },
+  coopCheer: () => toast('📣 작목반을 응원했어요'),
+};
+
+function openRewards() {
+  const ids = ['morningGift', 'growBoost', 'stamina', 'coopCheer'];
+  openPanel(`<h2>📺 보상 센터</h2>
+    <p class="muted">광고는 원할 때만 봅니다. 끝까지 보면 보상을 받고, 볼 때마다 작목반 공동 목표에 응원 +20이 쌓여요. 오늘 본 보상형 광고: ${ads.stats.totalRewarded}회 (누적)</p>
+    <div style="display:grid;gap:8px">${ids.map((id) => `<div class="skill"><div class="ic">${REWARDED[id].icon}</div><div><b>${REWARDED[id].label}</b><div class="muted">${{
+      morningGift: '제철 꽃 씨앗 4개 + 비료 2포 (하루 1번)', growBoost: '심어 둔 모든 밭이 하루만큼 자랍니다 (물 준 것과 같음)',
+      stamina: '체력이 바닥났을 때', coopCheer: '작목반 공동 출하 목표 +20 (광고 1회당)',
+    }[id]}</div></div>${adBtn(id, '보기')}</div>`).join('')}</div>
+    <p class="muted">시장에서는 판매 수익 2배 · 내일 시세 미리 보기 · 주문 새로 받기, 밭에서는 시든 꽃 되살리기, 스킬은 다시 쓰기 광고가 있어요.</p>`,
+    (el) => bindAds(el, { ...REWARD_HANDLERS, morningGift: () => { REWARD_HANDLERS.morningGift(); openRewards(); }, coopCheer: () => { REWARD_HANDLERS.coopCheer(); openRewards(); } }));
+}
+
+// ───────────── 작목반 (함께하는 공동 목표) ─────────────
+// 실제 서비스에서는 서버(Firebase 등)가 작목반원들의 기여를 합칩니다. 이 데모에서는 다른 농부 4명을 시뮬레이션합니다.
+const COOP_NAMES = [['민지네 장미원', '🌹'], ['양재 꽃집 사장님', '🏪'], ['튤립 할아버지', '👴'], ['해바라기 소녀', '👧']];
+const coopGoal = () => 600 + S.level * 80;
+function coopInit() {
+  const week = Math.floor(S.day / 7);
+  if (!S.coop.members || S.coop.week !== week) {
+    S.coop = { week, total: 0, mine: 0, claimed: false, members: COOP_NAMES.map(([name, icon]) => ({ name, icon, pts: 0 })) };
+  }
+}
+function coopAdd(n, cheer) {
+  coopInit();
+  S.coop.total += n; S.coop.mine += n;
+  if (cheer) toast(`📣 작목반 응원 +${n} (${Math.min(S.coop.total, coopGoal())}/${coopGoal()})`);
+  if (!S.coop.claimed && S.coop.total >= coopGoal()) toast('🤝 작목반 공동 목표 달성! 작목반 창(J)에서 보상을 받으세요');
+}
+function coopDaily() {
+  coopInit();
+  for (const m of S.coop.members) {
+    const add = 6 + Math.floor(Math.random() * 20); // 반원 4명 하루 평균 ~64점 → 혼자선 못 채우고, 내 수확·응원이 있어야 달성
+    m.pts += add; S.coop.total += add;
+  }
+}
+function openCoop() {
+  coopInit();
+  const goal = coopGoal(), pct = Math.min(100, (S.coop.total / goal) * 100);
+  const rows = [{ name: '나', icon: '👩‍🌾', pts: S.coop.mine }, ...S.coop.members].sort((a, b) => b.pts - a.pts);
+  const reward = 30000 + S.level * 5000;
+  openPanel(`<h2>🤝 꽃길 작목반</h2>
+    <p>이번 주 공동 출하 목표를 다 함께 채워요. 수확 1송이 = 1점, 보상형 광고 1회 = 응원 20점. 목표를 채우면 반원 모두가 보상을 받습니다.</p>
+    <div class="row"><b>${S.coop.total.toLocaleString()} / ${goal.toLocaleString()}점</b><span class="muted">${7 - (S.day % 7)}일 남음</span></div>
+    <div class="bar" style="height:14px"><i style="width:${pct}%"></i></div>
+    <table class="inv">${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.icon} ${r.name}</td><td style="text-align:right">${r.pts.toLocaleString()}점</td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">
+      <button class="btn" id="coopClaim" ${S.coop.total >= goal && !S.coop.claimed ? '' : 'disabled'}>${S.coop.claimed ? '보상 받음' : `목표 보상 받기 (${won(reward)} + 씨앗 꾸러미)`}</button>
+      ${adBtn('coopCheer', '응원하기 +20')}
+    </div>
+    <p class="muted">데모: 다른 반원은 시뮬레이션입니다. 실제 앱에서는 서버로 친구·지역 작목반과 연결됩니다.</p>`, (el) => {
+    const c = el.querySelector('#coopClaim');
+    c.onclick = () => {
+      S.coop.claimed = true; S.gold += reward;
+      for (const k of FLOWER_KEYS) S.seeds[k] = (S.seeds[k] || 0) + 1;
+      addXp(40); toast(`🤝 작목반 보상 ${won(reward)} + 씨앗 6종`); openCoop();
+    };
+    bindAds(el, { coopCheer: () => openCoop() });
+  });
+}
+
+// ───────────── 꽃 시장 ─────────────
+let marketTab = 'price';
+let lastSale = null; // 방금 판 금액 (광고로 2배)
 function openMarket(tab = marketTab) {
   marketTab = tab;
-  const tabs = [['sell', '판매'], ['seeds', '씨앗 상점'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
+  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
+  const cal = calendar(S.day);
+  const ev = activeEvents(S.day);
   let body = '';
-  if (tab === 'sell') {
+  if (tab === 'price') {
+    const showFc = S.forecastDay === S.day;
+    body = `<p class="muted">양재 화훼공판장 경매 방식: 원/속(10송이), 특 등급 기준. 상 ×0.72, 보 ×0.45. 오늘 내가 많이 팔수록 값이 내려가요 (1속당 −1.2%).
+      ${realData ? `<br>실측 데이터: ${realData.source || 'aT 화훼 경매 시세'}` : '<br>기준가·계절지수는 aT 화훼유통정보 경향을 반영한 추정치입니다.'}</p>
+      ${ev.length ? `<p>🎉 <b>${ev.map((e) => e.name).join(', ')}</b>: ${ev.map((e) => Object.keys(e.boost).map((k) => `${FLOWERS[k].name} ×${e.boost[k]}`).join(' ')).join(' · ')}</p>` : ''}
+      <div class="grid">${FLOWER_KEYS.map((k) => {
+        const pr = bundlePrice(S.market, k, S.day), ch = change(S.market, k);
+        const fc = forecastPrice(S.market, k, S.day);
+        const fch = (fc - pr) / pr;
+        return `<div class="item"><div class="row"><span class="t">${FLOWERS[k].icon} ${FLOWERS[k].name}</span><span class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch * 100).toFixed(1)}%</span></div>
+          <div class="row"><b>${won(pr)}<small>/속</small></b>${sparkline(S.market[k].hist)}</div>
+          <div class="d">최근 14일 ${won(Math.min(...S.market[k].hist))} ~ ${won(Math.max(...S.market[k].hist))}${S.market[k].sold ? ` · 오늘 내 출하 ${S.market[k].sold}송이` : ''}</div>
+          ${showFc ? `<div class="d">📈 내일 예상 <b>${won(fc)}</b> <span class="${fch >= 0 ? 'up' : 'down'}">(${fch >= 0 ? '+' : ''}${(fch * 100).toFixed(1)}%)</span></div>` : ''}</div>`;
+      }).join('')}</div>
+      <p>${showFc ? '📈 내일 시세를 확인했어요. 오를 꽃은 저온 저장고에 두었다가 내일 파세요!' : adBtn('forecast', '광고 보고 내일 경매 시세 미리 보기')}</p>`;
+  } else if (tab === 'sell') {
     const rows = bagRows(S.bag);
-    body = rows.length
+    body = lastSale ? `<div class="item offer"><div class="t">💰 방금 ${won(lastSale.g)}에 팔았어요</div><div class="row">${adBtn('doubleSale', `광고 보고 +${won(lastSale.g)} 더 받기`)}</div></div>` : '';
+    body += rows.length
       ? `<div class="grid">${rows.map(({ k, sp, q, it }) => {
         const pr = stemPrice(sp, q, it.fresh);
-        return `<div class="item"><div class="t">${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</div>
-          <div class="d">${it.n}송이 · 선도 ${Math.round(it.fresh)}% · 시세 ×${S.market[sp]}</div>
-          <div class="row"><b>${pr}G/송이</b><button data-sell="${k}">모두 판매 ${pr * it.n}G</button></div></div>`;
+        return `<div class="item"><div class="t">${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)} <small>${GRADES[q].name}</small></div>
+          <div class="d">${it.n}송이 · 선도 ${Math.round(it.fresh)}% · 오늘 ${won(bundlePrice(S.market, sp, S.day))}/속</div>
+          <div class="row"><b>${won(pr)}/송이</b><button data-sell="${k}">모두 판매 ${won(pr * it.n)}</button></div></div>`;
       }).join('')}</div>`
       : '<p class="muted">가방에 꽃이 없어요. 봉오리일 때 가위로 수확해 오세요.</p>';
-    body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq>꽃다발 모두 판매 (${S.bouquets.reduce((a, b) => a + b, 0)}G)</button>` : '';
+    body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq>꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
   } else if (tab === 'seeds') {
     const sea = season();
-    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b>. 제철이 아닌 꽃은 온실에서만 키울 수 있지만 시세가 높아요.</p><div class="grid">${FLOWER_KEYS.map((k) => {
+    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요.</p><div class="grid">${FLOWER_KEYS.map((k) => {
       const f = FLOWERS[k];
       const inS = f.seasons.includes(sea);
       return `<div class="item" style="${inS ? 'border-color:#5e8c61' : ''}"><div class="t">${f.icon} ${f.name} ${inS ? '🟢 제철' : ''}</div>
-        <div class="d">${f.seasons.map((s) => SEASONS[s]).join('·')} · 봉오리까지 ${f.days}일 · 기준가 ${f.price}G</div>
+        <div class="d">${f.seasons.map((x) => SEASONS[x]).join('·')} · 봉오리까지 ${f.days}일 · 오늘 ${won(bundlePrice(S.market, k, S.day))}/속</div>
         <div class="d">${f.tip}</div>
-        <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${f.seed}G</button>
+        <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
         <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
     }).join('')}
-    <div class="item"><div class="t">🧪 비료 5포</div><div class="d">자라는 꽃에 주면 수확량 +1 송이</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 50 ? 'disabled' : ''}>50G</button></div></div></div>`;
+    <div class="item"><div class="t">🧪 비료 5포</div><div class="d">자라는 꽃에 주면 수확량 +1 송이</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'bouquet') {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
     body = `<p>서로 다른 꽃 <b>3종 × 3송이</b>를 묶어 꽃다발을 만들어요. 가치 = 꽃값 합계 × ${mult.toFixed(1)} (플로리스트 스킬로 상승)</p>
       <p class="muted">재료로 쓸 수 있는 꽃: ${kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(', ') || '없음'}</p>
       <button class="btn" data-mkbq ${kinds.length < 3 ? 'disabled' : ''}>💐 꽃다발 만들기</button>
-      <p class="muted">보유 꽃다발: ${S.bouquets.length ? S.bouquets.map((v) => v + 'G').join(', ') : '없음'}</p>`;
+      <p class="muted">보유 꽃다발: ${S.bouquets.length ? S.bouquets.map((v) => won(v)).join(', ') : '없음'}</p>`;
   } else {
     body = `<div class="grid">${S.orders.map((o) => {
       const left = 3 - (S.day - o.day);
       if (o.type === 'bouquet') {
         return `<div class="item"><div class="t">${o.icon} ${o.who}</div><div class="d">💐 꽃다발 1개 · ${left}일 남음</div>
-          <div class="row"><b>${o.reward}G</b><button data-order="${o.id}" ${S.bouquets.length ? '' : 'disabled'}>납품</button></div></div>`;
+          <div class="row"><b>${won(o.reward)}</b><button data-order="${o.id}" ${S.bouquets.length ? '' : 'disabled'}>납품</button></div></div>`;
       }
       const have = countSp(o.sp, o.minQ);
       return `<div class="item"><div class="t">${o.icon} ${o.who}</div>
         <div class="d">${FLOWERS[o.sp].icon} ${FLOWERS[o.sp].name} ${o.n}송이 · ${qBadge(o.minQ)} 이상 · ${left}일 남음</div>
-        <div class="row"><b>${o.reward}G</b><button data-order="${o.id}" ${have >= o.n ? '' : 'disabled'}>납품 (${have}/${o.n})</button></div></div>`;
-    }).join('')}</div><p class="muted">주문은 매일 아침 새로 들어오고 3일이 지나면 사라져요. 납품하면 경험치 +25.</p>`;
+        <div class="row"><b>${won(o.reward)}</b><button data-order="${o.id}" ${have >= o.n ? '' : 'disabled'}>납품 (${have}/${o.n})</button></div></div>`;
+    }).join('')}</div><p class="muted">주문은 매일 아침 들어오고 3일이 지나면 사라져요. 납품하면 경험치 +25. 주문 보상은 시세보다 30% 이상 비쌉니다.</p>
+    <p>${adBtn('refreshOrders', '광고 보고 주문 새로 받기')}</p>`;
   }
+  const banner = ads.removeAds ? '' : '<div class="ad-banner">광고 배너 자리 (320×50) · 시장 창에서만 표시</div>';
+  ads.banner(true);
   openPanel(
-    `<h2>🌸 꽃 시장</h2><div class="row"><span>💰 ${S.gold.toLocaleString()}G</span><span class="muted">오늘 경매 시세는 아침마다 바뀝니다</span></div>
-     <div class="tabs">${tabs.map(([id, l]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`,
+    `<h2>🌸 꽃 시장 <small class="muted">양재 화훼공판장 경매</small></h2><div class="row"><span>💰 ${won(S.gold)}</span><span class="muted">${cal.m}월 ${cal.d}일 새벽 경매</span></div>
+     <div class="tabs">${tabs.map(([id, l]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}${banner}`,
     (el) => {
-      el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => openMarket(b.dataset.tab)));
+      el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lastSale = null; openMarket(b.dataset.tab); }));
       el.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.sell, it = S.bag[k], [sp, q] = k.split(':');
         const g = stemPrice(sp, +q, it.fresh) * it.n;
-        S.gold += g; S.stats.sold += it.n; delete S.bag[k];
-        addXp(Math.ceil(g / 15));
-        toast(`💰 +${g}G`);
+        S.gold += g; S.stats.sold += it.n; S.stats.earned += g; delete S.bag[k];
+        S.market[sp].sold += it.n;
+        addXp(Math.ceil(g / 1500));
+        toast(`💰 +${won(g)}`);
+        lastSale = { g };
         openMarket();
       }));
       el.querySelector('[data-sellbq]')?.addEventListener('click', () => {
         const g = S.bouquets.reduce((a, b) => a + b, 0);
-        S.gold += g; S.bouquets = []; addXp(Math.ceil(g / 15)); toast(`💐 +${g}G`); openMarket();
+        S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 1500)); toast(`💐 +${won(g)}`); lastSale = { g }; openMarket();
       });
       el.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.buy, n = +b.dataset.n, cost = FLOWERS[k].seed * n;
@@ -759,26 +938,31 @@ function openMarket(tab = marketTab) {
         S.gold -= cost; S.seeds[k] = (S.seeds[k] || 0) + n; S.seedIdx = FLOWER_KEYS.indexOf(k);
         openMarket();
       }));
-      el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 50) { S.gold -= 50; S.fert += 5; openMarket(); } });
+      el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 3000) { S.gold -= 3000; S.fert += 5; openMarket(); } });
       el.querySelector('[data-mkbq]')?.addEventListener('click', () => {
-        const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3).sort((a, b) => FLOWERS[b].price - FLOWERS[a].price).slice(0, 3);
+        const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3).sort((a, b) => MARKET_REF[b] - MARKET_REF[a]).slice(0, 3);
         let v = 0;
         for (const sp of kinds) v += takeStems(sp, 3, 1);
         v = Math.round(v * (1.3 + P('floristry') * 0.2));
         S.bouquets.push(v);
         addXp(15);
-        toast(`💐 꽃다발 완성! 가치 ${v}G`);
+        toast(`💐 꽃다발 완성! 가치 ${won(v)}`);
         openMarket();
       });
       el.querySelectorAll('[data-order]').forEach((b) => (b.onclick = () => {
         const o = S.orders.find((x) => x.id === b.dataset.order);
         if (o.type === 'bouquet') S.bouquets.sort((a, b2) => a - b2).shift();
         else takeStems(o.sp, o.n, o.minQ);
-        S.gold += o.reward; addXp(25);
+        S.gold += o.reward; S.stats.earned += o.reward; addXp(25);
         S.orders = S.orders.filter((x) => x !== o);
-        toast(`${o.icon} ${o.who}: 고마워요! +${o.reward}G`);
+        toast(`${o.icon} ${o.who}: 고마워요! +${won(o.reward)}`);
         openMarket();
       }));
+      bindAds(el, {
+        doubleSale: () => { S.gold += lastSale.g; S.stats.earned += lastSale.g; toast(`💰 보너스 +${won(lastSale.g)}`); lastSale = null; openMarket(); },
+        forecast: () => { S.forecastDay = S.day; openMarket('price'); },
+        refreshOrders: () => { S.orders = [makeOrder(), makeOrder(), makeOrder()]; toast('📋 새 주문 3건이 들어왔어요'); openMarket('orders'); },
+      });
     },
   );
 }
@@ -857,10 +1041,12 @@ function openBag() {
   openPanel(
     `<h2>🎒 가방</h2><h3>씨앗</h3><p>${FLOWER_KEYS.map((k) => `${FLOWERS[k].icon} ${FLOWERS[k].name} ${S.seeds[k] || 0}`).join(' · ')}</p>
      <p>🧪 비료 ${S.fert} · 💧 물 ${S.water}/${maxWater()} · 💐 꽃다발 ${S.bouquets.length}</p>
-     <h3>수확한 꽃</h3>${rows.length ? `<table class="inv"><tr><th>꽃</th><th>수량</th><th>선도</th><th>예상가</th></tr>${rows.map(({ sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}</td><td>${Math.round(it.fresh)}%</td><td>${stemPrice(sp, q, it.fresh)}G</td></tr>`).join('')}</table>` : '<p class="muted">없음</p>'}
-     <h3>기록</h3><p class="muted">수확 ${S.stats.harvested}송이 · 판매 ${S.stats.sold}송이</p>
+     <h3>광고</h3><p><label><input type="checkbox" id="removeAds" ${ads.removeAds ? 'checked' : ''}> 광고 제거 구매 (데모 토글: 전면·배너 광고가 사라지고, 보상형 광고는 원할 때만 계속 볼 수 있어요)</label></p>
+     <h3>수확한 꽃</h3>${rows.length ? `<table class="inv"><tr><th>꽃</th><th>수량</th><th>선도</th><th>예상가</th></tr>${rows.map(({ sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}</td><td>${Math.round(it.fresh)}%</td><td>${won(stemPrice(sp, q, it.fresh))}</td></tr>`).join('')}</table>` : '<p class="muted">없음</p>'}
+     <h3>기록</h3><p class="muted">수확 ${S.stats.harvested}송이 · 판매 ${S.stats.sold}송이 · 총수입 ${won(S.stats.earned || 0)}</p>
      <p><button class="btn alt" id="resetBtn">처음부터 다시 하기</button></p>`,
     (el) => {
+      el.querySelector('#removeAds').onchange = (e) => { ads.removeAds = e.target.checked; toast(e.target.checked ? '광고 제거가 적용됐어요' : '광고 제거를 해제했어요'); };
       const rb = el.querySelector('#resetBtn');
       rb.onclick = () => {
         if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = '정말 지울까요? 한 번 더 누르면 새로 시작'; return; }
@@ -877,7 +1063,7 @@ function openHelp() {
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그, 휠 줌</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 ( [ ] 또는 Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
-    <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방</li>
+    <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터</li>
   </ul>
   <h3>절화 재배 요령</h3>
   <ul class="help">
@@ -886,6 +1072,7 @@ function openHelp() {
     <li>봉오리가 되면 다음 날 만개하고, 사흘째에는 시들어요. 타이밍이 중요!</li>
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
+    <li>판매가는 매일 바뀌는 <b>양재 화훼공판장 경매 시세</b>를 따라요. 졸업식·어버이날·추석·연말엔 값이 오르고, 한여름엔 내려가요. 한꺼번에 많이 팔면 그날 값이 떨어지니 저온 저장고에 나눠 두세요.</li>
     <li>비 오는 날엔 야외 밭에 물이 저절로. 밤 2시가 넘으면 기절해서 체력이 절반만 회복돼요.</li>
   </ul>`);
 }

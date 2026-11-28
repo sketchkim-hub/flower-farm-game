@@ -95,3 +95,30 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
   #topright { width: 170px; }
   #date { font-size: 16px; }
 }
+
+/* 경제 · 광고 */
+#cal { opacity: .75; margin-top: 2px; }
+.adpill { background: #fff1c9; border-color: var(--gold); margin-top: 4px; }
+#topright .row.small + .row.small { margin-top: 4px; }
+.up { color: #c0392b; font-weight: 700; font-size: 12px; }
+.down { color: #2a6fb5; font-weight: 700; font-size: 12px; }
+.btn.ad { background: #2f6fd1; }
+.btn.ad small { opacity: .8; font-size: 11px; }
+.btn.ad:disabled { background: #bbb; }
+.item.offer { border-color: var(--gold); background: #fff6dc; margin-bottom: 8px; }
+.ad-banner { margin-top: 12px; height: 50px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-items: center; font-size: 12px; opacity: .6; }
+.ad-overlay { position: fixed; inset: 0; z-index: 60; background: #000c; display: grid; place-items: center; padding: 16px; }
+.ad-box { width: min(420px, 100%); background: #fff; border-radius: 16px; padding: 18px; text-align: center; display: grid; gap: 8px; }
+.ad-tag { justify-self: start; background: #f2c94c; color: #3b2f2a; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 4px; }
+.ad-art { font-size: 54px; }
+.ad-title { font-family: Jua, sans-serif; font-size: 24px; }
+.ad-sub { font-weight: 700; }
+.ad-note { font-size: 12px; opacity: .65; }
+.ad-box .row { justify-content: center; gap: 10px; }
+.item .row b { white-space: nowrap; }
+@media (pointer: coarse) and (max-width: 640px) {
+  #stick { bottom: 215px; }
+  #tbtns { bottom: 225px; }
+  #toasts { top: auto; bottom: 360px; }
+  .toast { white-space: normal; max-width: 86vw; text-align: center; }
+}
