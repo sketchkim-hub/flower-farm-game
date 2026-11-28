@@ -209,7 +209,20 @@ export function buildWorld(scene, assets) {
     const a = wr() * Math.PI * 2, r = 9 + wr() * 20;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!free(x, z) || wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 4)) continue;
-    wildSpots.push({ x, z, y: heightAt(x, z) });
+    wildSpots.push({ x, z, y: heightAt(x, z), kind: 'meadow' });
+  }
+  // 연못가 갈대 4곳, 바깥 언덕 억새 5곳
+  for (let k = 0; k < 4; k++) {
+    const a = 0.6 + k * 1.35, r = SPOTS.pond.r + 0.9;
+    const x = SPOTS.pond.x + Math.cos(a) * r, z = SPOTS.pond.z + Math.sin(a) * r;
+    wildSpots.push({ x, z, y: heightAt(x, z), kind: 'pond' });
+  }
+  for (let k = 0, tries = 0; k < 5 && tries < 200; tries++) {
+    const a = wr() * Math.PI * 2, r = 27 + wr() * 6;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!free(x, z) || wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 5)) continue;
+    wildSpots.push({ x, z, y: heightAt(x, z), kind: 'hill' });
+    k++;
   }
 
   // 구름

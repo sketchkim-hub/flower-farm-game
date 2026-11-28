@@ -27,7 +27,7 @@ export const MARKET_REF = {
   gypsophila: 9000,
   eucalyptus: 6000,
   // 들꽃: 공판장 경매 품목은 아니고 꽃집·카페 직거래 기준 (추정)
-  violet: 3000, dandelion: 2500, pink: 3500, fleabane: 2500, guJeolCho: 4000, aster: 3500,
+  violet: 3000, dandelion: 2500, pink: 3500, fleabane: 2500, guJeolCho: 4000, aster: 3500, reed: 2500, silvergrass: 3000,
 };
 
 // 월별 계절지수 (1월 … 12월)
@@ -48,6 +48,8 @@ export let SEASONAL = {
   fleabane:  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   guJeolCho: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   aster:     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  reed:        [1.1, 1.0, 1, 1, 1, 1, 1, 1, 1, 1.0, 1.05, 1.2],
+  silvergrass: [1.1, 1.0, 1, 1, 1, 1, 1, 1, 1, 1.1, 1.1, 1.2],
 };
 
 // 꽃 소비 행사 (월, 시작일, 끝일, 품목별 수요 배수)

@@ -236,6 +236,13 @@ export function createAudio() {
       noise(t, { dur: 0.5, gain: 0.2, type: 'bandpass', freq: 600, freqEnd: 4000, q: 2, attack: 0.1 });
       SFX.snip(t + 0.3);
     },
+    weed(t) { // 호미로 잡초 뽑기: 흙 긁는 소리 + 뿌리 '톡'
+      noise(t, { dur: 0.18, gain: 0.2, type: 'bandpass', freq: 1400, freqEnd: 600, q: 1.5 });
+      tone(320, t + 0.12, { dur: 0.08, gain: 0.12, glide: 1.8, type: 'sine' });
+    },
+    frost(t) { // 서리: 차갑게 반짝
+      [100, 96, 103, 98].forEach((n, i) => tone(440 * Math.pow(2, (n - 69) / 12), t + i * 0.08, { dur: 0.8, gain: 0.04, partials: [[1, 1], [2.7, 0.3]] }));
+    },
     step(t) { // 발소리 (아주 작게)
       noise(t, { dur: 0.06, gain: 0.05, type: 'lowpass', freq: 700 + Math.random() * 300 });
     },

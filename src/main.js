@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
-  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT,
+  PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL,
 } from './data.js';
 import { buildWorld, setupLights, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
 import {
@@ -51,6 +51,7 @@ function freshState() {
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
     bag: {}, cooler: {}, bouquets: [], carrier: 'small',
+    vinyl: {}, farmName: '꽃길농장', playerName: '하나',
     tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
@@ -116,7 +117,8 @@ async function init() {
 
   realData = await loadRealPrices();
   createPlots();
-  if (!loadGame()) newGame();
+  const resumed = loadGame();
+  if (!resumed) newGame();
   rebuildAllPlots();
   refreshLand();
   refreshTanks();
@@ -126,6 +128,8 @@ async function init() {
   updateHud();
   $('loading').remove();
   $('hud').hidden = false;
+  setupNameTags();
+  if (!resumed) openNameDialog(true);
   requestAnimationFrame(loop);
 }
 
@@ -168,6 +172,7 @@ const SOIL = {
   wet: new THREE.MeshLambertMaterial({ color: '#553826' }),
 };
 const WILT = new THREE.MeshLambertMaterial({ color: '#8C6B3F', flatShading: true });
+const FROZEN = new THREE.MeshLambertMaterial({ color: '#BFD9EA', flatShading: true });
 // 비료 = 흙 위 주황·갈색 알갱이 (수확량 +1, 그 칸에 남음) / 영양제 = 연두색 빛 고리 (그날 하루 성장 +1일)
 const FERT_MAT = new THREE.MeshLambertMaterial({ color: '#E8913A', flatShading: true });
 const FERT_MAT2 = new THREE.MeshLambertMaterial({ color: '#C9C2A0', flatShading: true });
@@ -201,7 +206,7 @@ function refreshPlot(i, force = false) {
     if (!p.rough) { scene.remove(v.rough); v.rough = null; }
   }
   v.soil.scale.y = p.tilled ? 1 : 0.3;
-  const key = p.sp ? `${p.sp}_${p.stage}${p.wilted ? 'w' : ''}` : '';
+  const key = p.sp ? `${p.sp}_${p.stage}${p.wilted ? (p.frozen ? 'f' : 'w') : ''}` : '';
   if (key !== v.key || force) {
     if (v.plant) scene.remove(v.plant);
     v.plant = null;
@@ -211,7 +216,7 @@ function refreshPlot(i, force = false) {
       v.plant.traverse((m) => {
         if (m.isMesh) {
           m.castShadow = true;
-          if (p.wilted) m.material = WILT;
+          if (p.wilted) m.material = p.frozen ? FROZEN : WILT;
         }
       });
       if (p.wilted) v.plant.scale.set(1, 0.7, 1);
@@ -246,6 +251,48 @@ function refreshPlot(i, force = false) {
     scene.remove(v.tonic);
     v.tonic = null;
   }
+  // 자라는 꽃 사이 잡초
+  if (p.weeds && !v.weed) {
+    v.weed = assets.env.getObjectByName('Weeds').clone(true);
+    v.weed.position.set(p.x + 0.12, p.y + 0.05, p.z - 0.1);
+    v.weed.rotation.y = i * 2.1;
+    v.weed.scale.setScalar(1.25);
+    scene.add(v.weed);
+  } else if (!p.weeds && v.weed) {
+    scene.remove(v.weed);
+    v.weed = null;
+  }
+  // 비닐 터널: 산 구역은 활대가 늘 보이고, 겨울엔 비닐이 덮임
+  const hasVinyl = !p.gh && S.vinyl[p.land] && !plotLocked(p);
+  if (hasVinyl && !v.vinyl) {
+    v.vinyl = makeTunnel();
+    v.vinyl.position.set(p.x, p.y + 0.06, p.z);
+    scene.add(v.vinyl);
+  }
+  if (v.vinyl) {
+    v.vinyl.visible = !!hasVinyl;
+    v.vinyl.userData.film.visible = season() === 3;
+  }
+}
+
+// 비닐 터널 (활대 3개 + 반원통 비닐)
+const hoopMat = new THREE.MeshLambertMaterial({ color: '#E6E6E6' });
+const filmMat = new THREE.MeshPhongMaterial({ color: '#F4FAFF', transparent: true, opacity: 0.45, shininess: 80, side: THREE.DoubleSide, depthWrite: false });
+const hoopGeo = new THREE.TorusGeometry(0.55, 0.015, 4, 16, Math.PI);
+const filmGeo = new THREE.CylinderGeometry(0.56, 0.56, 1.1, 16, 1, true, -Math.PI / 2, Math.PI);
+function makeTunnel() {
+  const g = new THREE.Group();
+  for (const z of [-0.5, 0, 0.5]) {
+    const h = new THREE.Mesh(hoopGeo, hoopMat);
+    h.position.z = z;
+    g.add(h);
+  }
+  const film = new THREE.Mesh(filmGeo, filmMat);
+  film.rotation.x = Math.PI / 2;
+  film.rotation.y = 0;
+  g.add(film);
+  g.userData.film = film;
+  return g;
 }
 
 // ───────────── 플레이어 · 입력 ─────────────
@@ -260,13 +307,13 @@ addEventListener('keydown', (e) => {
   if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
   if (e.code === 'Escape') { closePanel(); return; }
   if (panelOpen) {
-    if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR'].includes(e.code)) closePanel();
+    if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR', 'KeyP'].includes(e.code)) closePanel();
     return;
   }
   keys.add(e.code);
-  const d = e.code.match(/^Digit([1-5])$/);
+  const d = e.code.match(/^Digit([1-6])$/);
   if (d) selectTool(+d[1] - 1);
-  if (e.code === 'Digit6') useTonicSlot();
+  if (e.code === 'Digit7') useTonicSlot();
   if (e.code === 'Space') { e.preventDefault(); useTool(); }
   if (e.code === 'KeyE') interact();
   if (e.code === 'BracketLeft') cycleSeed(-1);
@@ -277,6 +324,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') openSkills();
   if (e.code === 'KeyB') openBag();
   if (e.code === 'KeyH') openHelp();
+  if (e.code === 'KeyP') openSaveMenu();
   if (e.code === 'KeyJ') openCoop();
   if (e.code === 'KeyM') $('btnMusic').click();
   if (e.code === 'KeyR') openRewards();
@@ -440,7 +488,9 @@ function useTool() {
   const p = S.plots[i];
   if (plotLocked(p)) { toast(lockedText(p)); sfx.play('error'); return; }
 
+  if (tool === 'weeder') return useWeeder(i);
   if (tool === 'hoe') {
+    if (p.weeds && p.sp) return toast('🌿 꽃 사이 잡초는 호미(6)로 뽑으세요');
     if (p.wilted) return offerRevive(i);
     else if (p.rough) {
       if (!spend([4, 3, 2, 1][P('clearing')])) return;
@@ -464,7 +514,8 @@ function useTool() {
     if (!p.tilled) return toast('먼저 괭이로 밭을 가세요');
     if (p.sp) return toast('이미 무언가 자라고 있어요');
     if (!(S.seeds[k] > 0)) return toast(`${FLOWERS[k].name} 씨앗이 없어요. 판매대에서 사세요`);
-    if (!p.gh && !FLOWERS[k].seasons.includes(season())) return toast(`${FLOWERS[k].name}은(는) ${SEASONS[season()]}에 밖에서 못 키워요 → 온실 이용`);
+    if (!p.gh && season() === 3 && !S.vinyl[p.land]) return toast(`❄️ 겨울 노지는 얼어요 → 상점 '농자재'에서 비닐 터널을 사거나 온실을 이용하세요`);
+    if (!p.gh && season() !== 3 && !FLOWERS[k].seasons.includes(season())) return toast(`${FLOWERS[k].name}은(는) ${SEASONS[season()]}에 밖에서 못 키워요 → 온실 이용`);
     if (!spend(1)) return;
     S.seeds[k]--;
     Object.assign(p, { sp: k, growth: 0, stage: 0, budAge: 0, missed: 0, fert: false, wilted: false });
@@ -596,11 +647,21 @@ function advanceGrowth(p, magic = false) {
 
 // ───────────── 하루 넘기기 ─────────────
 function sleep(fainted = false) {
+  // 오늘 밤이 겨울 밤이면(겨울 중이거나 내일부터 겨울) 비닐 없는 노지 꽃은 얼어 버림
+  const frostNight = season() === 3 || Math.floor((S.day + 1) / DAYS_PER_SEASON) % 4 === 3;
+  let frozen = 0, weedBlocked = 0;
   S.plots.forEach((p) => {
     if (!p.sp || p.wilted) { p.watered = false; return; }
+    if (frostNight && !p.gh && !S.vinyl[p.land] && !plotLocked(p)) {
+      Object.assign(p, { wilted: true, frozen: true, watered: false });
+      frozen++;
+      return;
+    }
     if (p.stage < 2) {
-      const inSeason = p.gh || FLOWERS[p.sp].seasons.includes(season());
-      if (p.watered && inSeason) advanceGrowth(p);
+      const underVinyl = !p.gh && season() === 3 && S.vinyl[p.land];
+      const inSeason = p.gh || underVinyl || FLOWERS[p.sp].seasons.includes(season());
+      if (p.weeds) { if (inSeason) { p.missed++; weedBlocked++; } }      // 잡초가 양분을 빼앗아 못 자람
+      else if (p.watered && inSeason && (!underVinyl || Math.random() < 0.5)) advanceGrowth(p);   // 비닐 속 겨울은 절반 속도
       else if (inSeason) p.missed++;
     } else {
       p.budAge++;
@@ -616,6 +677,8 @@ function sleep(fainted = false) {
       if (store[k].fresh <= 0) { delete store[k]; toast('🥀 오래된 꽃이 시들어 버려졌어요'); }
     }
   }
+  if (frozen) setTimeout(() => { toast(`❄️ 서리가 내려 노지 꽃 ${frozen}칸이 얼었어요 · 비닐 터널로 막을 수 있어요`); sfx.play('frost'); }, 2400);
+  if (weedBlocked) setTimeout(() => toast(`🌿 잡초 때문에 ${weedBlocked}칸이 자라지 못했어요 · 호미(6)로 뽑아 주세요`), 3000);
   S.day++;
   S.minutes = 360;
   S.stamina = fainted ? Math.round(maxStamina() * 0.5) : maxStamina();
@@ -641,6 +704,7 @@ function newDay(advance = true) {
   if (advance) advanceMarket(S.market, FLOWER_KEYS, S.day);
   coopDaily();
   tanksMorning();
+  growWeeds();
   S.orders = S.orders.filter((o) => S.day - o.day < 3);
   while (S.orders.length < 3) S.orders.push(makeOrder());
 }
@@ -664,7 +728,7 @@ function newGame() {
   newDay(false);
   S.weather = 'sun';
   setTimeout(() => {
-    toast('🌷 꽃길농장에 오신 걸 환영해요!');
+    toast(`🌷 ${S.farmName}에 오신 걸 환영해요, ${S.playerName} 님!`);
     setTimeout(() => toast('2번 씨앗 → 밭에 심고, 3번 물뿌리개로 물을 주세요'), 2800);
     setTimeout(() => toast('꽃은 봉오리일 때 5번 가위로 잘라야 최상품 ★★★'), 5600);
   }, 400);
@@ -760,8 +824,8 @@ function buildToolbar() {
   // 6번: 영양제 (쓰면 모든 밭 +1일)
   const tb6 = document.createElement('button');
   tb6.className = 'slot tonic' + ((S.tonic || 0) > 0 ? '' : ' empty');
-  tb6.title = '영양제 (6): 자라는 중인 모든 밭이 바로 하루만큼 자라요. 꽃 시장 씨앗 상점에서 5,000원';
-  tb6.innerHTML = `<span class="k">6</span>${TONIC_ICON}<span class="n">${S.tonic || 0}</span>`;
+  tb6.title = '영양제 (7): 자라는 중인 모든 밭이 바로 하루만큼 자라요. 꽃 시장 씨앗 상점에서 5,000원';
+  tb6.innerHTML = `<span class="k">7</span>${TONIC_ICON}<span class="n">${S.tonic || 0}</span>`;
   tb6.onclick = () => useTonicSlot();
   tb.append(tb6);
   const ac = $('actives');
@@ -803,7 +867,7 @@ function updateHud() {
   if (tb[2]) tb[2].querySelector('.n').textContent = S.water;
   if (tb[1]) tb[1].querySelector('.n').textContent = S.seeds[FLOWER_KEYS[S.seedIdx]] || 0;
   if (tb[3]) tb[3].querySelector('.n').textContent = S.fert;
-  if (tb[5]) { tb[5].querySelector('.n').textContent = S.tonic || 0; tb[5].classList.toggle('empty', !(S.tonic > 0)); }
+  if (tb[6]) { tb[6].querySelector('.n').textContent = S.tonic || 0; tb[6].classList.toggle('empty', !(S.tonic > 0)); }
 }
 
 function openPanel(html, after) {
@@ -828,6 +892,7 @@ $('panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'panel')
 $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
+$('btnSave').onclick = () => openSaveMenu();
 const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
 $('btnMusic').onclick = () => { sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
 $('btnSfx').onclick = () => { sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx ? '🔊 효과음 켬' : '🔈 효과음 끔'); };
@@ -979,7 +1044,7 @@ let marketTab = 'price';
 let lastSale = null; // 방금 판 금액 (광고로 2배)
 function openMarket(tab = marketTab) {
   marketTab = tab;
-  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['tools', '운반 도구'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
+  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['tools', '농자재'], ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
   const cal = calendar(S.day);
   const ev = activeEvents(S.day);
   let body = '';
@@ -1021,7 +1086,7 @@ function openMarket(tab = marketTab) {
         <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
         <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
     }).join('')}
-    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 <small class="muted">성장 +1일 · 밭 전체</small></div><div class="d">쓰는 즉시 자라는 중인 <b>모든 밭</b>이 하루만큼 자랍니다. 밭에 연두색 빛 고리가 그날 동안 남아요. 6번 칸이나 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
+    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 <small class="muted">성장 +1일 · 밭 전체</small></div><div class="d">쓰는 즉시 자라는 중인 <b>모든 밭</b>이 하루만큼 자랍니다. 밭에 연두색 빛 고리가 그날 동안 남아요. 7번 칸이나 가방(B)에서 사용</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 5000 ? 'disabled' : ''}>${won(5000)}</button></div></div>
     <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +1송이 · 한 칸씩</small></div><div class="d">4번 도구로 <b>한 칸</b>에 뿌리면 그 칸을 수확할 때 1송이 더. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'tools') {
     const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
@@ -1034,7 +1099,16 @@ function openMarket(tab = marketTab) {
           <div class="d">${c.desc}</div><div class="d">용량 <b>${c.cap}송이</b> · Lv.${c.level}${c.cost ? ` · ${won(c.cost)}` : ''}</div>
           <div class="row"><span></span><button data-carrier="${c.id}" ${can ? '' : 'disabled'}>${why}</button></div></div>`;
       }).join('')}</div>
-      <p class="muted">저온 저장고 용량은 ${coolerCap()}송이예요. 스킬 창(K) 농장 확장에서 증설할 수 있어요.</p>`;
+      <p class="muted">저온 저장고 용량은 ${coolerCap()}송이예요. 스킬 창(K) 농장 확장에서 증설할 수 있어요.</p>
+      <h3>❄️ 비닐 터널 (겨울 동해 방지)</h3>
+      <p class="muted">겨울(과 겨울로 넘어가는 밤)에는 노지 꽃이 얼어 버려요. 비닐 터널을 설치한 구역은 겨울에 비닐이 덮여 얼지 않고, 제철이 아닌 꽃도 절반 속도로 자라요.</p>
+      <div class="grid">${Object.entries(VINYL).map(([land, v]) => {
+        const has = S.vinyl[land], ownedLand = landOwned(land);
+        const n = S.plots.filter((q) => q.land === land).length;
+        const can = !has && ownedLand && S.gold >= v.cost;
+        return `<div class="item"><div class="t">🛖 ${v.name} <small class="muted">${n}칸</small></div>
+          <div class="row"><span class="d">${has ? '설치됨' : ownedLand ? won(v.cost) : '땅을 먼저 사세요'}</span><button data-vinyl="${land}" ${can ? '' : 'disabled'}>${has ? '✔ 설치됨' : '설치'}</button></div></div>`;
+      }).join('')}</div>`;
   } else if (tab === 'bouquet') {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
@@ -1087,6 +1161,15 @@ function openMarket(tab = marketTab) {
         S.gold -= cost; S.seeds[k] = (S.seeds[k] || 0) + n; S.seedIdx = FLOWER_KEYS.indexOf(k);
         openMarket();
       }));
+      el.querySelectorAll('[data-vinyl]').forEach((b) => (b.onclick = () => {
+        const land = b.dataset.vinyl, v = VINYL[land];
+        if (S.vinyl[land] || S.gold < v.cost) return;
+        S.gold -= v.cost; S.vinyl[land] = true;
+        sfx.play('cash');
+        toast(`🛖 ${v.name}에 비닐 터널을 설치했어요. 겨울이면 비닐이 덮여요`);
+        rebuildAllPlots();
+        openMarket('tools');
+      }));
       el.querySelectorAll('[data-carrier]').forEach((b) => (b.onclick = () => {
         const c = CARRIERS.find((x) => x.id === b.dataset.carrier);
         if (S.gold < c.cost || S.level < c.level) return;
@@ -1096,7 +1179,7 @@ function openMarket(tab = marketTab) {
         setupCarrier();
         openMarket('tools');
       }));
-      el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 5000) { S.gold -= 5000; S.tonic = (S.tonic || 0) + 1; toast(`${TONIC_TXT} 영양제를 샀어요. 6번 칸이나 가방(B)에서 쓸 수 있어요`); openMarket(); } });
+      el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 5000) { S.gold -= 5000; S.tonic = (S.tonic || 0) + 1; toast(`${TONIC_TXT} 영양제를 샀어요. 7번 칸이나 가방(B)에서 쓸 수 있어요`); openMarket(); } });
       el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 3000) { S.gold -= 3000; S.fert += 5; openMarket(); } });
       el.querySelector('[data-mkbq]')?.addEventListener('click', () => {
         const plan = bouquetPlan();
@@ -1225,6 +1308,93 @@ function screenFlash(color) {
   document.body.append(d);
   requestAnimationFrame(() => requestAnimationFrame(() => (d.style.opacity = 0)));
   setTimeout(() => d.remove(), 1000);
+}
+
+// ───────────── 잡초 ─────────────
+// 매일 아침 심어 둔 칸에 잡초가 돋고, 잡초 낀 칸은 옆 칸으로 번짐. 잡초가 있으면 그날 밤 자라지 않음
+function growWeeds() {
+  const chance = [0.14, 0.22, 0.12, 0.03][season()];
+  const weedy = S.plots.filter((p) => p.weeds);
+  let n = 0;
+  S.plots.forEach((p) => {
+    if (!p.sp || p.wilted || p.weeds || plotLocked(p)) return;
+    let c = p.gh ? 0.03 : chance;
+    if (weedy.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.4)) c += 0.25;
+    if (Math.random() < c) { p.weeds = true; n++; }
+  });
+  if (n) setTimeout(() => toast(`🌿 밤새 잡초가 ${n}칸에 돋았어요 · 호미(6)로 뽑으세요`), 3600);
+}
+function useWeeder(i) {
+  const p = S.plots[i];
+  if (!p.weeds) return toast('🌿 여기엔 잡초가 없어요');
+  if (!spend(1)) return;
+  const lv = P('clearing');
+  const targets = lv >= 2
+    ? S.plots.map((q, j) => [j, q]).filter(([, q]) => q.weeds && !plotLocked(q) && Math.hypot(q.x - p.x, q.z - p.z) < 1.4).slice(0, 3)
+    : [[i, p]];
+  for (const [j, q] of targets) {
+    q.weeds = false;
+    refreshPlot(j);
+    burst(q, '#6E9A3E', 10);
+    floatText(q, '🌿 잡초 제거', '#5E8C3A', 0.8);
+  }
+  animate('hoe'); sfx.play('weed'); addXp(targets.length);
+  updateHud();
+}
+
+// ───────────── 오른쪽 알림 (지금 필요한 일) ─────────────
+let alertsCollapsed = innerWidth < 640;
+function computeAlerts() {
+  const out = [];
+  const mine = S.plots.filter((p) => p.sp && !plotLocked(p));
+  const valveOpen = (p) => p.gh && S.tanks[p.land] && S.tanks[p.land].open && tankOwned(p.land) && S.tanks[p.land].water >= 1;
+  const thirsty = mine.filter((p) => !p.wilted && p.stage < 2 && !p.watered && !valveOpen(p)).length;
+  const buds = mine.filter((p) => !p.wilted && p.stage === 2).length;
+  const bloomDying = mine.filter((p) => !p.wilted && p.stage === 3 && p.budAge >= 2 && !FLOWERS[p.sp].regrow).length;
+  const bloom = mine.filter((p) => !p.wilted && p.stage === 3 && !FLOWERS[p.sp].regrow).length;
+  const weeds = mine.filter((p) => p.weeds).length;
+  const wilted = mine.filter((p) => p.wilted).length;
+  const frostTonight = season() === 3 || Math.floor((S.day + 1) / DAYS_PER_SEASON) % 4 === 3;
+  const atRisk = frostTonight ? mine.filter((p) => !p.wilted && !p.gh && !S.vinyl[p.land]).length : 0;
+  if (atRisk) out.push({ lv: 3, icon: '❄️', text: `오늘 밤 서리! 비닐 없는 노지 꽃 ${atRisk}칸이 얼어요 · 수확하거나 비닐 터널 설치` });
+  if (bloomDying) out.push({ lv: 3, icon: '🥀', text: `만개 ${bloomDying}칸이 내일 시들어요 · 지금 수확` });
+  if (buds) out.push({ lv: 2, icon: '✂️', text: `봉오리 ${buds}칸 수확 적기 (★★★)` });
+  if (bloom - bloomDying > 0) out.push({ lv: 2, icon: '🌸', text: `만개 ${bloom - bloomDying}칸 · 빨리 수확하세요` });
+  if (weeds) out.push({ lv: 2, icon: '🌿', text: `잡초 ${weeds}칸 · 호미(6)로 뽑기` });
+  if (thirsty) out.push({ lv: 2, icon: '💧', text: `물 줄 밭 ${thirsty}칸` });
+  if (S.water <= 0 && thirsty) out.push({ lv: 2, icon: '🚿', text: '물통이 비었어요 · 우물/연못에서 E' });
+  for (const id of Object.keys(TANKS)) {
+    if (!tankOwned(id)) continue;
+    const tk = S.tanks[id];
+    if (!tk.open && mine.some((p) => p.land === id && p.stage < 2 && !p.watered)) out.push({ lv: 1, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 수도 밸브가 잠겨 있어요` });
+    else if (tk.open && tk.water < 10) out.push({ lv: 2, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 거의 비었어요 (${Math.round(tk.water)})` });
+  }
+  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · 괭이로 정리` });
+  const cap = bagCap(), bc = bagCount();
+  if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에` });
+  else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})` });
+  if (S.stamina < maxStamina() * 0.2) out.push({ lv: 2, icon: '⚡', text: '체력이 얼마 안 남았어요' });
+  const due = S.orders.filter((o) => S.day - o.day >= 2).length;
+  if (due) out.push({ lv: 2, icon: '📋', text: `오늘 마감 주문 ${due}건` });
+  if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)' });
+  if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)` });
+  const ex = EXPANSIONS.find((e) => !S.owned[e.id] && (!e.req || S.owned[e.req]) && S.level >= e.level && S.gold >= e.cost);
+  if (ex) out.push({ lv: 0, icon: '🏗️', text: `${ex.name} 가능 (K)` });
+  if (S.giftDay !== S.day && ads.remaining('morningGift') > 0 && S.minutes < 12 * 60) out.push({ lv: 0, icon: '🎁', text: '아침 선물 받기 (R)' });
+  return out.sort((a, b) => b.lv - a.lv);
+}
+let lastAlertKey = '';
+function renderAlerts() {
+  const el = $('alerts');
+  if (!el) return;
+  const items = computeAlerts();
+  const key = alertsCollapsed + items.map((a) => a.text).join('|');
+  if (key === lastAlertKey) return;
+  lastAlertKey = key;
+  const urgent = items.filter((a) => a.lv >= 3).length;
+  el.innerHTML = `<button class="al-head" id="alToggle">🔔 할 일 ${items.length ? `<b>${items.length}</b>` : ''}${urgent ? ' <span class="al-urgent">!</span>' : ''} <span class="muted">${alertsCollapsed ? '▼' : '▲'}</span></button>
+    ${alertsCollapsed ? '' : items.length ? items.slice(0, 7).map((a) => `<div class="al lv${a.lv}"><span>${a.icon}</span><span>${a.text}</span></div>`).join('') + (items.length > 7 ? `<div class="al muted">외 ${items.length - 7}건</div>` : '') : '<div class="al lv0"><span>😊</span><span>지금은 할 일이 없어요</span></div>'}`;
+  el.querySelector('#alToggle').onclick = () => { alertsCollapsed = !alertsCollapsed; lastAlertKey = ''; renderAlerts(); };
 }
 
 // ───────────── 운반 도구 (바구니 · 수레 · 카트) ─────────────
@@ -1405,6 +1575,9 @@ function refreshLand() {
 const wildVis = [];
 const wildRegrow = () => [3, 3, 2, 2][P('foraging')];
 function wildType(i) {
+  const spot = world.wildSpots[i];
+  if (spot.kind === 'pond') return [2, 3].includes(season()) ? 'reed' : null;
+  if (spot.kind === 'hill') return [2, 3].includes(season()) ? 'silvergrass' : null;
   const list = WILD_BY_SEASON[season()];
   return list.length ? list[i % list.length] : null;
 }
@@ -1416,7 +1589,7 @@ function refreshWild() {
     for (const o of Object.values(v.objs)) o.visible = false;
     if (!t || !wildReady(i)) return;
     if (!v.objs[t]) {
-      const o = world.add(`wild_${t}`, w.x, w.z, i * 0.7, 1.9);
+      const o = world.add(`wild_${t}`, w.x, w.z, i * 0.7, ['reed', 'silvergrass'].includes(t) ? 1.25 : 1.9);
       v.objs[t] = o;
     }
     v.objs[t].visible = true;
@@ -1574,7 +1747,7 @@ function openBag() {
       rb.onclick = () => {
         if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = '정말 지울까요? 한 번 더 누르면 새로 시작'; return; }
         try { localStorage.removeItem(SAVE_KEY); } catch { /* 저장소 없음 */ }
-        newGame(); rebuildAllPlots(); player.pos.set(0, 0, 7); closePanel();
+        location.reload();
       };
     },
   );
@@ -1587,6 +1760,7 @@ function openHelp() {
     <li><b>도구</b> 1 괭이 · 2 씨앗 ( [ ] 또는 Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
+    <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
     <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터</li>
   </ul>
   <h3>절화 재배 요령</h3>
@@ -1596,7 +1770,11 @@ function openHelp() {
     <li>봉오리가 되면 다음 날 만개하고, 사흘째에는 시들어요. 타이밍이 중요!</li>
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
-    <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +1송이</b> (흙 위 주황 알갱이). 영양제는 6번 칸(또는 가방)에서 써서 <b>모든 밭 성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루).</li>
+    <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
+    <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
+    <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
+    <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요.</li>
+    <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +1송이</b> (흙 위 주황 알갱이). 영양제는 7번 칸(또는 가방)에서 써서 <b>모든 밭 성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루).</li>
     <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
@@ -1711,21 +1889,154 @@ function updateSky() {
 }
 
 // ───────────── 저장 ─────────────
-function saveGame() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ S, pos: player.pos.toArray() })); } catch { /* 저장 불가 */ }
+// 자동 저장(잠잘 때 · 20초마다) + 수동 저장 + 슬롯 3개 + 저장 코드(다른 기기로 옮기기)
+const SLOT_KEY = (n) => `flowerfarm-slot-${n}`;
+const snapshot = () => ({ v: 3, S, pos: player.pos.toArray(), savedAt: Date.now() });
+function saveGame(manual = false) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
+    if (manual) { toast(`💾 저장했어요 · ${S.farmName} ${SEASONS[season()]} ${(S.day % DAYS_PER_SEASON) + 1}일`); sfx.play('coin'); }
+    return true;
+  } catch {
+    if (manual) toast('저장하지 못했어요. 브라우저 저장소가 막혀 있어요 (시크릿 창 등) · 저장 코드로 보관하세요');
+    return false;
+  }
+}
+function readSave(key) {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+function applySave(d) {
+  const base = freshState();
+  S = { ...base, ...d.S, passives: { ...base.passives, ...d.S.passives }, tanks: { ...base.tanks, ...(d.S.tanks || {}) } };
+  if (d.pos) player.pos.fromArray(d.pos);
 }
 function loadGame() {
+  const d = readSave(SAVE_KEY);
+  if (!d || !d.S) return false;
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
-    const d = JSON.parse(raw);
-    const base = freshState();
-    S = { ...base, ...d.S, passives: { ...base.passives, ...d.S.passives } };
-    if (d.pos) player.pos.fromArray(d.pos);
-    toast('💾 이어서 플레이합니다');
+    applySave(d);
+    setTimeout(() => toast(`💾 ${S.farmName} · ${S.playerName} 님, 이어서 플레이합니다`), 300);
     return true;
   } catch { return false; }
 }
+// 다른 저장을 불러올 땐 현재 자동 저장 칸에 옮겨 쓰고 새로고침 (3D 장면을 깨끗하게 다시 만듦)
+function switchTo(d) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch { toast('불러오지 못했어요 (저장소 막힘)'); return; }
+  location.reload();
+}
+const encodeSave = (d) => btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+const decodeSave = (code) => JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+const fmtTime = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const saveSummary = (d) => d && d.S ? `${d.S.farmName || '꽃길농장'} · ${d.S.playerName || '하나'} · ${SEASONS[Math.floor(d.S.day / DAYS_PER_SEASON) % 4]} ${(d.S.day % DAYS_PER_SEASON) + 1}일 · Lv.${d.S.level} · ${won(d.S.gold)}${d.savedAt ? ` · ${fmtTime(d.savedAt)}` : ''}` : '비어 있음';
+
+function openSaveMenu() {
+  const cur = readSave(SAVE_KEY);
+  openPanel(`<h2>💾 저장 · 불러오기</h2>
+    <p>지금 농장: <b>${S.farmName}</b> · 농부 <b>${S.playerName}</b> <button class="pill" id="rename">이름 바꾸기</button></p>
+    <div class="skill"><div class="ic">💾</div><div><b>자동 저장</b><div class="muted">잠잘 때와 20초마다 자동으로 저장돼요 · 마지막: ${cur && cur.savedAt ? fmtTime(cur.savedAt) : '-'}</div></div><button class="btn" id="saveNow">지금 저장</button></div>
+    <h3>저장 슬롯</h3>
+    <div style="display:grid;gap:6px">${[1, 2, 3].map((n) => {
+      const d = readSave(SLOT_KEY(n));
+      return `<div class="skill"><div class="ic">${n}</div><div><b>슬롯 ${n}</b><div class="muted">${saveSummary(d)}</div></div>
+        <span style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn" data-slotsave="${n}">여기에 저장</button><button class="btn alt" data-slotload="${n}" ${d ? '' : 'disabled'}>불러오기</button></span></div>`;
+    }).join('')}</div>
+    <h3>저장 코드 (다른 기기·브라우저로 옮기기)</h3>
+    <p class="muted">코드를 복사해 두었다가 다른 기기에서 붙여 넣으면 이어서 할 수 있어요.</p>
+    <textarea id="saveCode" rows="3" style="width:100%;font-size:11px;font-family:monospace" placeholder="여기에 저장 코드를 붙여 넣으세요"></textarea>
+    <p style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="exportCode">코드 만들기 · 복사</button><button class="btn alt" id="importCode">코드로 불러오기</button></p>
+    <h3>새 게임</h3>
+    <p><button class="btn alt" id="newGameBtn">새 농장 시작하기 (자동 저장을 지움 · 슬롯은 그대로)</button></p>`, (el) => {
+    el.querySelector('#rename').onclick = () => openNameDialog(false);
+    el.querySelector('#saveNow').onclick = () => { saveGame(true); openSaveMenu(); };
+    el.querySelectorAll('[data-slotsave]').forEach((b) => (b.onclick = () => {
+      const n = b.dataset.slotsave;
+      if (readSave(SLOT_KEY(n)) && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '덮어쓸까요? 한 번 더'; return; }
+      try { localStorage.setItem(SLOT_KEY(n), JSON.stringify(snapshot())); toast(`💾 슬롯 ${n}에 저장했어요`); sfx.play('coin'); } catch { toast('저장하지 못했어요 (저장소 막힘) · 저장 코드를 쓰세요'); }
+      openSaveMenu();
+    }));
+    el.querySelectorAll('[data-slotload]').forEach((b) => (b.onclick = () => {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '지금 진행은 자동 저장돼요 · 한 번 더'; return; }
+      saveGame();
+      const d = readSave(SLOT_KEY(b.dataset.slotload));
+      if (d) switchTo(d);
+    }));
+    const ta = el.querySelector('#saveCode');
+    el.querySelector('#exportCode').onclick = async () => {
+      ta.value = encodeSave(snapshot());
+      ta.select();
+      try { await navigator.clipboard.writeText(ta.value); toast('📋 저장 코드를 복사했어요'); } catch { toast('코드를 선택해 두었어요. 길게 눌러 복사하세요'); }
+    };
+    el.querySelector('#importCode').onclick = () => {
+      try {
+        const d = decodeSave(ta.value);
+        if (!d.S || !Array.isArray(d.S.plots)) throw new Error('bad');
+        saveGame();
+        switchTo(d);
+      } catch { toast('저장 코드가 올바르지 않아요. 처음부터 끝까지 다 붙여 넣었는지 확인하세요'); sfx.play('error'); }
+    };
+    const ng = el.querySelector('#newGameBtn');
+    ng.onclick = () => {
+      if (!ng.dataset.armed) { ng.dataset.armed = '1'; ng.textContent = '정말 새로 시작할까요? 한 번 더 누르세요'; return; }
+      try { localStorage.removeItem(SAVE_KEY); } catch { /* 저장소 없음 */ }
+      location.reload();
+    };
+  });
+}
+
+// 농장 이름 · 캐릭터 이름
+function openNameDialog(first) {
+  openPanel(`<h2>${first ? '🌷 새 농장을 시작해요' : '✏️ 이름 바꾸기'}</h2>
+    <form id="nameForm" style="display:grid;gap:10px">
+      <label>농장 이름 <input id="farmName" maxlength="12" value="${S.farmName.replace(/"/g, '')}" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
+      <label>캐릭터 이름 <input id="playerName" maxlength="8" value="${S.playerName.replace(/"/g, '')}" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
+      <p class="muted">농장 이름은 밭 앞 팻말과 화면 왼쪽 위에, 캐릭터 이름은 머리 위에 표시돼요. 나중에 💾 저장 메뉴에서 바꿀 수 있어요.</p>
+      <button class="btn" type="submit">${first ? '시작하기' : '바꾸기'}</button>
+    </form>`, (el) => {
+    const f = el.querySelector('#nameForm');
+    setTimeout(() => el.querySelector('#farmName').focus(), 50);
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const clean = (v, d) => (v || '').replace(/[<>&"]/g, '').trim().slice(0, 12) || d;
+      S.farmName = clean(el.querySelector('#farmName').value, '꽃길농장');
+      S.playerName = clean(el.querySelector('#playerName').value, '하나');
+      setupNameTags();
+      saveGame();
+      closePanel();
+      toast(`🌷 ${S.farmName}의 농부 ${S.playerName} 님, 반가워요!`);
+    };
+  });
+}
+
+// 머리 위 이름표 + 밭 앞 팻말 글씨
+let nameTag = null, signTag = null;
+function textSprite(text, { color = '#3b2f2a', bg = 'rgba(255,248,236,.92)', w = 2.2, font = 52 } = {}) {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.font = `bold ${font}px Jua, "Noto Sans KR", sans-serif`;
+  const tw = Math.min(500, g.measureText(text).width + 48);
+  if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect((512 - tw) / 2, 20, tw, 88, 44); g.fill(); }
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 66);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sp.scale.set(w, w / 4, 1);
+  return sp;
+}
+function setupNameTags() {
+  if (nameTag) farmer.remove(nameTag);
+  nameTag = textSprite(S.playerName, { w: 1.6 });
+  nameTag.position.set(0, 2.25, 0);
+  farmer.add(nameTag);
+  if (signTag) scene.remove(signTag);
+  signTag = textSprite(`🌷 ${S.farmName}`, { color: '#5E3A1E', bg: 'rgba(240,215,170,.95)', w: 2.6 });
+  signTag.position.set(-4.6, heightAt(-4.6, 4.2) + 1.75, 4.2);
+  scene.add(signTag);
+  $('farmname').textContent = `🌷 ${S.farmName} · ${S.playerName}`;
+  document.title = `${S.farmName} · 꽃길농장`;
+}
+
 setInterval(() => saveGame(), 20000);
 
 // ───────────── 메인 루프 ─────────────
@@ -1773,8 +2084,8 @@ function loop() {
     else if (p.rough) label = `${p.rough === 'Weeds' ? '🌾 잡초' : '🪨 돌'} · 괭이(1)로 개간`;
     else if (p.sp) {
       const f = FLOWERS[p.sp];
-      const st = p.wilted ? '시듦 🥀' : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];
-      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ` · ${TONIC_TXT} 영양제(성장 +1일)` : ''}`;
+      const st = p.wilted ? (p.frozen ? '얼어 버림 ❄️' : '시듦 🥀') : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];
+      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.weeds ? ' · 🌿 잡초! 호미(6)' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ` · ${TONIC_TXT} 영양제(성장 +1일)` : ''}`;
     } else label = p.tilled ? '빈 밭 · 씨앗(2)을 심을 수 있어요' : '잔디 · 괭이(1)로 갈기';
   }
   $('prompt').hidden = !label || panelOpen;
@@ -1797,7 +2108,7 @@ function loop() {
   });
 
   hudTimer -= dt;
-  if (hudTimer <= 0) { updateHud(); hudTimer = 0.25; }
+  if (hudTimer <= 0) { updateHud(); renderAlerts(); hudTimer = 0.25; }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

@@ -240,6 +240,11 @@ WILDFLOWERS = {
     "guJeolCho":  ("#FBF6F0", "#F2C94C", 0.055, "daisy"),      # 구절초 (가을)
     "aster":      ("#B9A6E8", "#F2C94C", 0.045, "daisy"),      # 쑥부쟁이 (가을)
 }
+# 들풀 소재 (가을 이삭, 겨울엔 마른 소재)
+GRASSES = {
+    "reed":        ("#8A6A45", "#B59872", 1.4),   # 갈대: 연못가, 갈색 솜털 이삭
+    "silvergrass": ("#E8E2D2", "#C9BFA6", 1.1),   # 억새: 언덕, 은빛 깃털 이삭
+}
 
 def leaves_on(stem_base, h, parent, n, m=LEAF, size=0.12, start=0.2):
     for k in range(n):
@@ -575,6 +580,37 @@ def build_wild(key):
         ball("wcenter", size * 0.35, top + Vector((0, 0, 0.005)), m2, scl=(1, 1, 0.6), parent=root)
     return root
 
+def build_grass(key):
+    """갈대 · 억새 한 무더기: 가늘고 긴 잎 + 줄기 끝 이삭"""
+    c1, c2, H = GRASSES[key]
+    plume = M(f"{key}_plume", c1, 0.95)
+    plume2 = M(f"{key}_plume2", c2, 0.95)
+    leafm = M(f"{key}_leaf", "#7F9A4E" if key == "reed" else "#9AAE6A", 0.9)
+    stemm = M(f"{key}_stem", "#A89A6A" if key == "reed" else "#B8B08A", 0.9)
+    root = empty(f"wild_{key}")
+    for k in range(10):   # 활처럼 휘는 잎
+        a = k * 0.63
+        petal("gleaf", H * rnd.uniform(0.45, 0.7), 0.035, (math.cos(a) * 0.05, math.sin(a) * 0.05, 0),
+              (math.cos(a) * 0.45, math.sin(a) * 0.45, 1), leafm, root, thick=0.12)
+    for k in range(9):
+        a = k * 2.4
+        r = 0.04 + (k % 3) * 0.06
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+        h = H * rnd.uniform(0.8, 1.05)
+        lean = Vector((math.cos(a) * 0.12, math.sin(a) * 0.12, 0)) if key == "silvergrass" else Vector((rnd.uniform(-0.05, 0.05), rnd.uniform(-0.05, 0.05), 0))
+        top = base + lean + Vector((0, 0, h))
+        d = top - base
+        cyl("gstem", 0.008, d.length, base + d / 2, stemm, rot=tilt_toward(d), verts=4, parent=root)
+        if key == "reed":   # 갈대: 통통한 갈색 이삭이 한쪽으로 늘어짐
+            tip_dir = (d.normalized() + Vector((math.cos(a), math.sin(a), 0)) * 0.6).normalized()
+            petal("plume", 0.22, 0.06, top - d.normalized() * 0.02, tip_dir, plume if k % 2 else plume2, root, thick=0.7)
+        else:               # 억새: 가는 은빛 깃털 여러 갈래
+            for j in range(5):
+                aa = j * 1.26 + a
+                dd = Vector((math.cos(aa) * 0.35, math.sin(aa) * 0.35, 0.4)) + lean.normalized() * 0.6
+                petal("plume", 0.2, 0.025, top, dd, plume if j % 2 else plume2, root, thick=0.4)
+    return root
+
 def build_land_props():
     out = []
     s = empty("ForSaleSign"); out.append(s)    # 매물 팻말
@@ -787,7 +823,7 @@ def build_all(out_dir):
         merge(f)
     export(flowers, os.path.join(out_dir, "flowers.glb"))
     env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
-           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank()] + [build_wild(k) for k in WILDFLOWERS]
+           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank()] + [build_wild(k) for k in WILDFLOWERS] + [build_grass(k) for k in GRASSES]
     for e in env:
         merge(e, stop=("WindmillBlades", "Valve"))
     merge(bpy.data.objects["WindmillBlades"])
