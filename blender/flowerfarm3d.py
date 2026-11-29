@@ -751,6 +751,48 @@ def build_tiller():
             box("tblade", (0.03, 0.06, 0.2), Vector((x, -0.38, 0.18)) + d * 0.1, STEEL, rot=(a, 0, 0), parent=t)
     return root
 
+def build_animals():
+    """야생동물 (중급 모드 습격): 고라니(송곳니 있는 작은 사슴), 멧돼지. 정면(-Y)이 머리"""
+    out = []
+    TAN = M("deer_tan", "#B98A5A", 0.85)
+    TAN_D = M("deer_dark", "#8A6440", 0.85)
+    CREAM = M("deer_cream", "#E8D6B8", 0.85)
+    BLACK = M("animal_black", "#1E1A18", 0.4)
+    IVORY = M("tusk", "#F2EBDD", 0.4)
+    d = empty("Gorani"); out.append(d)
+    ball("dbody", 0.3, (0, 0.05, 0.62), TAN, scl=(0.75, 1.5, 0.8), parent=d, sub=2)
+    ball("dbelly", 0.22, (0, 0.05, 0.52), CREAM, scl=(0.7, 1.4, 0.6), parent=d, sub=1)
+    for x in (-0.12, 0.12):
+        for y in (-0.28, 0.32):
+            cyl("dleg", 0.035, 0.5, (x, y, 0.25), TAN_D, verts=6, parent=d)
+            cyl("dhoof", 0.04, 0.05, (x, y, 0.02), BLACK, verts=6, parent=d)
+    n0, n1 = Vector((0, -0.3, 0.72)), Vector((0, -0.52, 0.98))
+    cyl("dneck", 0.075, (n1 - n0).length + 0.06, (n0 + n1) / 2, TAN, rot=tilt_toward(n1 - n0), verts=8, parent=d)
+    ball("dhead", 0.13, (0, -0.55, 1.02), TAN, scl=(0.8, 1.3, 0.85), parent=d, sub=2)
+    ball("dnose", 0.045, (0, -0.71, 0.99), BLACK, parent=d)
+    for s_ in (1, -1):
+        petal("dear", 0.16, 0.09, (s_ * 0.07, -0.5, 1.1), (s_ * 0.8, 0.1, 0.7), TAN_D, d, thick=0.25)
+        ball("deye", 0.022, (s_ * 0.07, -0.64, 1.06), BLACK, parent=d)
+        cyl("dtusk", 0.012, 0.09, (s_ * 0.04, -0.66, 0.92), IVORY, rot=(0.25, 0, 0), verts=5, r2=0.002, parent=d)
+    ball("dtail", 0.05, (0, 0.5, 0.7), CREAM, parent=d)
+    b = empty("Boar"); out.append(b)
+    BR = M("boar_brown", "#4A3324", 0.95)
+    BR2 = M("boar_mane", "#2E2018", 0.95)
+    PINK = M("boar_snout", "#9C6E5E", 0.7)
+    ball("bbody", 0.38, (0, 0.05, 0.5), BR, scl=(0.85, 1.45, 0.85), parent=b, sub=2)
+    ball("bmane", 0.3, (0, -0.08, 0.74), BR2, scl=(0.25, 1.3, 0.35), parent=b, sub=1)
+    for x in (-0.16, 0.16):
+        for y in (-0.3, 0.35):
+            cyl("bleg", 0.06, 0.26, (x, y, 0.13), BR2, verts=6, parent=b)
+    ball("bhead", 0.24, (0, -0.52, 0.5), BR, scl=(0.85, 1.2, 0.85), parent=b, sub=2)
+    cyl("bsnout", 0.09, 0.14, (0, -0.78, 0.45), PINK, rot=(math.pi / 2, 0, 0), verts=10, parent=b)
+    for s_ in (1, -1):
+        cyl("btusk", 0.02, 0.14, (s_ * 0.09, -0.78, 0.5), IVORY, rot=(-0.6, s_ * 0.4, 0), verts=5, r2=0.004, parent=b)
+        petal("bear", 0.12, 0.08, (s_ * 0.12, -0.42, 0.68), (s_ * 0.6, 0.2, 0.8), BR2, b, thick=0.3)
+        ball("beye", 0.022, (s_ * 0.1, -0.68, 0.58), BLACK, parent=b)
+    cyl("btail", 0.015, 0.15, (0, 0.6, 0.55), BR2, rot=(0.8, 0, 0), verts=4, parent=b)
+    return out
+
 def build_props():
     out = []
     b = empty("Bush"); out.append(b)
@@ -851,7 +893,7 @@ def build_all(out_dir):
         merge(f)
     export(flowers, os.path.join(out_dir, "flowers.glb"))
     env = [build_greenhouse(), build_house(), build_windmill(), build_stall(), build_cooler(),
-           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank(), build_tiller()] + [build_wild(k) for k in WILDFLOWERS] + [build_grass(k) for k in GRASSES]
+           build_tree(), build_pine()] + build_props() + build_land_props() + build_carriers() + [build_watertank(), build_tiller()] + build_animals() + [build_wild(k) for k in WILDFLOWERS] + [build_grass(k) for k in GRASSES]
     for e in env:
         merge(e, stop=("WindmillBlades", "Valve", "Tines"))
     merge(bpy.data.objects["WindmillBlades"])

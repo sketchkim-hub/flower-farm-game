@@ -236,6 +236,22 @@ export function createAudio() {
       noise(t, { dur: 0.5, gain: 0.2, type: 'bandpass', freq: 600, freqEnd: 4000, q: 2, attack: 0.1 });
       SFX.snip(t + 0.3);
     },
+    spray(t) { // 분무기 '치익'
+      noise(t, { dur: 0.5, gain: 0.16, type: 'highpass', freq: 4000, attack: 0.03 });
+      noise(t + 0.05, { dur: 0.35, gain: 0.06, type: 'bandpass', freq: 7000, q: 1 });
+    },
+    animal(t) { // 동물 울음 (멀리서 '꾸엑')
+      tone(320, t, { dur: 0.35, gain: 0.08, type: 'sawtooth', glide: 0.6 });
+      tone(260, t + 0.3, { dur: 0.3, gain: 0.06, type: 'sawtooth', glide: 0.7 });
+      noise(t, { dur: 0.6, gain: 0.08, type: 'lowpass', freq: 600 });
+    },
+    locust(t) { // 메뚜기 떼 '윙~'
+      for (let i = 0; i < 5; i++) tone(180 + i * 37, t + i * 0.05, { dur: 1.6, gain: 0.025, type: 'sawtooth', glide: 1.05 });
+      noise(t, { dur: 1.8, gain: 0.08, type: 'bandpass', freq: 3200, q: 4, attack: 0.3 });
+    },
+    tax(t) { // 돈 나감: 내려가는 동전
+      [88, 84, 79, 72].forEach((n, i) => tone(440 * Math.pow(2, (n - 69) / 12), t + i * 0.09, { dur: 0.35, gain: 0.07, partials: [[1, 1], [2, 0.3]] }));
+    },
     engine(t) { // 관리기 엔진 '통통통'
       tone(55 + Math.random() * 6, t, { dur: 0.11, gain: 0.16, type: 'sawtooth', glide: 0.8 });
       noise(t, { dur: 0.08, gain: 0.08, type: 'lowpass', freq: 500 });

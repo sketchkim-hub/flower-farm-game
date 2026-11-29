@@ -200,3 +200,6 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
   #tbtns #tAct { width: 52px; height: 52px; }
   #toasts { bottom: 300px; }
 }
+#gold.debt { color: #c0392b; }
+.slot.spray { border-color: #8fc3d9; background: #eef8fc; }
+.slot.spray.empty { opacity: .55; }
