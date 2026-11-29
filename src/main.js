@@ -1481,9 +1481,10 @@ const WAGES = {
   water: { name: '물주기 일꾼', icon: '🚿', wage: 10000, desc: '낮 동안 물이 필요한 밭을 돌며 물을 줘요' },
   weed: { name: '김매기 일꾼', icon: '🌿', wage: 8000, desc: '낮 동안 잡초 난 칸을 찾아 호미로 뽑아요' },
   harvest: { name: '수확 일꾼', icon: '✂️', wage: 15000, desc: '낮 동안 봉오리 꽃을 잘라 직접 저온 저장고까지 옮겨요' },
+  fert: { name: '비료 일꾼', icon: '🧪', wage: 9000, desc: '낮 동안 비료를 안 준 자라는 칸마다 비료를 뿌려요 (수확 +1송이, 내 비료를 한 칸에 1포씩 써요)' },
   tonic: { name: '영양제 일꾼', icon: '💚', wage: 12000, desc: '낮 동안 자라는 중인 밭마다 영양제를 줘요 (각 칸 +1일, 내 영양제를 한 칸에 1병씩 써요)' },
 };
-const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수' };
+const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수', fert: '보람' };
 // 수확 일꾼이 꽃을 저온 저장고로 옮기는 방법
 const HARVEST_MODES = {
   hand: { name: '직접 들고 가기', icon: '🤲', cap: 5, wage: 12000, desc: '한 칸 수확할 때마다 품에 안고 저장고까지 걸어가요 (느림)' },
@@ -1749,7 +1750,7 @@ function refreshWorkers() {
         if (!m.isMesh) return;
         m.material = m.material.clone();
         const n = m.material.name || '';
-        if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A' }[id]);
+        if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A', fert: '#E8913A' }[id]);
         if (n.startsWith('band')) m.material.color.set('#ffffff');
       });
       o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
@@ -1821,6 +1822,7 @@ const workerNeeds = {
   weed: (p) => p.weeds,
   harvest: (p) => p.sp && !p.wilted && p.stage === 2 && storeCount(S.cooler) + harvestCount(p) <= coolerCap(),
   tonic: (p) => p.sp && !p.wilted && p.stage < 2 && !p.sick && p.tonicDay !== S.day && S.tonic > 0,
+  fert: (p) => p.sp && !p.wilted && p.stage < 2 && !p.fert && S.fert > 0,
 };
 function workerDo(id, p, i, w) {
   const near = Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 12;
@@ -1836,6 +1838,14 @@ function workerDo(id, p, i, w) {
     if (near) sfx.play('snip');
     if (f.regrow) Object.assign(p, { growth: f.days - f.regrow, stage: 1, budAge: 0, fert: false, missed: 0 });
     else Object.assign(p, { sp: null, growth: 0, stage: 0, budAge: 0, fert: false, missed: 0 });
+  } else if (id === 'fert') {
+    S.fert--;
+    p.fert = true;
+    burst(p, '#F2E1A0', 12);
+    floatText(p, '🧪 비료: 수확 +1송이', '#E07A1F', 0.75);
+    if (near) sfx.play('fert');
+    if (S.fert <= 0) toast(`🧪 비료가 떨어져서 ${WORKER_NAMES.fert} 씨가 일을 멈췄어요 · 씨앗 상점에서 사 두세요`);
+    buildToolbar();
   } else if (id === 'tonic') {
     S.tonic--;
     advanceGrowth(p);
