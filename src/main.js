@@ -574,6 +574,7 @@ function harvest(i, forceQ = 0) {
   toast(`✂️ ${FLOWERS[p.sp].icon} ${FLOWERS[p.sp].name} ${n}송이 ${QUALITY[q].label}${p.stage === 2 ? ' — 봉오리 수확 적기!' : ' (만개: 꽃병 수명 짧음)'}`);
   burst(p, FLOWERS[p.sp].color, 18);
   sfx.play('snip');
+  if (parked) { const col = FLOWERS[p.sp].color, at = { x: p.x, y: p.y, z: p.z }; for (let k = 0; k < 3; k++) setTimeout(() => flyToCarrier(at, col), k * 120); }
   S.stats.harvested += n;
   coopAdd(n, false);
   addXp(4 + q * 2);
@@ -1563,6 +1564,7 @@ const LOAD_AREA = {
   ECart: { c: [0, 0.55, -0.75], hw: 0.4, hd: 0.45, max: 28 },
 };
 function setupCarrier() {
+  parked = null;
   if (carrierObj) carrierObj.parent.remove(carrierObj);
   const c = carrier();
   carrierObj = model(c.model);
@@ -1611,18 +1613,97 @@ function updateLoad() {
     carrierLoad.add(m);
   }
 }
+// 밭·온실 구역 (사각형). 큰 운반차는 이 안으로 들어오지 않고 가장자리 밖에 세움
+function workAreas() {
+  const out = [{ id: 'base', x0: FIELD.x - 0.7, x1: FIELD.x + (FIELD.cols - 1) * FIELD.gap + 0.7, z0: FIELD.z - 0.7, z1: FIELD.z + (FIELD.rows - 1) * FIELD.gap + 0.7 }];
+  for (const [id, l] of Object.entries(LAND)) {
+    if (S.owned[id]) out.push({ id, x0: l.x - 0.7, x1: l.x + (l.cols - 1) * 1.3 + 0.7, z0: l.z - 0.7, z1: l.z + (l.rows - 1) * 1.3 + 0.7 });
+  }
+  for (const [id, g] of [['gh1', GREENHOUSE], ['gh2', GREENHOUSE2]]) {
+    if (id === 'gh2' && !S.owned.gh2) continue;
+    out.push({ id, x0: g.x - 3, x1: g.x + 3, z0: g.z - 4, z1: g.z + 4, door: { x: g.x + 2.6, z: g.z + 5.9 } });
+  }
+  return out;
+}
+const PARK_VEHICLES = ['FlowerCart', 'ECart'];
+let parked = null;   // { area, pos, rot }
+function parkingFor(a) {
+  if (a.door) return { pos: new THREE.Vector3(a.door.x, 0, a.door.z), rot: Math.PI / 2 };   // 온실은 문 옆
+  const d = carrierKind === 'ECart' ? 1.9 : 1.6;
+  // 농부가 들어온 쪽에서 가장 가까운 가장자리 바깥
+  const x = Math.min(Math.max(player.pos.x, a.x0), a.x1), z = Math.min(Math.max(player.pos.z, a.z0), a.z1);
+  const edges = [[x - a.x0, 'w'], [a.x1 - x, 'e'], [z - a.z0, 'n'], [a.z1 - z, 's']].sort((p, q) => p[0] - q[0]);
+  const side = edges[0][1];
+  const pos = new THREE.Vector3(
+    side === 'w' ? a.x0 - d : side === 'e' ? a.x1 + d : Math.min(Math.max(x, a.x0 + 1), a.x1 - 1),
+    0,
+    side === 'n' ? a.z0 - d : side === 's' ? a.z1 + d : Math.min(Math.max(z, a.z0 + 1), a.z1 - 1),
+  );
+  return { pos, rot: side === 'n' || side === 's' ? Math.PI / 2 : 0 };   // 밭 가장자리와 나란히
+}
 function updateCarrier(dt) {
   if (!carrierObj || carrierKind === 'Basket') return;
+  // 큰 운반차: 농부가 밭·온실 안에 있으면 가장자리 밖에 주차
+  if (PARK_VEHICLES.includes(carrierKind)) {
+    const inArea = workAreas().find((a) => player.pos.x > a.x0 - 0.2 && player.pos.x < a.x1 + 0.2 && player.pos.z > a.z0 - 0.2 && player.pos.z < a.z1 + 0.2);
+    if (inArea) {
+      if (!parked || parked.area !== inArea.id) parked = { area: inArea.id, ...parkingFor(inArea) };
+      const to = parked.pos.clone().sub(carrierObj.position).setY(0);
+      const dd = to.length();
+      if (dd > 0.05) {
+        carrierObj.position.addScaledVector(to.normalize(), Math.min(dd, dt * 5));
+        if (dd > 0.6) {   // 가는 동안은 진행 방향을 보고
+          const ang = Math.atan2(to.x, to.z);
+          let dy = ang - carrierObj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          carrierObj.rotation.y += dy * Math.min(1, dt * 6);
+        }
+      }
+      if (dd <= 0.6) {   // 다 와서는 가장자리와 나란히
+        let dy = parked.rot - carrierObj.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        if (Math.abs(dy) > Math.PI / 2) dy = Math.atan2(Math.sin(dy + Math.PI), Math.cos(dy + Math.PI));   // 앞뒤 아무 쪽이든 가까운 쪽으로
+        carrierObj.rotation.y += dy * Math.min(1, dt * 4);
+      }
+      carrierObj.position.y = heightAt(carrierObj.position.x, carrierObj.position.z);
+      return;
+    }
+    parked = null;
+  }
   const dist = { Wheelbarrow: 1.35, FlowerCart: 1.7, ECart: 2.3 }[carrierKind];
   const toPlayer = new THREE.Vector3(player.pos.x - carrierObj.position.x, 0, player.pos.z - carrierObj.position.z);
   const d = toPlayer.length();
-  if (d > 8) { carrierObj.position.copy(player.pos).add(toPlayer.normalize().multiplyScalar(-dist)); return; }
+  if (d > 12) { carrierObj.position.copy(player.pos).add(toPlayer.normalize().multiplyScalar(-dist)); return; }
   if (d > dist) carrierObj.position.addScaledVector(toPlayer.normalize(), Math.min(d - dist, dt * 8 * (d - dist + 0.3)));
   carrierObj.position.y = heightAt(carrierObj.position.x, carrierObj.position.z);
   const ang = Math.atan2(player.pos.x - carrierObj.position.x, player.pos.z - carrierObj.position.z);
   let dy = ang - carrierObj.rotation.y;
   dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   carrierObj.rotation.y += dy * Math.min(1, dt * 6);
+}
+
+// 세워 둔 운반차로 수확한 꽃다발이 포물선을 그리며 날아가 실림
+const flyers = [];
+function flyToCarrier(from, color) {
+  if (!carrierObj || !parked) return;
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshLambertMaterial({ color: '#5E9A4C', flatShading: true }));
+  leaf.position.set(0.08, -0.05, 0);
+  m.add(leaf);
+  const a = new THREE.Vector3(from.x, (from.y || 0) + 0.6, from.z);
+  m.position.copy(a);
+  scene.add(m);
+  flyers.push({ m, a, t: 0 });
+}
+function updateFlyers(dt) {
+  for (let i = flyers.length - 1; i >= 0; i--) {
+    const f = flyers[i];
+    f.t += dt / 0.7;
+    const b = carrierObj ? carrierObj.position.clone().add(new THREE.Vector3(0, 0.7, 0)) : f.a;
+    const k = Math.min(1, f.t);
+    f.m.position.lerpVectors(f.a, b, k);
+    f.m.position.y += Math.sin(k * Math.PI) * 1.4;
+    f.m.rotation.y += dt * 8;
+    if (k >= 1) { scene.remove(f.m); flyers.splice(i, 1); if (carrierObj) burst(b, '#FFE9A8', 4); }
+  }
 }
 
 // ───────────── 온실 물탱크 · 수도 밸브 ─────────────
@@ -1775,6 +1856,7 @@ function pickWild(i) {
   coopAdd(n, false);
   animate('cut'); sfx.play('snip');
   burst(world.wildSpots[i], FLOWERS[t].color, 14);
+  if (parked) flyToCarrier(world.wildSpots[i], FLOWERS[t].color);
   addXp(3);
   toast(`🧺 ${FLOWERS[t].icon} ${FLOWERS[t].name} ${n}송이 채취 · ${wildRegrow()}일 뒤 다시 펴요`);
   refreshWild();
@@ -2212,6 +2294,7 @@ function loop() {
   }
   updatePlayer(dt);
   updateCarrier(dt);
+  updateFlyers(dt);
   updateTiller(dt);
   updateTanks(dt);
   updateFx(dt);
