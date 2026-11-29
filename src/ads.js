@@ -22,7 +22,7 @@ export const REWARDED = {
   revive: { label: '시든 꽃 되살리기', icon: '🌱', cap: 3 },
   forecast: { label: '내일 경매 시세 미리 보기', icon: '📈', cap: 2 },
   refreshOrders: { label: '주문 새로 받기', icon: '📋', cap: 2 },
-  growBoost: { label: '영양제 (모든 밭 +1일 성장)', icon: TONIC_ICON, cap: 1 },
+  growBoost: { label: '영양제 5병', icon: TONIC_ICON, cap: 1 },
   skillReset: { label: '액티브 스킬 다시 쓰기', icon: '🔄', cap: 2 },
   coopCheer: { label: '작목반 응원 (+공동 목표)', icon: '📣', cap: 5 },
 };
