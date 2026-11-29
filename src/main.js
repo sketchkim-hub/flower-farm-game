@@ -51,7 +51,7 @@ function freshState() {
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
     bag: {}, cooler: {}, bouquets: [], carrier: 'small',
-    tiller: false, coolers: [], harvestMode: 'bag', mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
+    tiller: false, coolers: [], typhoonDay: -1, ghDamage: {}, ghReinforced: {}, harvestMode: 'bag', mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
     tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
@@ -133,6 +133,7 @@ async function init() {
   refreshFences();
   refreshWorkers();
   refreshCoolers();
+  refreshGhDamage();
   buildToolbar();
   updateHud();
   $('loading').remove();
@@ -178,7 +179,7 @@ function createPlots() {
 function blankPlot(x, z, y, gh, land) {
   return { x, z, y, gh, land, ghIndex: -1, rough: null, tilled: false, sp: null, growth: 0, stage: 0, budAge: 0, watered: false, fert: false, missed: 0, wilted: false };
 }
-const plotLocked = (p) => !landOwned(p.land) || (p.land === 'gh1' && p.ghIndex >= gh1Beds());
+const plotLocked = (p) => !landOwned(p.land) || (p.land === 'gh1' && p.ghIndex >= gh1Beds()) || (p.gh && !!(S.ghDamage || {})[p.land]);
 
 const soilGeo = new THREE.BoxGeometry(1.12, 0.08, 1.12);
 const ghSoilGeo = new THREE.BoxGeometry(1.2, 0.03, 1.08);
@@ -778,7 +779,14 @@ function newDay(advance = true) {
   const r = Math.random();
   const sea = season();
   S.weather = sea === 3 ? (r < 0.45 ? 'snow' : r < 0.7 ? 'cloud' : 'sun') : r < 0.18 ? 'rain' : r < 0.42 ? 'cloud' : 'sun';
-  if (S.weather === 'rain') S.plots.forEach((p) => { if (!p.gh && p.tilled) p.watered = true; });
+  // 중급 여름: 태풍 예보 (다음 날 밤에 지나감)
+  if (S.typhoonDay === S.day) S.weather = 'typhoon';
+  else if (advance && isNormal() && sea === 1 && S.day - S.typhoonDay >= 3 && Math.random() < 0.22) {   // 지난 태풍 뒤 3일은 쉼
+    S.typhoonDay = S.day + 1;
+    S.weather = 'cloud';
+    setTimeout(() => { toast('🌀 태풍 예보! 내일 태풍이 와요 · 온실 보강(농자재), 키 큰 꽃 수확을 서두르세요'); sfx.play('frost'); }, 4600);
+  }
+  if (S.weather === 'rain' || S.weather === 'typhoon') S.plots.forEach((p) => { if (!p.gh && p.tilled) p.watered = true; });
   // 경매 시세 (양재 화훼공판장 모델)
   if (advance) advanceMarket(S.market, FLOWER_KEYS, S.day);
   coopDaily();
@@ -826,6 +834,9 @@ function nearestSpot() {
     }
   }
   if (p.distanceTo(SPOTS.house.door) < 2.0) return { id: 'house', label: 'E: 잠자기 (다음 날로)' };
+  for (const [id, g] of [['gh1', GREENHOUSE], ['gh2', GREENHOUSE2]]) {
+    if ((S.ghDamage || {})[id] && Math.hypot(p.x - g.x, p.z - (g.z + 5)) < 2.6) return { id: 'ghrepair', gh: id, label: `E: 🔧 ${id === 'gh1' ? '온실 1호' : '온실 2호'} 수리 (${won(ghRepairCost(id))})` };
+  }
   if (nearWater()) return { id: 'water', label: 'E: 물통 채우기' };
   const w = nearestWild();
   if (w) return { id: 'wild', i: w.i, label: `E: ${FLOWERS[w.type].icon} ${FLOWERS[w.type].name} 채취 (들꽃)` };
@@ -841,6 +852,7 @@ function interact() {
   else if (s.id === 'water') refill();
   else if (s.id === 'wild') pickWild(s.i);
   else if (s.id === 'tank') toggleValve(s.tank);
+  else if (s.id === 'ghrepair') repairGh(s.gh);
 }
 
 // ───────────── 경험치 ─────────────
@@ -872,8 +884,8 @@ function toast(msg) {
   while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
   setTimeout(() => t.remove(), 2700);
 }
-const weatherIcon = () => ({ sun: '☀️', cloud: '⛅', rain: '🌧️', snow: '❄️' })[S.weather];
-const weatherText = () => ({ sun: '맑음', cloud: '흐림', rain: '비 (밭에 물이 저절로)', snow: '눈' })[S.weather];
+const weatherIcon = () => ({ sun: '☀️', cloud: '⛅', rain: '🌧️', snow: '❄️', typhoon: '🌀' })[S.weather];
+const weatherText = () => ({ sun: '맑음', cloud: '흐림', rain: '비 (밭에 물이 저절로)', snow: '눈', typhoon: '태풍! 오늘 밤 강풍' })[S.weather];
 
 function buildToolbar() {
   const tb = $('toolbar');
@@ -1254,6 +1266,11 @@ function openMarket(tab = marketTab) {
       <div class="grid"><div class="item"><div class="t">${SPRAY_ICON} 농약 5병 <small class="muted">9번 분무기</small></div>
         <div class="d">앞쪽 3×3 칸의 병충해를 치료하고 3일 동안 예방해요. 뿌려 둔 칸은 메뚜기 떼도 막아요.</div>
         <div class="row"><span>보유 ${S.pesticide || 0}</span><button data-pest ${S.gold >= 8000 ? '' : 'disabled'}>${won(8000)}</button></div></div></div>
+      <h3>🌀 태풍 대비 (중급 여름)</h3>
+      <p class="muted">여름엔 태풍이 올 수 있어요 (전날 예보). 보강하지 않은 온실은 75% 확률로 부서지고 안의 꽃 절반이 죽어요. 보강하면 12%로 줄어요. 노지 키 큰 꽃은 쓰러지고 비닐 터널이 찢어질 수 있어요.</p>
+      <div class="grid">${['gh1', 'gh2'].filter((g) => S.owned[g]).map((g) => `<div class="item"><div class="t">${g === 'gh1' ? '온실 1호' : '온실 2호'} <small class="muted">${S.ghDamage[g] ? '⚠️ 파손' : S.ghReinforced[g] ? '🛡️ 보강됨' : '보강 안 됨'}</small></div>
+        <div class="row" style="gap:4px;flex-wrap:wrap">${S.ghDamage[g] ? `<button data-ghrepair="${g}" ${S.gold >= ghRepairCost(g) ? '' : 'disabled'}>🔧 수리 ${won(ghRepairCost(g))}</button>` : ''}
+        <button data-ghreinf="${g}" ${!S.ghReinforced[g] && S.gold >= 35000 ? '' : 'disabled'}>${S.ghReinforced[g] ? '✔ 보강 완료' : '🛡️ 골조 보강 · 방풍망 ' + won(35000)}</button></div></div>`).join('') || '<p class="muted">온실이 없어요</p>'}</div>
       <h3>🛡️ 울타리 (야생동물 막기)</h3>
       <p class="muted">${isNormal() ? '중급 모드에선 밤에 고라니(봄~가을)와 멧돼지(여름·가을 많음)가 노지 밭을 습격해요.' : '쉬움 모드에선 야생동물이 오지 않지만 꾸밈으로 설치할 수 있어요.'} 나무 울타리는 고라니를, 전기 울타리는 고라니와 멧돼지를 막아요 (전기료 월 3,000원).</p>
       <div class="grid">${outdoorAreas().filter((a) => a !== 'custom').map((a) => {
@@ -1340,6 +1357,14 @@ function openMarket(tab = marketTab) {
       });
       el.querySelector('[data-buildcooler]')?.addEventListener('click', () => { closePanel(); startBuild(); });
       el.querySelector('[data-pest]')?.addEventListener('click', () => { if (S.gold >= 8000) { S.gold -= 8000; S.pesticide = (S.pesticide || 0) + 5; sfx.play('coin'); buildToolbar(); openMarket('tools'); } });
+      el.querySelectorAll('[data-ghreinf]').forEach((b) => (b.onclick = () => {
+        const g = b.dataset.ghreinf;
+        if (S.gold < 35000 || S.ghReinforced[g]) return;
+        S.gold -= 35000; S.ghReinforced[g] = true; sfx.play('cash');
+        toast(`🛡️ ${g === 'gh1' ? '온실 1호' : '온실 2호'} 골조를 보강하고 방풍망을 쳤어요`);
+        refreshGhDamage(); openMarket('tools');
+      }));
+      el.querySelectorAll('[data-ghrepair]').forEach((b) => (b.onclick = () => { closePanel(); repairGh(b.dataset.ghrepair); }));
       el.querySelectorAll('[data-fence]').forEach((b) => (b.onclick = () => {
         const [a, k] = b.dataset.fence.split(':'), c = FENCE[k].cost[a];
         if (S.gold < c) return;
@@ -1525,14 +1550,30 @@ const harvestWage = () => HARVEST_MODES[S.harvestMode || 'bag'].wage;
 function nightRisks() {
   if (!isNormal()) return;
   const sea = season();
-  const ev = { raids: [], locust: null, sick: 0, sickDead: 0 };
+  const ev = { raids: [], locust: null, sick: 0, sickDead: 0, typhoon: null };
+  if (S.typhoonDay === S.day) {   // 오늘 밤 태풍이 지나감
+    const t = { gh: [], ghKilled: 0, field: 0, vinyl: [] };
+    for (const id of ['gh1', 'gh2']) {
+      if (!S.owned[id] || S.ghDamage[id]) continue;
+      if (Math.random() < (S.ghReinforced[id] ? 0.12 : 0.75)) {
+        S.ghDamage[id] = true; t.gh.push(id);
+        S.plots.forEach((p) => { if (p.land === id && p.sp && !p.wilted && Math.random() < 0.5) { p.wilted = true; t.ghKilled++; } });
+      }
+    }
+    S.plots.forEach((p) => {   // 노지: 키 큰 꽃이 쓰러짐 (비닐 터널 아래는 덜함)
+      if (p.gh || !p.sp || p.wilted || p.stage < 1 || plotLocked(p)) return;
+      if (Math.random() < (S.vinyl[p.land] ? 0.12 : 0.3)) { p.wilted = true; t.field++; }
+    });
+    for (const land of Object.keys(S.vinyl)) if (S.vinyl[land] && Math.random() < 0.4) { S.vinyl[land] = false; t.vinyl.push(land); }
+    ev.typhoon = t;
+  }
   // 병충해: 걸린 칸은 자라지 않고 3일째 죽음, 옆 칸으로 번짐 (농약 뿌린 칸은 3일 보호)
   const sick = S.plots.filter((p) => p.sick && p.sp && !p.wilted);
   for (const p of sick) {
     p.sick++;
     if (p.sick >= 4) { Object.assign(p, { wilted: true, sick: 0 }); ev.sickDead++; }
   }
-  const humid = [0.03, 0.06, 0.04, 0.005][sea] * (S.weather === 'rain' ? 2 : 1);
+  const humid = [0.03, 0.06, 0.04, 0.005][sea] * (S.weather === 'rain' || S.weather === 'typhoon' ? 2 : 1);
   S.plots.forEach((p) => {
     if (!p.sp || p.wilted || p.sick || plotLocked(p) || sprayed(p)) return;
     let c = p.gh ? humid * 0.4 : humid;
@@ -1640,6 +1681,18 @@ function afterMorning() {
     }
     if (ev.sick) setTimeout(() => toast(`🦠 병충해가 ${ev.sick}칸에 생겼어요 · 농약(9)으로 치료하세요`), delay), (delay += 1500);
     if (ev.sickDead) setTimeout(() => toast(`💀 병충해로 ${ev.sickDead}칸이 죽었어요`), delay), (delay += 1500);
+    if (ev.typhoon) {
+      const t = ev.typhoon;
+      setTimeout(() => {
+        sfx.play('frost');
+        const ghTxt = t.gh.length ? `${t.gh.map((g) => (g === 'gh1' ? '온실 1호' : '온실 2호')).join('·')}가 부서졌어요 (안의 꽃 ${t.ghKilled}칸 죽음) · 문 앞에서 E로 수리` : (S.owned.gh1 ? '온실은 무사해요' : '');
+        toast(`🌀 밤새 태풍이 지나갔어요! ${ghTxt}`);
+        if (t.field) setTimeout(() => toast(`🌀 강풍에 노지 꽃 ${t.field}칸이 쓰러졌어요`), 1500);
+        if (t.vinyl.length) setTimeout(() => toast(`🌀 비닐 터널이 찢어졌어요: ${t.vinyl.map((l) => AREA_NAME[l]).join(', ')} · 다시 설치하세요`), 3000);
+        refreshGhDamage();
+      }, delay);
+      delay += 3500;
+    }
   }
   if (S.pendingBill) {
     const bill = S.pendingBill;
@@ -2167,6 +2220,72 @@ function updateModeBar() {
   el.querySelector('#mbEnd').onclick = () => (building.on ? cancelBuild() : toggleReclaim());
 }
 
+// ───────────── 태풍 피해 온실: 깨진 유리 조각·쓰러진 골조 + 수리 ─────────────
+const ghRepairCost = (id) => (id === 'gh1' ? 40000 : 60000);
+const ghDamageVis = {}, ghReinfVis = {};
+function refreshGhDamage() {
+  for (const [id, g] of [['gh1', GREENHOUSE], ['gh2', GREENHOUSE2]]) {
+    const bad = !!(S.ghDamage || {})[id] && S.owned[id];
+    if (bad && !ghDamageVis[id]) {
+      const grp = new THREE.Group();
+      const glass = new THREE.MeshPhongMaterial({ color: '#CFEFFA', transparent: true, opacity: 0.6, shininess: 100, side: THREE.DoubleSide, depthWrite: false });
+      const frame = new THREE.MeshLambertMaterial({ color: '#DADADA' });
+      for (let k = 0; k < 26; k++) {   // 바닥에 흩어진 유리 조각
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.3 + Math.random() * 0.6, 0.2 + Math.random() * 0.5), glass);
+        m.rotation.set(-Math.PI / 2 + (Math.random() - 0.5) * 0.6, 0, Math.random() * 3);
+        const a = Math.random() * 6.28, r = 3.3 + Math.random() * 2.5;
+        m.position.set(g.x + Math.cos(a) * r * 0.9, 0.05, g.z + Math.sin(a) * r * 1.2);
+        grp.add(m);
+      }
+      for (let k = 0; k < 4; k++) {    // 쓰러진 골조
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.6), frame);
+        m.position.set(g.x + (k % 2 ? 3.8 : -3.8), 0.1, g.z - 2 + k * 1.3);
+        m.rotation.y = (Math.random() - 0.5) * 1.2;
+        grp.add(m);
+      }
+      const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2), new THREE.MeshLambertMaterial({ color: '#3F6FB5', side: THREE.DoubleSide }));
+      tarp.position.set(g.x + 0.8, 3.5, g.z + 1); tarp.rotation.set(-1.1, 0.3, 0.2);   // 찢어진 지붕을 덮은 파란 천막
+      grp.add(tarp);
+      const sign = textSprite('🚧 태풍 피해 · 수리 필요', { color: '#fff', bg: 'rgba(217,84,110,.95)', w: 2.6 });
+      sign.position.set(g.x, 4.6, g.z + 4.4);
+      grp.add(sign);
+      scene.add(grp);
+      ghDamageVis[id] = grp;
+    } else if (!bad && ghDamageVis[id]) {
+      scene.remove(ghDamageVis[id]);
+      delete ghDamageVis[id];
+    }
+    const rf = !!(S.ghReinforced || {})[id] && S.owned[id] && !bad;
+    if (rf && !ghReinfVis[id]) {   // 보강: 초록 방풍망 + 고정줄
+      const grp = new THREE.Group();
+      const net = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 8.2, 16, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshLambertMaterial({ color: '#3E7A4A', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+      net.rotation.x = Math.PI / 2; net.rotation.z = Math.PI / 2;
+      net.scale.set(1, 1, 0.5);
+      net.position.set(g.x, 2.5, g.z);
+      grp.add(net);
+      for (const z of [-3.5, -1, 1.5, 3.8]) for (const sx of [-1, 1]) {
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.6, 4), new THREE.MeshBasicMaterial({ color: '#F2A93B' }));
+        rope.position.set(g.x + sx * 3.9, 1.6, g.z + z); rope.rotation.z = sx * 0.75;
+        grp.add(rope);
+      }
+      scene.add(grp);
+      ghReinfVis[id] = grp;
+    } else if (!rf && ghReinfVis[id]) { scene.remove(ghReinfVis[id]); delete ghReinfVis[id]; }
+  }
+  rebuildAllPlots();
+}
+function repairGh(id) {
+  const c = ghRepairCost(id);
+  if (S.gold < c) { toast(`🔧 수리비 ${won(c)}가 모자라요`); sfx.play('error'); return; }
+  S.gold -= c;
+  S.ghDamage[id] = false;
+  const g = id === 'gh1' ? GREENHOUSE : GREENHOUSE2;
+  for (let k = 0; k < 5; k++) setTimeout(() => { sfx.play('hoe'); burst({ x: g.x + (Math.random() - 0.5) * 5, y: 2 + Math.random() * 2, z: g.z + (Math.random() - 0.5) * 6 }, '#CFEFFA', 10); }, k * 300);
+  cam.focus = { pos: new THREE.Vector3(g.x, 2, g.z), dist: 14, until: performance.now() + 2200 };
+  setTimeout(() => { refreshGhDamage(); sfx.play('levelup'); toast(`🔧 ${id === 'gh1' ? '온실 1호' : '온실 2호'} 수리 완료! (보강하면 다음 태풍에 덜 부서져요)`); }, 1700);
+  updateHud();
+}
+
 // ───────────── 저온 저장고 건설 (자리 고르기 → 공사 → 완공) ─────────────
 const building = { on: false, ghost: null, x: 0, z: 0, ok: false, label: '' };
 const ghostMat = { ok: new THREE.MeshBasicMaterial({ color: '#7CF0FF', transparent: true, opacity: 0.45, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#FF3B3B', transparent: true, opacity: 0.45, depthWrite: false }) };
@@ -2381,6 +2500,9 @@ function computeAlerts() {
   const frostTonight = season() === 3 || Math.floor((S.day + 1) / DAYS_PER_SEASON) % 4 === 3;
   const atRisk = frostTonight ? mine.filter((p) => !p.wilted && !p.gh && !S.vinyl[p.land]).length : 0;
   if (isNormal()) {
+    if (S.typhoonDay === S.day + 1) out.push({ lv: 3, icon: '🌀', text: `내일 태풍 예보 · 온실 보강, 봉오리 미리 수확` });
+    if (S.typhoonDay === S.day) out.push({ lv: 3, icon: '🌀', text: `오늘 밤 태풍! ${['gh1', 'gh2'].filter((g) => S.owned[g] && !S.ghReinforced[g] && !S.ghDamage[g]).length ? '보강 안 된 온실이 있어요' : '대비 완료'}` });
+    for (const g of ['gh1', 'gh2']) if ((S.ghDamage || {})[g]) out.push({ lv: 3, icon: '🏚️', text: `${g === 'gh1' ? '온실 1호' : '온실 2호'} 파손 · 문 앞에서 E로 수리 (${won(ghRepairCost(g))})` });
     const sickN = mine.filter((p) => p.sick && !p.wilted).length;
     if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)'}` });
     if (S.gold < 0) out.push({ lv: 3, icon: '💸', text: `빚 ${won(-S.gold)} · 꽃을 팔아 갚으세요` });
@@ -2631,7 +2753,7 @@ function toggleValve(id) {
   updateHud();
 }
 function tanksMorning() {
-  const refill = (S.weather === 'rain' ? 60 : 20) * (P('greenhouse') >= 3 ? 2 : 1);   // 빗물 받이 + 우물 펌프
+  const refill = (S.weather === 'rain' || S.weather === 'typhoon' ? 60 : 20) * (P('greenhouse') >= 3 ? 2 : 1);   // 빗물 받이 + 우물 펌프
   for (const id of Object.keys(TANKS)) {
     if (!tankOwned(id)) continue;
     const tk = S.tanks[id];
@@ -2654,6 +2776,7 @@ function updateTanks(dt) {
 
 // ───────────── 농장 확장 ─────────────
 function lockedText(p) {
+  if (p.gh && (S.ghDamage || {})[p.land]) return `🌀 태풍으로 ${p.land === 'gh1' ? '온실 1호' : '온실 2호'}가 부서졌어요 · 온실 문 앞에서 E로 수리`;
   if (p.land === 'gh1') return S.owned.gh1 ? '🔒 온실 1호 증설(스킬 창 K → 농장 확장)로 베드를 늘리세요' : '🔧 온실 1호 수리가 필요해요 (스킬 창 K → 농장 확장, Lv.3)';
   const e = EXPANSIONS.find((x) => x.id === p.land);
   return `🔒 ${e.name} 필요 (Lv.${e.level} · ${won(e.cost)}) — 스킬 창 K`;
@@ -2903,6 +3026,7 @@ function openHelp() {
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
     <li><b>🔥 중급 모드</b>: 계절마다 세금(소득세 8% + 재산세), 달마다 장비 기름값·전기료, 밤에 고라니·멧돼지 습격(울타리로 막기), 메뚜기 떼·병충해(농약 9번으로 치료·예방), 만개 후 하루 빨리 시듦. 돈이 모자라면 빚이 생기고 갚기 전엔 살 수 없어요.</li>
     <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요.</li>
+    <li><b>🌀 태풍 (중급 여름)</b>: 전날 예보가 뜨고 밤에 지나가요. 보강 안 한 온실은 잘 부서지고(안의 꽃 절반 죽음) 문 앞에서 E로 수리해야 다시 써요. 농자재에서 온실 보강(방풍망)을 하면 피해가 크게 줄어요.</li>
     <li><b>🏭 저온 저장고 건설</b>: 꽃 시장 농자재 탭에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +200송이, 최대 3동). 어느 저장고에서든 같은 창고를 써요.</li>
     <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
     <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 상점 농자재에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
@@ -2979,17 +3103,18 @@ function updateFx(dt) {
     if (m.userData.life <= 0) { scene.remove(m); particles.splice(i, 1); }
   }
   rainBoost = Math.max(0, rainBoost - dt);
-  const raining = S.weather === 'rain' || rainBoost > 0;
+  const raining = S.weather === 'rain' || S.weather === 'typhoon' || rainBoost > 0;
+  const storm = S.weather === 'typhoon';
   const snowing = S.weather === 'snow';
   rain.visible = raining || snowing;
   if (rain.visible) {
     rain.material.size = snowing ? 0.16 : 0.09;
     rain.material.color.set(snowing ? '#ffffff' : '#cfe8ff');
     const pos = rainGeo.attributes.position;
-    const fall = snowing ? 2 : 16;
+    const fall = snowing ? 2 : storm ? 26 : 16;
     for (let i = 0; i < RAIN_N; i++) {
       let y = pos.getY(i) - fall * dt;
-      let x = pos.getX(i) + (snowing ? Math.sin(performance.now() / 700 + i) * dt * 0.5 : 0);
+      let x = pos.getX(i) + (snowing ? Math.sin(performance.now() / 700 + i) * dt * 0.5 : storm ? dt * 14 : 0);   // 태풍: 비가 옆으로 날림
       if (y < 0) { y = 20; x = player.pos.x + (Math.random() - 0.5) * 40; pos.setZ(i, player.pos.z + (Math.random() - 0.5) * 40); }
       pos.setY(i, y); pos.setX(i, x);
     }
@@ -3009,7 +3134,7 @@ function updateSky() {
   else dayAmt = 0;
   const dusk = hour > 16.5 && hour < 20.5 ? Math.sin(((hour - 16.5) / 4) * Math.PI) : hour < 7 ? 0.5 : 0;
   tmpC.copy(SKY.night).lerp(SKY.day, dayAmt).lerp(SKY.dusk, dusk * 0.55);
-  if (S.weather !== 'sun') tmpC.lerp(new THREE.Color('#9aa7b5'), 0.35 * dayAmt);
+  if (S.weather !== 'sun') tmpC.lerp(new THREE.Color(S.weather === 'typhoon' ? '#5d6670' : '#9aa7b5'), (S.weather === 'typhoon' ? 0.65 : 0.35) * dayAmt);
   if (season() === 3) tmpC.lerp(new THREE.Color('#DCE6EE'), 0.4 * dayAmt);   // 겨울 하늘은 희뿌옇게
   scene.background.copy(tmpC);
   scene.fog.color.copy(tmpC);
@@ -3021,7 +3146,7 @@ function updateSky() {
   lights.hemi.intensity = 0.35 + dayAmt * 1.1;
   sfx.setMood(hour >= 19.5 || hour < 6.2 ? 'night' : 'day');
   sfx.setGround(season() === 3 ? 'snow' : 'grass');
-  sfx.setRain(S.weather === 'rain' || rainBoost > 0);
+  sfx.setRain(S.weather === 'rain' || S.weather === 'typhoon' || rainBoost > 0);
   renderer.toneMappingExposure = 0.8 + dayAmt * 0.3;
   if (lantern) lantern.intensity = (1 - dayAmt) * 6;
 }
@@ -3269,6 +3394,6 @@ function loop() {
 }
 
 // 디버그/테스트용 훅
-window.__farm = { prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
+window.__farm = { refreshGhDamage, prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
 
 init();
