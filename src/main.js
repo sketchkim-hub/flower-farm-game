@@ -5,7 +5,7 @@ import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
   PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL, TILLER, TILLER_ICON,
 } from './data.js';
-import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, greenhouseColliders } from './world.js';
+import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, PATHS, greenhouseColliders } from './world.js';
 import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline, ensureMarket,
@@ -51,7 +51,7 @@ function freshState() {
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
     bag: {}, cooler: {}, bouquets: [], carrier: 'small',
-    tiller: false, mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
+    tiller: false, harvestMode: 'bag', mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
     tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
@@ -64,7 +64,7 @@ const P = (k) => S.passives[k];
 const maxStamina = () => 100 + P('stamina') * 25;
 const maxWater = () => (P('irrigation') >= 3 ? 40 : 20);
 const season = () => Math.floor(S.day / DAYS_PER_SEASON) % 4;
-const landOwned = (land) => land === 'base' || !!S.owned[land];
+const landOwned = (land) => land === 'base' || land === 'custom' || !!S.owned[land];
 const gh1Beds = () => (S.owned.gh1b ? 10 : S.owned.gh1 ? 6 : 0);
 // 들고 다니는 양: 운반 도구 용량 (꽃다발 1개 = 5송이 자리)
 const carrier = () => CARRIERS.find((c) => c.id === S.carrier) || CARRIERS[0];
@@ -357,7 +357,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit7') useTonicSlot();
   if (e.code === 'Digit8') runTiller();
   if (e.code === 'Digit9') sprayTool();
-  if (e.code === 'Space') { e.preventDefault(); useTool(); }
+  if (e.code === 'Digit0') toggleReclaim();
+  if (e.code === 'Space') { e.preventDefault(); if (reclaim.on) doReclaim(); else useTool(); }
   if (e.code === 'KeyE') interact();
   if (e.code === 'BracketLeft') cycleSeed(-1);
   if (e.code === 'BracketRight' || e.code === 'Tab') { e.preventDefault(); cycleSeed(1); }
@@ -406,7 +407,7 @@ canvas.addEventListener('wheel', (e) => { cam.dist = Math.min(22, Math.max(5, ca
   const end = () => { id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
-  $('tUse').addEventListener('click', () => useTool());
+  $('tUse').addEventListener('click', () => (reclaim.on ? doReclaim() : useTool()));
   $('tAct').addEventListener('click', () => interact());
   // 두 손가락 드래그 대신: 화면 빈 곳 한 손가락 드래그로 카메라 회전
   let tid = null, tx = 0;
@@ -878,6 +879,13 @@ function buildToolbar() {
   tb9.innerHTML = `<span class="k">9</span>${SPRAY_ICON}<span class="n">${S.pesticide || 0}</span>`;
   tb9.onclick = () => sprayTool();
   tb.append(tb9);
+  // 0번: 개간 모드
+  const tb0 = document.createElement('button');
+  tb0.className = 'slot reclaim' + (P('clearing') >= 2 ? '' : ' locked') + (reclaim.on ? ' on' : '');
+  tb0.title = '개간 모드 (0): 빈 풀밭에 밭을 직접 일구기 (개간 스킬 2단계)';
+  tb0.innerHTML = `<span class="k">0</span>🚜<span class="n">${customCount()}/${customMax()}</span>`;
+  tb0.onclick = () => toggleReclaim();
+  tb.append(tb0);
   const ac = $('actives');
   ac.innerHTML = '';
   for (const [id, a] of Object.entries(ACTIVES)) {
@@ -1208,7 +1216,7 @@ function openMarket(tab = marketTab) {
         <div class="row"><span>보유 ${S.pesticide || 0}</span><button data-pest ${S.gold >= 8000 ? '' : 'disabled'}>${won(8000)}</button></div></div></div>
       <h3>🛡️ 울타리 (야생동물 막기)</h3>
       <p class="muted">${isNormal() ? '중급 모드에선 밤에 고라니(봄~가을)와 멧돼지(여름·가을 많음)가 노지 밭을 습격해요.' : '쉬움 모드에선 야생동물이 오지 않지만 꾸밈으로 설치할 수 있어요.'} 나무 울타리는 고라니를, 전기 울타리는 고라니와 멧돼지를 막아요 (전기료 월 3,000원).</p>
-      <div class="grid">${outdoorAreas().map((a) => {
+      <div class="grid">${outdoorAreas().filter((a) => a !== 'custom').map((a) => {
         const cur = S.fences[a];
         const btn = (k) => { const c = FENCE[k].cost[a]; const has = cur === k || (k === 'wood' && cur === 'electric'); return `<button data-fence="${a}:${k}" ${!has && S.gold >= c ? '' : 'disabled'}>${has ? '✔ ' + FENCE[k].name : `${FENCE[k].icon} ${won(c)}`}</button>`; };
         return `<div class="item"><div class="t">${AREA_NAME[a]} <small class="muted">${cur ? FENCE[cur].name : '울타리 없음'}</small></div>
@@ -1226,9 +1234,10 @@ function openMarket(tab = marketTab) {
   } else if (tab === 'workers') {
     body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제 일꾼은 내 영양제를 한 칸에 1병씩 써요.</p>
       <div class="grid">${Object.entries(WAGES).map(([id, w]) => `<div class="item" style="${S.workers[id] ? 'border-color:#5e8c61' : ''}"><div class="t">${w.icon} ${w.name} ${WORKER_NAMES[id]}</div>
-        <div class="d">${w.desc}</div><div class="d">하루 품값 <b>${won(w.wage)}</b></div>
-        <div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span><button data-worker="${id}" class="${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= w.wage ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button></div></div>`).join('')}</div>
-      <p class="muted">하루 품값 합계: ${won(Object.entries(WAGES).filter(([id]) => S.workers[id]).reduce((a, [, w]) => a + w.wage, 0))}</p>`;
+        <div class="d">${w.desc}</div><div class="d">하루 품값 <b>${won(id === 'harvest' ? harvestWage() : w.wage)}</b></div>
+        ${id === 'harvest' ? `<div class="d"><b>저장고로 옮기는 방법</b></div><div style="display:grid;gap:4px">${Object.entries(HARVEST_MODES).map(([m, h]) => `<label style="font-size:12px"><input type="radio" name="hmode" value="${m}" ${(S.harvestMode || 'bag') === m ? 'checked' : ''}> ${h.icon} ${h.name} · ${h.cap}송이씩 · ${won(h.wage)}/일<br><span class="muted">${h.desc}</span></label>`).join('')}</div>` : ''}
+        <div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span><button data-worker="${id}" class="${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= (id === 'harvest' ? harvestWage() : w.wage) ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button></div></div>`).join('')}</div>
+      <p class="muted">하루 품값 합계: ${won(Object.entries(WAGES).filter(([id]) => S.workers[id]).reduce((a, [id, w]) => a + (id === 'harvest' ? harvestWage() : w.wage), 0))}</p>`;
   } else if (tab === 'bouquet') {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
@@ -1296,6 +1305,16 @@ function openMarket(tab = marketTab) {
         S.gold -= c; S.fences[a] = k;
         sfx.play('cash'); toast(`${FENCE[k].icon} ${AREA_NAME[a]}에 ${FENCE[k].name}를 쳤어요`);
         refreshFences(); openMarket('tools');
+      }));
+      el.querySelectorAll('input[name=hmode]').forEach((r) => (r.onchange = () => {
+        S.harvestMode = r.value;
+        const w = workerVis.harvest;
+        if (w) {   // 들고 있던 꽃은 그대로 두고 운반 도구만 바꿈
+          setupHarvestProp(w);
+          updateWorkerLoad(w);
+        }
+        toast(`${HARVEST_MODES[r.value].icon} 수확 일꾼이 이제 '${HARVEST_MODES[r.value].name}'로 옮겨요 (품값 ${won(HARVEST_MODES[r.value].wage)}/일)`);
+        openMarket('workers');
       }));
       el.querySelectorAll('[data-worker]').forEach((b) => (b.onclick = () => {
         const id = b.dataset.worker;
@@ -1438,8 +1457,8 @@ const FENCE = {
   wood: { name: '나무 울타리', icon: '🪵', cost: { base: 15000, north: 12000, south: 12000, east: 10000 }, blocks: ['gorani'] },
   electric: { name: '전기 울타리', icon: '⚡', cost: { base: 35000, north: 30000, south: 30000, east: 26000 }, blocks: ['gorani', 'boar'] },
 };
-const AREA_NAME = { base: '앞마당 꽃밭', north: '북쪽 밭', south: '남쪽 밭', east: '동쪽 언덕 밭' };
-const outdoorAreas = () => ['base', ...Object.keys(LAND).filter((k) => S.owned[k])];
+const AREA_NAME = { base: '앞마당 꽃밭', north: '북쪽 밭', south: '남쪽 밭', east: '동쪽 언덕 밭', custom: '직접 일군 밭' };
+const outdoorAreas = () => ['base', ...Object.keys(LAND).filter((k) => S.owned[k]), ...(S.plots.some((p) => p.land === 'custom') ? ['custom'] : [])];
 const fenceBlocks = (area, kind) => {
   const f = S.fences[area];
   return !!f && FENCE[f].blocks.includes(kind);
@@ -1448,10 +1467,17 @@ const sprayed = (p) => p.sprayDay !== undefined && S.day - p.sprayDay <= 2;   //
 const WAGES = {
   water: { name: '물주기 일꾼', icon: '🚿', wage: 10000, desc: '낮 동안 물이 필요한 밭을 돌며 물을 줘요' },
   weed: { name: '김매기 일꾼', icon: '🌿', wage: 8000, desc: '낮 동안 잡초 난 칸을 찾아 호미로 뽑아요' },
-  harvest: { name: '수확 일꾼', icon: '✂️', wage: 15000, desc: '낮 동안 봉오리 꽃을 잘라 저온 저장고에 넣어요' },
+  harvest: { name: '수확 일꾼', icon: '✂️', wage: 15000, desc: '낮 동안 봉오리 꽃을 잘라 직접 저온 저장고까지 옮겨요' },
   tonic: { name: '영양제 일꾼', icon: '💚', wage: 12000, desc: '낮 동안 자라는 중인 밭마다 영양제를 줘요 (각 칸 +1일, 내 영양제를 한 칸에 1병씩 써요)' },
 };
 const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수' };
+// 수확 일꾼이 꽃을 저온 저장고로 옮기는 방법
+const HARVEST_MODES = {
+  hand: { name: '직접 들고 가기', icon: '🤲', cap: 5, wage: 12000, desc: '한 칸 수확할 때마다 품에 안고 저장고까지 걸어가요 (느림)' },
+  bag: { name: '가방에 넣어 가기', icon: '🎒', cap: 15, wage: 15000, desc: '바구니에 15송이까지 모아서 한 번에 옮겨요' },
+  barrow: { name: '손수레로 갖고 가기', icon: '🛒', cap: 45, wage: 18000, desc: '손수레를 밀고 다니며 45송이까지 모아서 옮겨요 (수레 대여료 포함)' },
+};
+const harvestWage = () => HARVEST_MODES[S.harvestMode || 'bag'].wage;
 
 // 밤사이 일어나는 일 (sleep 안에서, 하루 넘기기 전에 호출)
 function nightRisks() {
@@ -1511,7 +1537,8 @@ function morningCosts() {
   const bill = [];
   for (const [id, w] of Object.entries(WAGES)) {
     if (!S.workers[id]) continue;
-    if (S.gold >= w.wage) { S.gold -= w.wage; bill.push([`${w.icon} ${w.name} ${WORKER_NAMES[id]} 품값`, w.wage]); }
+    const wage = id === 'harvest' ? harvestWage() : w.wage;
+    if (S.gold >= wage) { S.gold -= wage; bill.push([`${w.icon} ${w.name} ${WORKER_NAMES[id]} 품값${id === 'harvest' ? ` (${HARVEST_MODES[S.harvestMode || 'bag'].name})` : ''}`, wage]); }
     else { S.workers[id] = false; setTimeout(() => toast(`😢 품값을 못 줘서 ${w.name} ${WORKER_NAMES[id]} 씨가 그만뒀어요`), 3800); }
   }
   if (isNormal()) {
@@ -1712,19 +1739,68 @@ function refreshWorkers() {
         if (n.startsWith('band')) m.material.color.set('#ffffff');
       });
       o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
+      o.traverse((c) => { if (c.name === 'Basket' || (c.parent && c.parent.name === 'ArmL' && !c.isMesh && c !== o)) c.visible = false; });   // 농부가 든 운반 도구는 빼고
       const tag = textSprite(`${WAGES[id].icon} ${WORKER_NAMES[id]}`, { w: 1.4 });
       tag.position.set(0, 2.25, 0);
       o.add(tag);
       o.position.set(FIELD.x + Math.random() * 6, 0, FIELD.z + 5.5);
       scene.add(o);
-      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, j: { L: o.getObjectByName('LegL'), R: o.getObjectByName('LegR'), AL: o.getObjectByName('ArmL'), AR: o.getObjectByName('ArmR'), B: o.getObjectByName('Body') } };
+      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, carry: [], j: { L: o.getObjectByName('LegL'), R: o.getObjectByName('LegR'), AL: o.getObjectByName('ArmL'), AR: o.getObjectByName('ArmR'), B: o.getObjectByName('Body') } };
       o.rotation.set(0, 0, 0);
+      if (id === 'harvest') setupHarvestProp(workerVis[id]);
     } else if (!S.workers[id] && workerVis[id]) {
       scene.remove(workerVis[id].o);
+      if (workerVis[id].barrow) scene.remove(workerVis[id].barrow);
       delete workerVis[id];
     }
   }
 }
+// 수확 일꾼의 운반 모습: 품에 안기 / 팔에 바구니 / 뒤에 손수레
+function setupHarvestProp(w) {
+  if (w.prop) w.prop.parent && w.prop.parent.remove(w.prop);
+  if (w.barrow) { scene.remove(w.barrow); w.barrow = null; }
+  const mode = S.harvestMode || 'bag';
+  w.mode = mode;
+  if (mode === 'hand') {          // 두 팔로 안은 꽃 묶음 (몸 앞)
+    w.prop = new THREE.Group();
+    w.prop.position.set(0, 0.95, 0.32);
+    w.j.B ? w.j.B.add(w.prop) : w.o.add(w.prop);
+    w.loadHost = w.prop; w.loadArea = { c: [0, 0, 0], hw: 0.12, hd: 0.08, max: 6 };
+  } else if (mode === 'bag') {    // 왼팔에 바구니
+    w.prop = model('Basket');
+    w.prop.scale.setScalar(1.1);
+    w.prop.position.set(0.02, -0.62, 0.06);
+    w.j.AL.add(w.prop);
+    w.loadHost = w.prop; w.loadArea = { c: [0, 0.2, 0], hw: 0.1, hd: 0.1, max: 8 };
+  } else {                        // 손수레를 밀고 다님
+    w.barrow = model('Wheelbarrow');
+    w.barrow.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    scene.add(w.barrow);
+    w.prop = null;
+    w.loadHost = w.barrow; w.loadArea = { c: [0, 0.55, -0.1], hw: 0.2, hd: 0.22, max: 14 };
+  }
+  w.load = new THREE.Group();
+  w.loadHost.add(w.load);
+  w.loadKey = '';
+}
+const carryCount = (w) => (w.carry || []).reduce((a, c) => a + c.n, 0);
+function updateWorkerLoad(w) {
+  if (!w.load) return;
+  const cap = HARVEST_MODES[w.mode].cap, a = w.loadArea;
+  const n = Math.round(Math.min(1, carryCount(w) / cap) * a.max);
+  const key = n + (w.carry || []).map((c) => c.sp).join();
+  if (key === w.loadKey) return;
+  w.loadKey = key;
+  w.load.clear();
+  const cols = (w.carry || []).map((c) => FLOWERS[c.sp].color);
+  for (let j = 0; j < n; j++) {
+    const col = cols[j % Math.max(1, cols.length)] || '#ffffff';
+    const m = new THREE.Mesh(loadGeo, loadMats[col] || (loadMats[col] = new THREE.MeshLambertMaterial({ color: col, flatShading: true })));
+    m.position.set(a.c[0] + ((j * 0.37) % 1 - 0.5) * 2 * a.hw, a.c[1] + Math.floor(j / 5) * 0.06, a.c[2] + ((j * 0.61) % 1 - 0.5) * 2 * a.hd);
+    w.load.add(m);
+  }
+}
+
 // 일꾼은 낮(06~20시) 동안 할 일이 있는 칸을 찾아 걸어가서 직접 일함
 const workerNeeds = {
   water: (p) => p.sp && !p.wilted && p.stage < 2 && !p.watered && !(p.gh && S.tanks[p.land] && S.tanks[p.land].open && tankOwned(p.land)),
@@ -1732,17 +1808,17 @@ const workerNeeds = {
   harvest: (p) => p.sp && !p.wilted && p.stage === 2 && storeCount(S.cooler) + harvestCount(p) <= coolerCap(),
   tonic: (p) => p.sp && !p.wilted && p.stage < 2 && !p.sick && p.tonicDay !== S.day && S.tonic > 0,
 };
-function workerDo(id, p, i) {
+function workerDo(id, p, i, w) {
   const near = Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 12;
   if (id === 'water') { p.watered = true; burst(p, '#6EC6F0', 8); if (near) sfx.play('water'); }
   else if (id === 'weed') { p.weeds = false; burst(p, '#6E9A3E', 8); floatText(p, '🌿 잡초 제거', '#5E8C3A', 0.7); if (near) sfx.play('weed'); }
   else if (id === 'harvest') {
     const cnt = harvestCount(p), f = FLOWERS[p.sp];
-    addStems(S.cooler, p.sp, p.missed === 0 ? 3 : 2, cnt, 100);
+    w.carry.push({ sp: p.sp, q: p.missed === 0 ? 3 : 2, n: cnt });   // 일꾼이 들고 감
     S.stats.harvested += cnt;
     burst(p, f.color, 12);
-    floatText(p, `✂️ +${cnt}송이 → 저온 저장고`, '#B5523F', 0.8);
-    for (let k = 0; k < 3; k++) setTimeout(() => flyTo({ x: p.x, y: p.y, z: p.z }, new THREE.Vector3(SPOTS.cooler.x, 1.4, SPOTS.cooler.z), f.color, 1.3), k * 150);
+    floatText(p, `✂️ +${cnt}송이 (${HARVEST_MODES[w.mode].icon} ${carryCount(w)}/${HARVEST_MODES[w.mode].cap})`, '#B5523F', 0.8);
+    updateWorkerLoad(w);
     if (near) sfx.play('snip');
     if (f.regrow) Object.assign(p, { growth: f.days - f.regrow, stage: 1, budAge: 0, fert: false, missed: 0 });
     else Object.assign(p, { sp: null, growth: 0, stage: 0, budAge: 0, fert: false, missed: 0 });
@@ -1765,7 +1841,16 @@ function updateWorkers(dt) {
   const claimed = new Set(Object.values(workerVis).map((w) => w.task).filter((t) => t !== null && t !== undefined));
   for (const [id, w] of Object.entries(workerVis)) {
     // 할 일 고르기: 가장 가까운, 다른 일꾼이 맡지 않은 칸
-    if ((w.task === null || w.task === undefined) && daytime) {
+    // 수확 일꾼: 짐이 차거나 더 딸 꽃이 없으면 저온 저장고로 옮기러 감
+    if (id === 'harvest' && w.phase !== 'deliver' && w.phase !== 'work' && (w.task === null || w.task === undefined) && carryCount(w) > 0) {
+      const cap = HARVEST_MODES[w.mode].cap;
+      const next = S.plots.find((p, i) => !claimed.has(i) && !plotLocked(p) && workerNeeds.harvest(p));
+      if (!next || !daytime || carryCount(w) + harvestCount(next) > cap) {
+        w.phase = 'deliver';
+        w.target = new THREE.Vector3(SPOTS.cooler.front.x + (Math.random() - 0.5) * 0.6, 0, SPOTS.cooler.front.z + 0.3);
+      }
+    }
+    if ((w.task === null || w.task === undefined) && daytime && w.phase !== 'deliver') {
       let best = null, bd = Infinity;
       S.plots.forEach((p, i) => {
         if (claimed.has(i) || plotLocked(p) || !workerNeeds[id](p)) return;
@@ -1786,7 +1871,7 @@ function updateWorkers(dt) {
       const p = S.plots[w.task];
       if (p) w.o.rotation.set(0, Math.atan2(p.x - w.o.position.x, p.z - w.o.position.z), 0);   // 칸을 바라보고
       if (w.work <= 0) {
-        if (p && workerNeeds[id](p)) workerDo(id, p, w.task);
+        if (p && workerNeeds[id](p)) workerDo(id, p, w.task, w);
         w.task = null; w.phase = 'idle'; w.t = 0;
       }
     } else if (w.target) {
@@ -1795,11 +1880,23 @@ function updateWorkers(dt) {
       if (d > 0.12) {
         moving = true;
         const step = to.normalize();
-        w.o.position.addScaledVector(step, Math.min(d, dt * (w.phase === 'walk' ? 3.2 : 1.6)));
+        w.o.position.addScaledVector(step, Math.min(d, dt * (w.phase === 'walk' || w.phase === 'deliver' ? (w.barrow ? 2.6 : 3.2) : 1.6)));
         let dy = Math.atan2(step.x, step.z) - w.o.rotation.y;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         w.o.rotation.set(0, w.o.rotation.y + dy * Math.min(1, dt * 10), 0);   // 회전은 y축만 (복제할 때 생긴 x·z 뒤집힘 제거)
         w.walk += dt * 9;
+      } else if (w.phase === 'deliver') {
+        // 저장고에 도착: 들고 온 꽃을 넣음 (자리가 모자라면 남은 건 계속 들고 있음)
+        let put = 0;
+        for (const c of w.carry) {
+          const n = Math.min(c.n, coolerCap() - storeCount(S.cooler));
+          if (n > 0) { addStems(S.cooler, c.sp, c.q, n, 100); c.n -= n; put += n; }
+        }
+        w.carry = w.carry.filter((c) => c.n > 0);
+        if (put) { floatText({ x: SPOTS.cooler.x, y: 0.8, z: SPOTS.cooler.z + 1 }, `❄️ +${put}송이 입고`, '#2F6FA8', 0.9); burst({ x: SPOTS.cooler.front.x, y: 0.5, z: SPOTS.cooler.front.z }, '#BFE8FF', 10); if (Math.hypot(SPOTS.cooler.x - player.pos.x, SPOTS.cooler.z - player.pos.z) < 12) sfx.play('coin'); }
+        if (w.carry.length) toast(`❄️ 저온 저장고가 가득 차서 ${WORKER_NAMES.harvest} 씨가 꽃을 들고 기다려요`);
+        updateWorkerLoad(w);
+        w.phase = 'idle'; w.t = w.carry.length ? 20 : 0; w.task = null;
       } else if (w.phase === 'walk') {
         // 칸에 도착하면 일을 함 (팔 동작)
         if (w.task !== null && S.plots[w.task] && workerNeeds[id](S.plots[w.task])) { w.phase = 'work'; w.work = 0.9; }
@@ -1812,8 +1909,117 @@ function updateWorkers(dt) {
       w.j.L.rotation.x = sw; w.j.R.rotation.x = -sw; w.j.AL.rotation.x = -sw;
       w.j.AR.rotation.x = w.phase === 'work' ? -1.2 * Math.abs(Math.sin(performance.now() / 120)) - 0.3 : sw;
       w.j.B && (w.j.B.rotation.x = w.phase === 'work' ? 0.35 : 0);
+      if (id === 'harvest' && w.phase !== 'work' && (w.mode === 'barrow' || (w.mode === 'hand' && carryCount(w) > 0))) { w.j.AL.rotation.x = -0.9; w.j.AR.rotation.x = -0.9; }   // 두 팔로 안거나 손수레 손잡이
+    }
+    if (w.barrow) {   // 손수레는 일꾼 앞에서 밀려감
+      const fwd = new THREE.Vector3(Math.sin(w.o.rotation.y), 0, Math.cos(w.o.rotation.y));
+      const want = w.o.position.clone().addScaledVector(fwd, 1.05);
+      w.barrow.position.lerp(want, Math.min(1, dt * 10));
+      w.barrow.position.y = heightAt(w.barrow.position.x, w.barrow.position.z);
+      w.barrow.rotation.set(0, w.o.rotation.y + Math.PI, 0);
     }
   }
+}
+
+// ───────────── 개간 모드: 빈 풀밭에 밭을 직접 일구기 (개간 스킬 2단계) ─────────────
+const reclaim = { on: false, cell: null, ok: false, label: '', busy: 0, obj: null };
+const customCount = () => S.plots.filter((p) => p.land === 'custom').length;
+const customMax = () => (P('clearing') >= 3 ? 36 : P('clearing') >= 2 ? 12 : 0);
+const reclaimMat = { ok: new THREE.MeshBasicMaterial({ color: '#4DFF3A', transparent: true, opacity: 0.6, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#FF2E2E', transparent: true, opacity: 0.55, depthWrite: false }) };
+let reclaimCursor = null;
+function toggleReclaim() {
+  if (panelOpen) return;
+  if (P('clearing') < 2) { toast('🚜 개간 모드는 스킬 "개간" 2단계부터 쓸 수 있어요 (K)'); sfx.play('error'); return; }
+  reclaim.on = !reclaim.on;
+  if (!reclaimCursor) {
+    reclaimCursor = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 1.15), reclaimMat.ok);
+    const frame = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.84, 4, 1).rotateZ(Math.PI / 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    frame.position.y = 0.05;
+    reclaimCursor.add(frame);
+    scene.add(reclaimCursor);
+  }
+  reclaimCursor.visible = reclaim.on;
+  toast(reclaim.on ? `🚜 개간 모드 · 빈 풀밭에서 Space(사용)로 밭을 일궈요 · ${S.tiller ? '관리기로 (체력 2)' : '괭이로 직접 (체력 8)'} · 0번으로 끝내기` : '🚜 개간 모드를 끝냈어요');
+  buildToolbar();
+}
+function distToSeg(px, pz, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+  const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
+  return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
+}
+// 이 칸에 밭을 일굴 수 있는지 (안 되면 이유)
+function reclaimCheck(x, z) {
+  if (customCount() >= customMax()) return `일굴 수 있는 칸을 다 썼어요 (${customMax()}칸) · 개간 3단계면 더 늘어나요`;
+  if (Math.hypot(x, z) > 30) return '농장에서 너무 멀어요';
+  if (heightAt(x, z) > 0.15) return '비탈이라 밭을 만들 수 없어요';
+  if (S.plots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.2)) return '이미 밭이 있어요';
+  for (const l of Object.values(LAND)) if (x > l.x - 1.3 && x < l.x + (l.cols - 1) * 1.3 + 1.3 && z > l.z - 1.3 && z < l.z + (l.rows - 1) * 1.3 + 1.3) return '사야 하는 땅이에요 (농장 확장)';
+  for (const g of [GREENHOUSE, GREENHOUSE2]) if (Math.abs(x - g.x) < 4 && Math.abs(z - g.z) < 5.5) return '온실 자리예요';
+  for (const c of world.colliders) {
+    if (c.r !== undefined ? Math.hypot(x - c.x, z - c.z) < c.r + 0.75 : Math.abs(x - c.x) < c.hw + 0.7 && Math.abs(z - c.z) < c.hd + 0.7) return '건물·나무·바위가 있어요';
+  }
+  for (const pts of PATHS) for (let k = 0; k < pts.length - 1; k++) if (distToSeg(x, z, pts[k], pts[k + 1]) < 1.4) return '길 위예요';
+  if (world.wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 1.3)) return '들꽃 자리예요';
+  if (Object.values(TANKS).some((t) => Math.hypot(t.x - x, t.z - z) < 1.6)) return '물탱크 자리예요';
+  return null;
+}
+function updateReclaim(dt) {
+  if (reclaim.busy > 0) {   // 일구는 중: 관리기가 그 자리를 갈아엎음
+    reclaim.busy -= dt;
+    const c = reclaim.cell;
+    if (reclaim.obj) {
+      reclaim.obj.position.x = c.x + Math.sin(performance.now() / 90) * 0.35;
+      reclaim.obj.position.y = Math.sin(performance.now() / 40) * 0.01;
+      const t = reclaim.obj.getObjectByName('Tines'); if (t) t.rotation.x -= dt * 18;
+      if (Math.random() < dt * 30) burst({ x: c.x + (Math.random() - 0.5), y: -0.2, z: c.z + (Math.random() - 0.5) }, Math.random() < 0.5 ? '#8A6243' : '#6E9A3E', 1);
+      reclaim.engineT = (reclaim.engineT || 0) - dt;
+      if (reclaim.engineT <= 0) { sfx.play('engine'); reclaim.engineT = 0.13; }
+    }
+    if (reclaim.busy <= 0) finishReclaim();
+    return;
+  }
+  if (!reclaim.on || !reclaimCursor) return;
+  const fx = player.pos.x + Math.sin(player.yaw) * 1.3, fz = player.pos.z + Math.cos(player.yaw) * 1.3;
+  const gx = Math.round((fx - FIELD.x) / 1.3) * 1.3 + FIELD.x, gz = Math.round((fz - FIELD.z) / 1.3) * 1.3 + FIELD.z;
+  const why = reclaimCheck(gx, gz);
+  reclaim.cell = { x: gx, z: gz };
+  reclaim.ok = !why;
+  reclaimCursor.position.set(gx, heightAt(gx, gz) + 0.06 + Math.sin(performance.now() / 200) * 0.02, gz);
+  reclaimCursor.material = why ? reclaimMat.no : reclaimMat.ok;
+  reclaimCursor.visible = !panelOpen;
+  reclaim.label = why ? `🚜 개간 모드 · ✖ ${why}` : `🚜 개간 모드 · Space: 여기에 밭 일구기 (${customCount()}/${customMax()}칸) · 0: 끝내기`;
+}
+function doReclaim() {
+  if (panelOpen || reclaim.busy > 0 || player.act > 0) return;
+  if (!reclaim.ok) { toast('🚜 ' + (reclaimCheck(reclaim.cell.x, reclaim.cell.z) || '여기는 안 돼요')); sfx.play('error'); return; }
+  if (!spend(S.tiller ? 2 : 8)) return;
+  if (S.tiller) {   // 관리기가 와서 갈아엎음
+    reclaim.obj = model('Tiller');
+    reclaim.obj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    reclaim.obj.position.set(reclaim.cell.x, 0, reclaim.cell.z);
+    reclaim.obj.rotation.y = Math.PI / 2;
+    scene.add(reclaim.obj);
+    reclaim.busy = 1.2;
+    sfx.play('till');
+  } else {           // 괭이로 직접 (괭이질 3번)
+    reclaim.obj = null;
+    reclaim.busy = 1.35;
+    for (let k = 0; k < 3; k++) setTimeout(() => { animate('hoe'); sfx.play('hoe'); burst({ x: reclaim.cell.x, y: 0, z: reclaim.cell.z }, '#8A6243', 8); }, k * 450);
+  }
+}
+function finishReclaim() {
+  const c = reclaim.cell;
+  if (reclaim.obj) { scene.remove(reclaim.obj); reclaim.obj = null; }
+  const p = blankPlot(c.x, c.z, heightAt(c.x, c.z), false, 'custom');
+  p.tilled = true;
+  S.plots.push(p);
+  refreshPlot(S.plots.length - 1, true);
+  burst(p, '#7A5233', 16);
+  floatText(p, '🚜 새 밭!', '#7A5233', 0.9);
+  sfx.play('till');
+  addXp(2);
+  buildToolbar();
+  updateHud();
 }
 
 // ───────────── 관리기 (일괄 정리 연출) ─────────────
@@ -1839,7 +2045,7 @@ function runTiller() {
   if (!near) return toast('🚜 밭 가까이에서 작동하세요');
   const area = near.land;
   const list = S.plots.map((p, i) => [p, i]).filter(([p]) => p.land === area && tillerNeeds(p));
-  const areaName = area === 'base' ? '앞마당 꽃밭' : area === 'gh1' ? '온실 1호' : area === 'gh2' ? '온실 2호' : (LAND[area] && LAND[area].name);
+  const areaName = area === 'base' ? '앞마당 꽃밭' : area === 'gh1' ? '온실 1호' : area === 'gh2' ? '온실 2호' : area === 'custom' ? '직접 일군 밭' : (LAND[area] && LAND[area].name);
   if (!list.length) return toast(`🚜 ${areaName}에는 정리할 칸이 없어요`);
   const cost = P('machinery') >= 2 ? 4 : 8;
   if (!spend(cost)) return;
@@ -2366,27 +2572,35 @@ function openCooler() {
   const table = (store, act, label) => {
     const rows = bagRows(store);
     return rows.length
-      ? `<table class="inv">${rows.map(({ k, sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}송이</td><td>선도 ${Math.round(it.fresh)}%</td><td><button class="btn" data-${act}="${k}">${label}</button></td></tr>`).join('')}</table>`
+      ? `<table class="inv">${rows.map(({ k, sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}송이 · 선도 ${Math.round(it.fresh)}%</td>
+          <td style="white-space:nowrap"><button class="pill" data-step="${act}:${k}:-5">−5</button> <input type="number" class="qty" id="q-${act}-${k.replace(':', '-')}" min="1" max="${it.n}" value="${Math.min(it.n, act === 'take' ? Math.max(1, bagSpace()) : it.n)}" style="width:52px;font:inherit;text-align:center;border:1px solid var(--line);border-radius:6px"> <button class="pill" data-step="${act}:${k}:5">+5</button>
+          <button class="btn" data-${act}="${k}">${label}</button></td></tr>`).join('')}</table>`
       : '<p class="muted">비어 있어요</p>';
   };
   openPanel(
     `<h2>❄️ 저온 저장고 (2~4℃)</h2><p><b>저장고 ${storeCount(S.cooler)}/${coolerCap()}송이</b> · ${carrier().icon} ${bagCount()}/${bagCap()}송이</p><p class="muted">수확한 꽃을 차갑게 보관하면 선도가 천천히 떨어져요. 가방 속 꽃은 하루에 ${[25, 18, 12, 6][P('postHarvest')]}%, 저장고 안의 꽃은 ${[5, 4, 2, 0][P('postHarvest')]}%씩 줄어듭니다.</p>
-     <h3>가방</h3>${table(S.bag, 'put', '넣기')}<h3>저장고</h3>${table(S.cooler, 'take', '꺼내기')}
+     <p class="muted">꽃마다 송이 수를 정해서 넣고 꺼낼 수 있어요 (−5 / +5 또는 숫자 입력).</p><h3>가방</h3>${table(S.bag, 'put', '넣기')}<h3>저장고</h3>${table(S.cooler, 'take', '꺼내기')}
      <p><button class="btn" data-putall>모두 넣기</button> <button class="btn alt" data-takeall>모두 꺼내기</button></p>`,
     (el) => {
       // 받는 쪽 자리만큼만 옮김 (가방 = 운반 도구 용량, 저장고 = 저장고 용량)
-      const move = (from, to, k) => {
+      const move = (from, to, k, want = Infinity) => {
         const it = from[k];
         const space = to === S.bag ? bagSpace() : coolerCap() - storeCount(S.cooler);
-        const n = Math.min(it.n, space);
+        const n = Math.min(it.n, space, want);
         if (n <= 0) { if (to === S.bag) bagFullToast(0); else { toast(`❄️ 저장고가 가득 찼어요 (${coolerCap()}송이)`); sfx.play('error'); } return; }
         const [sp, q] = k.split(':');
         addStems(to, sp, +q, n, it.fresh);
         it.n -= n;
         if (it.n <= 0) delete from[k];
       };
-      el.querySelectorAll('[data-put]').forEach((b) => (b.onclick = () => { move(S.bag, S.cooler, b.dataset.put); openCooler(); }));
-      el.querySelectorAll('[data-take]').forEach((b) => (b.onclick = () => { move(S.cooler, S.bag, b.dataset.take); openCooler(); }));
+      const qtyOf = (act, k) => Math.max(1, Math.floor(+el.querySelector(`#q-${act}-${k.replace(':', '-')}`).value || 1));
+      el.querySelectorAll('[data-step]').forEach((b) => (b.onclick = () => {
+        const [act, sp, q, d] = b.dataset.step.split(':');
+        const inp = el.querySelector(`#q-${act}-${sp}-${q}`);
+        inp.value = Math.min(+inp.max, Math.max(1, (+inp.value || 0) + +d));
+      }));
+      el.querySelectorAll('[data-put]').forEach((b) => (b.onclick = () => { move(S.bag, S.cooler, b.dataset.put, qtyOf('put', b.dataset.put)); openCooler(); }));
+      el.querySelectorAll('[data-take]').forEach((b) => (b.onclick = () => { move(S.cooler, S.bag, b.dataset.take, qtyOf('take', b.dataset.take)); openCooler(); }));
       el.querySelector('[data-putall]').onclick = () => { Object.keys(S.bag).forEach((k) => move(S.bag, S.cooler, k)); openCooler(); };
       el.querySelector('[data-takeall]').onclick = () => { Object.keys(S.cooler).forEach((k) => move(S.cooler, S.bag, k)); openCooler(); };
     },
@@ -2473,6 +2687,7 @@ function openHelp() {
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
     <li><b>🔥 중급 모드</b>: 계절마다 세금(소득세 8% + 재산세), 달마다 장비 기름값·전기료, 밤에 고라니·멧돼지 습격(울타리로 막기), 메뚜기 떼·병충해(농약 9번으로 치료·예방), 만개 후 하루 빨리 시듦. 돈이 모자라면 빚이 생기고 갚기 전엔 살 수 없어요.</li>
     <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요.</li>
+    <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
     <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 상점 농자재에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
     <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
     <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
@@ -2789,15 +3004,16 @@ function loop() {
   camera.lookAt(cam.target);
 
   // 커서 · 프롬프트
-  const ti = targetPlot();
+  updateReclaim(dt);
+  const ti = reclaim.on ? -1 : targetPlot();
   cursor.visible = ti >= 0 && !panelOpen;
   if (ti >= 0) {
     const p = S.plots[ti];
     cursor.position.set(p.x, p.y + 0.12, p.z);
     cursor.material.color.set(plotLocked(p) ? '#ff8080' : p.sp && p.stage === 2 ? '#FFD23F' : '#ffffff');
   }
-  const spot = nearestSpot();
-  let label = spot?.label;
+  const spot = reclaim.on ? null : nearestSpot();
+  let label = reclaim.on ? reclaim.label : spot?.label;
   if (!label && ti >= 0) {
     const p = S.plots[ti];
     if (plotLocked(p)) label = lockedText(p);

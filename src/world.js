@@ -13,6 +13,7 @@ export const LAND = {
   east: { name: '동쪽 언덕 밭', x: 17.5, z: -5.5, cols: 4, rows: 4 },
 };
 // 온실 재배 베드 (온실 중심 기준) — 2줄 × 5칸
+export const PATHS = [[[0, 6], [9, 7.2], [13.5, 2.5], [12.8, -8.5]], [[-4.5, 3], [-10, 0], [-14, 0.2]]];
 export const GH_BEDS = [2.0, 0.8, -0.4, -1.6, -2.8].flatMap((z) => [-1.6, 1.6].map((x) => ({ x, z })));
 export const SPOTS = {
   house: { x: 12, z: -12, door: new THREE.Vector3(12.8, 0, -9.3) },
@@ -144,8 +145,7 @@ export function buildWorld(scene, assets) {
   }
 
   // 길: 밭 ↔ 판매대 ↔ 집, 밭 ↔ 온실
-  scene.add(pathStrip([[0, 6], [9, 7.2], [13.5, 2.5], [12.8, -8.5]], 1.6, '#D9C7A0'));
-  scene.add(pathStrip([[-4.5, 3], [-10, 0], [-14, 0.2]], 1.4, '#D9C7A0'));
+  for (const pts of PATHS) scene.add(pathStrip(pts, pts === PATHS[0] ? 1.6 : 1.4, '#D9C7A0'));
 
   // 건물 (Blender 모델)
   add('Greenhouse', GREENHOUSE.x, GREENHOUSE.z);

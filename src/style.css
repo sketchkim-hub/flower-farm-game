@@ -203,3 +203,6 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 #gold.debt { color: #c0392b; }
 .slot.spray { border-color: #8fc3d9; background: #eef8fc; }
 .slot.spray.empty { opacity: .55; }
+.slot.reclaim { border-color: #c9a46a; background: #fbf3e4; font-size: 22px; }
+.slot.reclaim.on { border-color: #5e8c61; background: #e7f6dd; }
+.qty::-webkit-inner-spin-button { opacity: .5; }
