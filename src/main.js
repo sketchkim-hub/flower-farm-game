@@ -359,7 +359,7 @@ addEventListener('keydown', (e) => {
   }
   keys.add(e.code);
   const d = e.code.match(/^Digit([1-6])$/);
-  if (d) selectTool(+d[1] - 1);
+  if (d) { if (reclaim.on) toggleReclaim(); selectTool(+d[1] - 1); }
   if (e.code === 'Digit7') useTonicSlot();
   if (e.code === 'Digit8') runTiller();
   if (e.code === 'Digit9') sprayTool();
@@ -1998,6 +1998,9 @@ function updateReclaim(dt) {
     return;
   }
   if (!reclaim.on || !reclaimCursor) return;
+  // 바로 앞이 이미 밭이면 개간 대신 평소처럼 도구를 쓰게 함 (씨앗 심기·물주기 등)
+  reclaim.onPlot = targetPlot() >= 0;
+  if (reclaim.onPlot) { reclaimCursor.visible = false; reclaim.label = ''; return; }
   const fx = player.pos.x + Math.sin(player.yaw) * 1.3, fz = player.pos.z + Math.cos(player.yaw) * 1.3;
   const gx = Math.round((fx - FIELD.x) / 1.3) * 1.3 + FIELD.x, gz = Math.round((fz - FIELD.z) / 1.3) * 1.3 + FIELD.z;
   const why = reclaimCheck(gx, gz);
@@ -2010,6 +2013,7 @@ function updateReclaim(dt) {
 }
 function doReclaim() {
   if (panelOpen || reclaim.busy > 0 || player.act > 0) return;
+  if (reclaim.onPlot) return useTool();
   if (!reclaim.ok) { toast('🚜 ' + (reclaimCheck(reclaim.cell.x, reclaim.cell.z) || '여기는 안 돼요')); sfx.play('error'); return; }
   if (!spend(S.tiller ? 2 : 8)) return;
   if (S.tiller) {   // 관리기가 와서 갈아엎음
@@ -3096,15 +3100,15 @@ function loop() {
   // 커서 · 프롬프트
   updateReclaim(dt);
   updateBuild();
-  const ti = reclaim.on || building.on ? -1 : targetPlot();
+  const ti = building.on || (reclaim.on && !reclaim.onPlot) ? -1 : targetPlot();
   cursor.visible = ti >= 0 && !panelOpen;
   if (ti >= 0) {
     const p = S.plots[ti];
     cursor.position.set(p.x, p.y + 0.12, p.z);
     cursor.material.color.set(plotLocked(p) ? '#ff8080' : p.sp && p.stage === 2 ? '#FFD23F' : '#ffffff');
   }
-  const spot = reclaim.on || building.on ? null : nearestSpot();
-  let label = building.on ? building.label : reclaim.on ? reclaim.label : spot?.label;
+  const spot = building.on || (reclaim.on && !reclaim.onPlot) ? null : nearestSpot();
+  let label = building.on ? building.label : reclaim.on && !reclaim.onPlot ? reclaim.label : spot?.label;
   if (!label && ti >= 0) {
     const p = S.plots[ti];
     if (plotLocked(p)) label = lockedText(p);
