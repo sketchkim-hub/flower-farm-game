@@ -385,10 +385,38 @@ addEventListener('blur', () => keys.clear());
 
 // 카메라: 드래그로 회전, 휠로 줌
 let drag = null;
-canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') drag = { x: e.clientX, y: e.clientY }; });
+// 마우스로 땅 고르기 (저장고 건설·개간 모드): 마우스가 가리키는 땅 위치, 클릭(끌지 않고 누름)으로 결정
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let groundPick = null, downAt = null;
+function pickGround(cx, cy) {
+  if (!world.animated || !world.animated.terrain) return null;
+  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(world.animated.terrain, false)[0];
+  return hit ? { x: hit.point.x, z: hit.point.z, t: performance.now() } : null;
+}
+const placing = () => building.on || (reclaim.on && reclaim.busy <= 0);
+canvas.addEventListener('pointerdown', (e) => {
+  downAt = { x: e.clientX, y: e.clientY };
+  if (placing()) groundPick = pickGround(e.clientX, e.clientY);
+  if (e.pointerType === 'mouse') drag = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || panelOpen) return;
+  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+  downAt = null;
+  if (moved > 6 || !placing()) return;
+  const g = pickGround(e.clientX, e.clientY);
+  if (!g) return;
+  groundPick = g;
+  if (building.on) { updateBuild(); placeCooler(); }
+  else if (reclaim.on) { updateReclaim(0); if (reclaim.mouseOk) doReclaim(); }
+});
 addEventListener('pointerup', () => (drag = null));
 addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && placing() && !drag) { groundPick = pickGround(e.clientX, e.clientY); return; }
   if (!drag) return;
+  if (placing()) groundPick = pickGround(e.clientX, e.clientY);
   cam.yaw -= (e.clientX - drag.x) * 0.006;
   cam.pitch = Math.min(1.25, Math.max(0.3, cam.pitch + (e.clientY - drag.y) * 0.004));
   drag = { x: e.clientX, y: e.clientY };
@@ -1515,7 +1543,7 @@ function nightRisks() {
   // 야생동물: 울타리 없는 노지에만
   const areas = outdoorAreas().filter((a) => S.plots.some((p) => p.land === a && p.sp && !p.wilted));
   const tryRaid = (kind, chance, n0, n1) => {
-    if (!areas.length || sea === 3 || Math.random() >= chance) return;
+    if (!areas.length || Math.random() >= chance) return;
     const area = areas[Math.floor(Math.random() * areas.length)];
     if (fenceBlocks(area, kind)) { ev.raids.push({ kind, area, blocked: true, plots: [] }); return; }
     const targets = S.plots.map((p, i) => [p, i]).filter(([p]) => p.land === area && p.sp && !p.wilted && !plotLocked(p));
@@ -1527,8 +1555,8 @@ function nightRisks() {
     }
     if (hit.length) ev.raids.push({ kind, area, blocked: false, plots: hit.map(([, i]) => i) });
   };
-  tryRaid('gorani', [0.16, 0.12, 0.16, 0][sea], 2, 5);
-  tryRaid('boar', [0.04, 0.07, 0.1, 0][sea], 4, 8);
+  tryRaid('gorani', [0.38, 0.32, 0.4, 0.06][sea], 2, 5);
+  tryRaid('boar', [0.12, 0.2, 0.26, 0][sea], 4, 8);
   // 메뚜기 떼 (여름·가을): 농약 안 뿌린 노지 꽃의 성장을 갉아먹음
   if ((sea === 1 || sea === 2) && Math.random() < 0.08) {
     const area = areas[Math.floor(Math.random() * areas.length)];
@@ -1658,7 +1686,73 @@ function locustSwarm(area) {
   scene.add(g);
   swarms.push({ g, t: 0 });
 }
+// 낮에도 숲 가장자리에 야생동물이 출몰해 밭 쪽으로 다가옴. 가까이 가면 달아나고, 울타리 없는 밭에 닿으면 한 칸을 뜯어 먹음
+const prowlers = [];
+let prowlT = 25;
+function updateProwlers(dt) {
+  if (!isNormal() || panelOpen) return;
+  prowlT -= dt;
+  const hour = S.minutes / 60;
+  if (prowlT <= 0 && prowlers.length < 2) {
+    prowlT = 35 + Math.random() * 35;
+    const sea = season();
+    const kind = sea === 3 ? 'Gorani' : Math.random() < (sea >= 1 ? 0.35 : 0.2) ? 'Boar' : 'Gorani';
+    const targets = S.plots.filter((p) => p.sp && !p.wilted && !p.gh && !plotLocked(p));
+    if (targets.length) {
+      const goal = targets[Math.floor(Math.random() * targets.length)];
+      const a = Math.random() * Math.PI * 2;
+      const start = new THREE.Vector3(goal.x + Math.cos(a) * 22, 0, goal.z + Math.sin(a) * 22);
+      const o = model(kind);
+      o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      o.position.copy(start);
+      scene.add(o);
+      prowlers.push({ o, kind, goal, state: 'approach', t: 0 });
+      if (hour < 20) toast(kind === 'Boar' ? '🐗 숲에서 멧돼지가 나타났어요! 가까이 가서 쫓아내세요' : '🦌 고라니가 밭 쪽으로 다가와요! 가까이 가서 쫓아내세요');
+      sfx.play('animal');
+    }
+  }
+  for (let i = prowlers.length - 1; i >= 0; i--) {
+    const r = prowlers[i];
+    r.t += dt;
+    const to = new THREE.Vector3(r.goal.x - r.o.position.x, 0, r.goal.z - r.o.position.z);
+    const nearPlayer = r.o.position.distanceTo(player.pos) < 5;
+    if (r.state === 'approach') {
+      if (nearPlayer) { r.state = 'flee'; toast(`${r.kind === 'Boar' ? '🐗 멧돼지' : '🦌 고라니'}를 쫓아냈어요!`); addXp(3); sfx.play('animal'); }
+      else if (to.length() < 0.6) {
+        const area = r.goal.land;
+        if (fenceBlocks(area, r.kind === 'Boar' ? 'boar' : 'gorani')) { r.state = 'flee'; toast(`${FENCE[S.fences[area]].icon} 울타리에 막혀 ${r.kind === 'Boar' ? '멧돼지' : '고라니'}가 돌아갔어요`); }
+        else {
+          const i2 = S.plots.indexOf(r.goal);
+          if (r.goal.sp && !r.goal.wilted) {
+            Object.assign(r.goal, { sp: null, fert: false, sick: 0, growth: 0, stage: 0, budAge: 0 }, r.kind === 'Boar' ? { tilled: false, weeds: true } : {});
+            refreshPlot(i2); burst(r.goal, '#7A5233', 12);
+            toast(r.kind === 'Boar' ? '🐗 멧돼지가 밭 한 칸을 파헤쳤어요!' : '🦌 고라니가 꽃 한 칸을 뜯어 먹었어요!');
+          }
+          r.state = 'flee';
+        }
+      } else {
+        // 울타리 앞에서 멈칫
+        const area = r.goal.land;
+        if (fenceBlocks(area, r.kind === 'Boar' ? 'boar' : 'gorani') && to.length() < 3.5) { r.state = 'flee'; toast(`${FENCE[S.fences[area]].icon} 울타리를 보고 ${r.kind === 'Boar' ? '멧돼지' : '고라니'}가 돌아갔어요`); }
+        const sp = r.kind === 'Boar' ? 1.8 : 2.2;
+        r.o.position.addScaledVector(to.normalize(), sp * dt);
+        r.o.rotation.y = Math.atan2(to.x, to.z);   // 머리가 진행 방향
+      }
+    }
+    if (r.state === 'flee') {
+      const away = new THREE.Vector3(r.o.position.x - player.pos.x, 0, r.o.position.z - player.pos.z).normalize();
+      r.o.position.addScaledVector(away, 7 * dt);
+      r.o.rotation.y = Math.atan2(away.x, away.z);
+      r.flee = (r.flee || 0) + dt;
+      if (r.flee > 4) { scene.remove(r.o); prowlers.splice(i, 1); continue; }
+    }
+    r.o.position.y = heightAt(r.o.position.x, r.o.position.z) + Math.abs(Math.sin(r.t * (r.state === 'flee' ? 14 : 8))) * 0.06;
+    if (r.t > 90) { scene.remove(r.o); prowlers.splice(i, 1); }
+  }
+}
+
 function updateRisks(dt) {
+  updateProwlers(dt);
   for (let i = raidAnims.length - 1; i >= 0; i--) {
     const r = raidAnims[i];
     r.t += dt;
@@ -2009,13 +2103,15 @@ function updateReclaim(dt) {
   }
   if (!reclaim.on || !reclaimCursor) return;
   // 바로 앞이 이미 밭이면 개간 대신 평소처럼 도구를 쓰게 함 (씨앗 심기·물주기 등)
-  reclaim.onPlot = targetPlot() >= 0;
+  const useMouse = groundPick && performance.now() - groundPick.t < 4000;
+  reclaim.onPlot = !useMouse && targetPlot() >= 0;
   if (reclaim.onPlot) { reclaimCursor.visible = false; reclaim.label = ''; return; }
-  const fx = player.pos.x + Math.sin(player.yaw) * 1.3, fz = player.pos.z + Math.cos(player.yaw) * 1.3;
+  const fx = useMouse ? groundPick.x : player.pos.x + Math.sin(player.yaw) * 1.3, fz = useMouse ? groundPick.z : player.pos.z + Math.cos(player.yaw) * 1.3;
   const gx = Math.round((fx - FIELD.x) / 1.3) * 1.3 + FIELD.x, gz = Math.round((fz - FIELD.z) / 1.3) * 1.3 + FIELD.z;
   const why = reclaimCheck(gx, gz);
   reclaim.cell = { x: gx, z: gz };
   reclaim.ok = !why;
+  reclaim.mouseOk = !why;
   reclaimCursor.position.set(gx, heightAt(gx, gz) + 0.06 + Math.sin(performance.now() / 200) * 0.02, gz);
   reclaimCursor.material = why ? reclaimMat.no : reclaimMat.ok;
   reclaimCursor.visible = !panelOpen;
@@ -2066,8 +2162,8 @@ function updateModeBar() {
   if (!key) return;
   el.className = building.on ? 'mb-build' : 'mb-reclaim';
   el.innerHTML = building.on
-    ? `<span class="mb-dot"></span>🏭 <b>저장고 건설 중</b> <span class="mb-sub">파란 자리에서 Space로 짓기</span> <button id="mbEnd">✕ 취소 (Q)</button>`
-    : `<span class="mb-dot"></span>🚜 <b>개간 모드 중</b> <span class="mb-sub">빈 풀밭에서 Space로 밭 일구기 · ${customCount()}/${customMax()}칸</span> <button id="mbEnd">✔ 개간 끝내기 (0)</button>`;
+    ? `<span class="mb-dot"></span>🏭 <b>저장고 건설 중</b> <span class="mb-sub">마우스로 땅을 가리켜 클릭(또는 탭)해서 짓기 · Space도 돼요</span> <button id="mbEnd">✕ 취소 (Q)</button>`
+    : `<span class="mb-dot"></span>🚜 <b>개간 모드 중</b> <span class="mb-sub">빈 풀밭을 클릭(탭)하거나 Space로 밭 일구기 · ${customCount()}/${customMax()}칸</span> <button id="mbEnd">✔ 개간 끝내기 (0)</button>`;
   el.querySelector('#mbEnd').onclick = () => (building.on ? cancelBuild() : toggleReclaim());
 }
 
@@ -2083,7 +2179,7 @@ function startBuild() {
     scene.add(building.ghost);
   }
   building.ghost.visible = true;
-  toast('🏭 저온 저장고 지을 곳을 고르세요 · 파란색일 때 Space(사용) · Q/Esc 취소');
+  toast('🏭 저온 저장고 지을 곳을 마우스로 가리켜 클릭하세요 (파란색일 때) · Q/Esc 취소');
 }
 function cancelBuild() {
   building.on = false;
@@ -2092,15 +2188,16 @@ function cancelBuild() {
 }
 function updateBuild() {
   if (!building.on || !building.ghost) return;
-  const x = Math.round((player.pos.x + Math.sin(player.yaw) * 3) * 2) / 2, z = Math.round((player.pos.z + Math.cos(player.yaw) * 3) * 2) / 2;
+  const useMouse = groundPick && performance.now() - groundPick.t < 4000;
+  const x = Math.round((useMouse ? groundPick.x : player.pos.x + Math.sin(player.yaw) * 3) * 2) / 2, z = Math.round((useMouse ? groundPick.z : player.pos.z + Math.cos(player.yaw) * 3) * 2) / 2;
   let why = reclaimCheck(x, z, { building: true, pad: 0.8 });
-  if (!why && Math.hypot(player.pos.x - x, player.pos.z - z) < 1.6) why = '너무 가까워요';
+  if (!why && Math.hypot(player.pos.x - x, player.pos.z - z) < 1.6) why = '농부가 서 있는 자리예요';
   if (!why && allCoolers().some((c) => Math.hypot(c.x - x, c.z - z) < 4)) why = '다른 저장고와 너무 붙어 있어요';
   building.x = x; building.z = z; building.ok = !why;
   building.ghost.position.set(x, heightAt(x, z), z);
   building.ghost.traverse((m) => { if (m.isMesh) m.material = why ? ghostMat.no : ghostMat.ok; });
   building.ghost.visible = !panelOpen;
-  building.label = why ? `🏭 ✖ ${why}` : `🏭 Space: 여기에 저온 저장고 짓기 (${won(coolerCost())}) · Q: 취소`;
+  building.label = why ? `🏭 ✖ ${why}` : `🏭 클릭(또는 Space): 여기에 저온 저장고 짓기 (${won(coolerCost())}) · Q: 취소`;
 }
 function placeCooler() {
   if (!building.ok) { toast('🏭 여기는 지을 수 없어요'); sfx.play('error'); return; }
@@ -3172,6 +3269,6 @@ function loop() {
 }
 
 // 디버그/테스트용 훅
-window.__farm = { sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
+window.__farm = { prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
 
 init();
