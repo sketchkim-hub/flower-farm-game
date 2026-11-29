@@ -51,7 +51,7 @@ function freshState() {
     stamina: 100, water: 20, tool: 0, seedIdx: 0,
     seeds: { tulip: 6, rose: 3, gerbera: 3 }, fert: 3, tonic: 1,
     bag: {}, cooler: {}, bouquets: [], carrier: 'small',
-    tiller: false, harvestMode: 'bag', mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
+    tiller: false, coolers: [], harvestMode: 'bag', mode: 'easy', pesticide: 2, fences: {}, workers: {}, taxBase: 0, pendingRisk: null, pendingBill: null, vinyl: {}, farmName: '꽃길농장', playerName: '하나',
     tanks: { gh1: { water: TANK_CAP, open: false }, gh2: { water: TANK_CAP, open: false } },
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
@@ -72,7 +72,12 @@ const bagCap = () => carrier().cap;
 const storeCount = (store) => Object.values(store).reduce((a, it) => a + it.n, 0);
 const bagCount = () => storeCount(S.bag) + S.bouquets.length * 5;
 const bagSpace = () => Math.max(0, bagCap() - bagCount());
-const coolerCap = () => (S.owned.coolerPlus ? 400 : 150);
+const coolerCap = () => (S.owned.coolerPlus ? 400 : 150) + (S.coolers || []).length * COOLER_ADD;
+const COOLER_ADD = 200, COOLER_MAX = 3;
+const coolerCost = () => 50000 + (S.coolers || []).length * 30000;
+// 모든 저온 저장고 (처음 것 + 건설한 것). 넣는 꽃은 한 창고 목록으로 함께 관리
+const allCoolers = () => [{ x: SPOTS.cooler.x, z: SPOTS.cooler.z }, ...(S.coolers || [])].map((c) => ({ ...c, front: new THREE.Vector3(c.x, 0, c.z + 1.6) }));
+const nearestCooler = (pos) => allCoolers().sort((a, b) => a.front.distanceTo(pos) - b.front.distanceTo(pos))[0];
 function bagFullToast(need) {
   toast(`🧺 ${carrier().name}이(가) 가득 찼어요 (${bagCount()}/${bagCap()})${need ? ` · ${need}송이 자리가 더 필요해요` : ''} — 시장에 팔거나 저온 저장고에 넣고, 상점 '운반 도구'에서 업그레이드`);
   sfx.play('error');
@@ -127,6 +132,7 @@ async function init() {
   setupCarrier();
   refreshFences();
   refreshWorkers();
+  refreshCoolers();
   buildToolbar();
   updateHud();
   $('loading').remove();
@@ -346,7 +352,7 @@ let panelOpen = false;
 
 addEventListener('keydown', (e) => {
   if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
-  if (e.code === 'Escape') { closePanel(); return; }
+  if (e.code === 'Escape') { if (building.on) cancelBuild(); closePanel(); return; }
   if (panelOpen) {
     if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR', 'KeyP'].includes(e.code)) closePanel();
     return;
@@ -358,7 +364,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit8') runTiller();
   if (e.code === 'Digit9') sprayTool();
   if (e.code === 'Digit0') toggleReclaim();
-  if (e.code === 'Space') { e.preventDefault(); if (reclaim.on) doReclaim(); else useTool(); }
+  if (e.code === 'Space') { e.preventDefault(); if (building.on) placeCooler(); else if (reclaim.on) doReclaim(); else useTool(); }
+  if (e.code === 'KeyQ' && building.on) cancelBuild();
   if (e.code === 'KeyE') interact();
   if (e.code === 'BracketLeft') cycleSeed(-1);
   if (e.code === 'BracketRight' || e.code === 'Tab') { e.preventDefault(); cycleSeed(1); }
@@ -407,7 +414,7 @@ canvas.addEventListener('wheel', (e) => { cam.dist = Math.min(22, Math.max(5, ca
   const end = () => { id = null; stick.x = stick.y = 0; knob.style.transform = ''; };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
-  $('tUse').addEventListener('click', () => (reclaim.on ? doReclaim() : useTool()));
+  $('tUse').addEventListener('click', () => (building.on ? placeCooler() : reclaim.on ? doReclaim() : useTool()));
   $('tAct').addEventListener('click', () => interact());
   // 두 손가락 드래그 대신: 화면 빈 곳 한 손가락 드래그로 카메라 회전
   let tid = null, tx = 0;
@@ -783,7 +790,7 @@ function newGame() {
 function nearestSpot() {
   const p = player.pos;
   if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 씨앗 · 꽃다발 · 주문)' };
-  if (p.distanceTo(SPOTS.cooler.front) < 2.0) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}송이)` };
+  if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}송이)` };
   for (const [id, t] of Object.entries(TANKS)) {
     if (S.owned['tank' + id.slice(2)] && Math.hypot(p.x - t.x, p.z - t.z) < 2.3) {
       const tk = S.tanks[id];
@@ -1210,6 +1217,11 @@ function openMarket(tab = marketTab) {
         <div class="d">8번으로 켜면 지금 서 있는 구역의 시든·언 꽃을 지그재그로 지나가며 한꺼번에 갈아엎고 다시 밭으로 만들어요. 기계 조작 스킬이 오를수록 잡초·개간까지.</div>
         <div class="d">Lv.${TILLER.level} · 기계 조작 1단계 · ${won(TILLER.cost)}</div>
         <div class="row"><span></span><button data-tiller ${!S.tiller && S.level >= TILLER.level && P('machinery') >= 1 && S.gold >= TILLER.cost ? '' : 'disabled'}>${S.tiller ? '✔ 보유' : P('machinery') < 1 ? '기계 조작 스킬 필요 (K)' : S.level < TILLER.level ? `Lv.${TILLER.level} 필요` : S.gold < TILLER.cost ? '돈 부족' : `구입 ${won(TILLER.cost)}`}</button></div></div></div>
+      <h3>❄️ 저온 저장고 건설</h3>
+      <div class="grid"><div class="item"><div class="t">🏭 저온 저장고 ${(S.coolers || []).length + 2}호 <small class="muted">${(S.coolers || []).length}/${COOLER_MAX}동 건설</small></div>
+        <div class="d">원하는 빈 땅에 저온 저장고를 지어요. 1동마다 용량 +${COOLER_ADD}송이 (모든 저장고가 한 목록을 함께 써요). 밭 가까이 지으면 일꾼이 옮기는 길이 짧아져요. 지금 용량 ${coolerCap()}송이.</div>
+        <div class="d">Lv.3 · ${won(coolerCost())}${isNormal() ? ' · 중급: 1동마다 월 전기료 4,000원' : ''}</div>
+        <div class="row"><span></span><button data-buildcooler ${(S.coolers || []).length < COOLER_MAX && S.level >= 3 && S.gold >= coolerCost() ? '' : 'disabled'}>${(S.coolers || []).length >= COOLER_MAX ? '최대' : S.level < 3 ? 'Lv.3 필요' : S.gold < coolerCost() ? '돈 부족' : '지을 곳 고르기'}</button></div></div></div>
       <h3>🧴 농약</h3>
       <div class="grid"><div class="item"><div class="t">${SPRAY_ICON} 농약 5병 <small class="muted">9번 분무기</small></div>
         <div class="d">앞쪽 3×3 칸의 병충해를 치료하고 3일 동안 예방해요. 뿌려 둔 칸은 메뚜기 떼도 막아요.</div>
@@ -1298,6 +1310,7 @@ function openMarket(tab = marketTab) {
         buildToolbar();
         openMarket('tools');
       });
+      el.querySelector('[data-buildcooler]')?.addEventListener('click', () => { closePanel(); startBuild(); });
       el.querySelector('[data-pest]')?.addEventListener('click', () => { if (S.gold >= 8000) { S.gold -= 8000; S.pesticide = (S.pesticide || 0) + 5; sfx.play('coin'); buildToolbar(); openMarket('tools'); } });
       el.querySelectorAll('[data-fence]').forEach((b) => (b.onclick = () => {
         const [a, k] = b.dataset.fence.split(':'), c = FENCE[k].cost[a];
@@ -1547,6 +1560,7 @@ function morningCosts() {
       if (S.tiller) bill.push(['⛽ 관리기 기름값', 15000]);
       if (S.carrier === 'ecart') bill.push(['🔋 전동 운반차 충전·정비', 12000]);
       if (S.carrier === 'cart') bill.push(['🛠️ 꽃 카트 정비', 3000]);
+      if ((S.coolers || []).length) bill.push([`❄️ 저온 저장고 전기료 ×${S.coolers.length}`, 4000 * S.coolers.length]);
       const tanks = ['tank1', 'tank2'].filter((t) => S.owned[t]).length;
       if (tanks) bill.push([`💧 물탱크 펌프 전기료 ×${tanks}`, 5000 * tanks]);
       const fencesE = Object.values(S.fences).filter((f) => f === 'electric').length;
@@ -1847,7 +1861,9 @@ function updateWorkers(dt) {
       const next = S.plots.find((p, i) => !claimed.has(i) && !plotLocked(p) && workerNeeds.harvest(p));
       if (!next || !daytime || carryCount(w) + harvestCount(next) > cap) {
         w.phase = 'deliver';
-        w.target = new THREE.Vector3(SPOTS.cooler.front.x + (Math.random() - 0.5) * 0.6, 0, SPOTS.cooler.front.z + 0.3);
+        const cf = nearestCooler(w.o.position).front;
+        w.deliverTo = cf;
+        w.target = new THREE.Vector3(cf.x + (Math.random() - 0.5) * 0.6, 0, cf.z + 0.3);
       }
     }
     if ((w.task === null || w.task === undefined) && daytime && w.phase !== 'deliver') {
@@ -1893,7 +1909,8 @@ function updateWorkers(dt) {
           if (n > 0) { addStems(S.cooler, c.sp, c.q, n, 100); c.n -= n; put += n; }
         }
         w.carry = w.carry.filter((c) => c.n > 0);
-        if (put) { floatText({ x: SPOTS.cooler.x, y: 0.8, z: SPOTS.cooler.z + 1 }, `❄️ +${put}송이 입고`, '#2F6FA8', 0.9); burst({ x: SPOTS.cooler.front.x, y: 0.5, z: SPOTS.cooler.front.z }, '#BFE8FF', 10); if (Math.hypot(SPOTS.cooler.x - player.pos.x, SPOTS.cooler.z - player.pos.z) < 12) sfx.play('coin'); }
+        const cf = w.deliverTo || nearestCooler(w.o.position).front;
+        if (put) { floatText({ x: cf.x, y: 0.8, z: cf.z - 0.6 }, `❄️ +${put}송이 입고`, '#2F6FA8', 0.9); burst({ x: cf.x, y: 0.5, z: cf.z }, '#BFE8FF', 10); if (cf.distanceTo(player.pos) < 12) sfx.play('coin'); }
         if (w.carry.length) toast(`❄️ 저온 저장고가 가득 차서 ${WORKER_NAMES.harvest} 씨가 꽃을 들고 기다려요`);
         updateWorkerLoad(w);
         w.phase = 'idle'; w.t = w.carry.length ? 20 : 0; w.task = null;
@@ -1948,19 +1965,21 @@ function distToSeg(px, pz, a, b) {
   return Math.hypot(px - (a[0] + dx * t), pz - (a[1] + dz * t));
 }
 // 이 칸에 밭을 일굴 수 있는지 (안 되면 이유)
-function reclaimCheck(x, z) {
-  if (customCount() >= customMax()) return `일굴 수 있는 칸을 다 썼어요 (${customMax()}칸) · 개간 3단계면 더 늘어나요`;
+function reclaimCheck(x, z, opt = {}) {
+  const pad = opt.pad || 0;
+  if (!opt.building && customCount() >= customMax()) return `일굴 수 있는 칸을 다 썼어요 (${customMax()}칸) · 개간 3단계면 더 늘어나요`;
   if (Math.hypot(x, z) > 30) return '농장에서 너무 멀어요';
   if (heightAt(x, z) > 0.15) return '비탈이라 밭을 만들 수 없어요';
-  if (S.plots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.2)) return '이미 밭이 있어요';
+  if (S.plots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.2 + pad)) return '이미 밭이 있어요';
   for (const l of Object.values(LAND)) if (x > l.x - 1.3 && x < l.x + (l.cols - 1) * 1.3 + 1.3 && z > l.z - 1.3 && z < l.z + (l.rows - 1) * 1.3 + 1.3) return '사야 하는 땅이에요 (농장 확장)';
   for (const g of [GREENHOUSE, GREENHOUSE2]) if (Math.abs(x - g.x) < 4 && Math.abs(z - g.z) < 5.5) return '온실 자리예요';
   for (const c of world.colliders) {
-    if (c.r !== undefined ? Math.hypot(x - c.x, z - c.z) < c.r + 0.75 : Math.abs(x - c.x) < c.hw + 0.7 && Math.abs(z - c.z) < c.hd + 0.7) return '건물·나무·바위가 있어요';
+    if (c.r !== undefined ? Math.hypot(x - c.x, z - c.z) < c.r + 0.75 + pad : Math.abs(x - c.x) < c.hw + 0.7 + pad && Math.abs(z - c.z) < c.hd + 0.7 + pad) return '건물·나무·바위가 있어요';
   }
-  for (const pts of PATHS) for (let k = 0; k < pts.length - 1; k++) if (distToSeg(x, z, pts[k], pts[k + 1]) < 1.4) return '길 위예요';
-  if (world.wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 1.3)) return '들꽃 자리예요';
-  if (Object.values(TANKS).some((t) => Math.hypot(t.x - x, t.z - z) < 1.6)) return '물탱크 자리예요';
+  for (const pts of PATHS) for (let k = 0; k < pts.length - 1; k++) if (distToSeg(x, z, pts[k], pts[k + 1]) < 1.4 + pad * 0.6) return '길 위예요';
+  if (world.wildSpots.some((w) => Math.hypot(w.x - x, w.z - z) < 1.3 + pad)) return '들꽃 자리예요';
+  if (Object.values(TANKS).some((t) => Math.hypot(t.x - x, t.z - z) < 1.6 + pad)) return '물탱크 자리예요';
+  if ((S.coolers || []).some((c) => Math.hypot(c.x - x, c.z - z) < 1.8 + pad)) return '저온 저장고 자리예요';
   return null;
 }
 function updateReclaim(dt) {
@@ -2020,6 +2039,76 @@ function finishReclaim() {
   addXp(2);
   buildToolbar();
   updateHud();
+}
+
+// ───────────── 저온 저장고 건설 (자리 고르기 → 공사 → 완공) ─────────────
+const building = { on: false, ghost: null, x: 0, z: 0, ok: false, label: '' };
+const ghostMat = { ok: new THREE.MeshBasicMaterial({ color: '#7CF0FF', transparent: true, opacity: 0.45, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#FF3B3B', transparent: true, opacity: 0.45, depthWrite: false }) };
+function startBuild() {
+  if (reclaim.on) toggleReclaim();
+  building.on = true;
+  if (!building.ghost) {
+    building.ghost = model('Cooler');
+    building.ghost.traverse((m) => { if (m.isMesh) m.material = ghostMat.ok; });
+    scene.add(building.ghost);
+  }
+  building.ghost.visible = true;
+  toast('🏭 저온 저장고 지을 곳을 고르세요 · 파란색일 때 Space(사용) · Q/Esc 취소');
+}
+function cancelBuild() {
+  building.on = false;
+  if (building.ghost) building.ghost.visible = false;
+  toast('🏭 건설을 취소했어요');
+}
+function updateBuild() {
+  if (!building.on || !building.ghost) return;
+  const x = Math.round((player.pos.x + Math.sin(player.yaw) * 3) * 2) / 2, z = Math.round((player.pos.z + Math.cos(player.yaw) * 3) * 2) / 2;
+  let why = reclaimCheck(x, z, { building: true, pad: 0.8 });
+  if (!why && Math.hypot(player.pos.x - x, player.pos.z - z) < 1.6) why = '너무 가까워요';
+  if (!why && allCoolers().some((c) => Math.hypot(c.x - x, c.z - z) < 4)) why = '다른 저장고와 너무 붙어 있어요';
+  building.x = x; building.z = z; building.ok = !why;
+  building.ghost.position.set(x, heightAt(x, z), z);
+  building.ghost.traverse((m) => { if (m.isMesh) m.material = why ? ghostMat.no : ghostMat.ok; });
+  building.ghost.visible = !panelOpen;
+  building.label = why ? `🏭 ✖ ${why}` : `🏭 Space: 여기에 저온 저장고 짓기 (${won(coolerCost())}) · Q: 취소`;
+}
+function placeCooler() {
+  if (!building.ok) { toast('🏭 여기는 지을 수 없어요'); sfx.play('error'); return; }
+  if (S.gold < coolerCost() || (S.coolers || []).length >= COOLER_MAX) { cancelBuild(); return; }
+  const cost = coolerCost();
+  S.gold -= cost;
+  const c = { x: building.x, z: building.z };
+  S.coolers = [...(S.coolers || []), c];
+  building.on = false;
+  building.ghost.visible = false;
+  // 공사 연출: 공사 예정지(줄·목재) → 망치 소리 → 완공
+  const site = world.add('Construction', c.x, c.z);
+  site.scale.setScalar(0.4);
+  sfx.play('cash');
+  for (let k = 0; k < 6; k++) setTimeout(() => { sfx.play('hoe'); burst({ x: c.x + (Math.random() - 0.5) * 1.5, y: 0.6, z: c.z + (Math.random() - 0.5) * 1.5 }, '#D9B48A', 8); }, 300 + k * 330);
+  cam.focus = { pos: new THREE.Vector3(c.x, 1, c.z), dist: 10, until: performance.now() + 2800 };
+  setTimeout(() => {
+    scene.remove(site);
+    refreshCoolers();
+    burst({ x: c.x, y: 1.5, z: c.z }, '#BFE8FF', 30);
+    sfx.play('levelup');
+    toast(`🏭 저온 저장고 완공! 용량 ${coolerCap()}송이`);
+    saveGame();
+  }, 2400);
+  addXp(15);
+  updateHud();
+}
+const coolerVis = [];
+function refreshCoolers() {
+  (S.coolers || []).forEach((c, i) => {
+    if (coolerVis[i]) return;
+    const o = world.add('Cooler', c.x, c.z);
+    world.colliders.push({ x: c.x, z: c.z, hw: 1.15, hd: 0.95 });
+    const tag = textSprite(`❄️ 저장고 ${i + 2}호`, { w: 1.6, bg: 'rgba(220,235,245,.95)', color: '#2F6FA8' });
+    tag.position.set(c.x, heightAt(c.x, c.z) + 3.1, c.z);
+    scene.add(tag);
+    coolerVis[i] = { o, tag };
+  });
 }
 
 // ───────────── 관리기 (일괄 정리 연출) ─────────────
@@ -2687,6 +2776,7 @@ function openHelp() {
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
     <li><b>🔥 중급 모드</b>: 계절마다 세금(소득세 8% + 재산세), 달마다 장비 기름값·전기료, 밤에 고라니·멧돼지 습격(울타리로 막기), 메뚜기 떼·병충해(농약 9번으로 치료·예방), 만개 후 하루 빨리 시듦. 돈이 모자라면 빚이 생기고 갚기 전엔 살 수 없어요.</li>
     <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요.</li>
+    <li><b>🏭 저온 저장고 건설</b>: 꽃 시장 농자재 탭에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +200송이, 최대 3동). 어느 저장고에서든 같은 창고를 써요.</li>
     <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
     <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 상점 농자재에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
     <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
@@ -3005,15 +3095,16 @@ function loop() {
 
   // 커서 · 프롬프트
   updateReclaim(dt);
-  const ti = reclaim.on ? -1 : targetPlot();
+  updateBuild();
+  const ti = reclaim.on || building.on ? -1 : targetPlot();
   cursor.visible = ti >= 0 && !panelOpen;
   if (ti >= 0) {
     const p = S.plots[ti];
     cursor.position.set(p.x, p.y + 0.12, p.z);
     cursor.material.color.set(plotLocked(p) ? '#ff8080' : p.sp && p.stage === 2 ? '#FFD23F' : '#ffffff');
   }
-  const spot = reclaim.on ? null : nearestSpot();
-  let label = reclaim.on ? reclaim.label : spot?.label;
+  const spot = reclaim.on || building.on ? null : nearestSpot();
+  let label = building.on ? building.label : reclaim.on ? reclaim.label : spot?.label;
   if (!label && ti >= 0) {
     const p = S.plots[ti];
     if (plotLocked(p)) label = lockedText(p);
