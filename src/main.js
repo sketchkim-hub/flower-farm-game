@@ -748,7 +748,7 @@ function newDay(advance = true) {
   coopDaily();
   tanksMorning();
   growWeeds();
-  if (advance) { morningCosts(); workersMorning(); }
+  if (advance) morningCosts();
   S.orders = S.orders.filter((o) => S.day - o.day < 3);
   while (S.orders.length < 3) S.orders.push(makeOrder());
 }
@@ -1224,7 +1224,7 @@ function openMarket(tab = marketTab) {
           <div class="row"><span class="d">${has ? '설치됨' : ownedLand ? won(v.cost) : '땅을 먼저 사세요'}</span><button data-vinyl="${land}" ${can ? '' : 'disabled'}>${has ? '✔ 설치됨' : '설치'}</button></div></div>`;
       }).join('')}</div>`;
   } else if (tab === 'workers') {
-    body = `<p>일꾼을 고용하면 매일 아침 일을 대신해 줘요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 일꾼은 밭을 돌아다니며 일하는 모습이 보여요.</p>
+    body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제 일꾼은 내 영양제를 한 칸에 1병씩 써요.</p>
       <div class="grid">${Object.entries(WAGES).map(([id, w]) => `<div class="item" style="${S.workers[id] ? 'border-color:#5e8c61' : ''}"><div class="t">${w.icon} ${w.name} ${WORKER_NAMES[id]}</div>
         <div class="d">${w.desc}</div><div class="d">하루 품값 <b>${won(w.wage)}</b></div>
         <div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span><button data-worker="${id}" class="${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= w.wage ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button></div></div>`).join('')}</div>
@@ -1300,7 +1300,7 @@ function openMarket(tab = marketTab) {
       el.querySelectorAll('[data-worker]').forEach((b) => (b.onclick = () => {
         const id = b.dataset.worker;
         S.workers[id] = !S.workers[id];
-        toast(S.workers[id] ? `👷 ${WAGES[id].name} ${WORKER_NAMES[id]} 씨를 고용했어요 (내일 아침부터 일해요)` : `👋 ${WORKER_NAMES[id]} 씨를 내보냈어요`);
+        toast(S.workers[id] ? `👷 ${WAGES[id].name} ${WORKER_NAMES[id]} 씨를 고용했어요 · 바로 일을 시작해요` : `👋 ${WORKER_NAMES[id]} 씨를 내보냈어요`);
         sfx.play(S.workers[id] ? 'coin' : 'click');
         refreshWorkers(); openMarket('workers');
       }));
@@ -1446,10 +1446,10 @@ const fenceBlocks = (area, kind) => {
 };
 const sprayed = (p) => p.sprayDay !== undefined && S.day - p.sprayDay <= 2;   // 농약 효과 3일
 const WAGES = {
-  water: { name: '물주기 일꾼', icon: '🚿', wage: 10000, desc: '매일 아침 심어 둔 모든 밭에 물을 줘요' },
-  weed: { name: '김매기 일꾼', icon: '🌿', wage: 8000, desc: '매일 아침 잡초를 모두 뽑아요' },
-  harvest: { name: '수확 일꾼', icon: '✂️', wage: 15000, desc: '매일 아침 봉오리 꽃을 잘라 저온 저장고에 넣어요' },
-  tonic: { name: '영양제 일꾼', icon: '💚', wage: 18000, desc: '매일 아침 자라는 중인 모든 밭에 영양제를 줘요 (각 칸 +1일, 영양제는 일꾼이 챙겨 와요)' },
+  water: { name: '물주기 일꾼', icon: '🚿', wage: 10000, desc: '낮 동안 물이 필요한 밭을 돌며 물을 줘요' },
+  weed: { name: '김매기 일꾼', icon: '🌿', wage: 8000, desc: '낮 동안 잡초 난 칸을 찾아 호미로 뽑아요' },
+  harvest: { name: '수확 일꾼', icon: '✂️', wage: 15000, desc: '낮 동안 봉오리 꽃을 잘라 저온 저장고에 넣어요' },
+  tonic: { name: '영양제 일꾼', icon: '💚', wage: 12000, desc: '낮 동안 자라는 중인 밭마다 영양제를 줘요 (각 칸 +1일, 내 영양제를 한 칸에 1병씩 써요)' },
 };
 const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수' };
 
@@ -1699,33 +1699,6 @@ function refreshFences() {
 }
 
 // 일꾼: 아침마다 일하고, 낮에는 밭을 돌아다님
-function workersMorning() {
-  const mine = () => S.plots.map((p, i) => [p, i]).filter(([p]) => p.sp && !p.wilted && !plotLocked(p));
-  const log = [];
-  if (S.workers.water) { let n = 0; for (const [p] of mine()) if (p.stage < 2 && !p.watered) { p.watered = true; n++; } if (n) log.push(`🚿 ${WORKER_NAMES.water}: ${n}칸 물주기`); }
-  if (S.workers.weed) { let n = 0; for (const p of S.plots) if (p.weeds && !plotLocked(p)) { p.weeds = false; n++; } if (n) log.push(`🌿 ${WORKER_NAMES.weed}: 잡초 ${n}칸`); }
-  if (S.workers.tonic) {
-    let n = 0;
-    for (const [p] of mine()) if (p.stage < 2 && !p.sick && p.tonicDay !== S.day) { advanceGrowth(p); p.tonicDay = S.day; n++; }
-    if (n) log.push(`💚 ${WORKER_NAMES.tonic}: 영양제 ${n}칸`);
-  }
-  if (S.workers.harvest) {
-    let n = 0, full = false;
-    for (const [p] of mine()) {
-      if (p.stage !== 2) continue;
-      const cnt = harvestCount(p);
-      if (storeCount(S.cooler) + cnt > coolerCap()) { full = true; break; }
-      addStems(S.cooler, p.sp, p.missed === 0 ? 3 : 2, cnt, 100);
-      S.stats.harvested += cnt; n += cnt;
-      const f = FLOWERS[p.sp];
-      if (f.regrow) Object.assign(p, { growth: f.days - f.regrow, stage: 1, budAge: 0, fert: false, missed: 0 });
-      else Object.assign(p, { sp: null, growth: 0, stage: 0, budAge: 0, fert: false, missed: 0 });
-    }
-    if (n) log.push(`✂️ ${WORKER_NAMES.harvest}: ${n}송이 수확 → 저장고`);
-    if (full) log.push('❄️ 저장고가 가득 차서 수확을 멈췄어요');
-  }
-  if (log.length) setTimeout(() => toast('👷 ' + log.join(' · ')), 4200);
-}
 const workerVis = {};
 function refreshWorkers() {
   for (const id of Object.keys(WAGES)) {
@@ -1744,33 +1717,102 @@ function refreshWorkers() {
       o.add(tag);
       o.position.set(FIELD.x + Math.random() * 6, 0, FIELD.z + 5.5);
       scene.add(o);
-      workerVis[id] = { o, target: null, t: 0, walk: 0, j: { L: o.getObjectByName('LegL'), R: o.getObjectByName('LegR'), AL: o.getObjectByName('ArmL'), AR: o.getObjectByName('ArmR') } };
+      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, j: { L: o.getObjectByName('LegL'), R: o.getObjectByName('LegR'), AL: o.getObjectByName('ArmL'), AR: o.getObjectByName('ArmR'), B: o.getObjectByName('Body') } };
+      o.rotation.set(0, 0, 0);
     } else if (!S.workers[id] && workerVis[id]) {
       scene.remove(workerVis[id].o);
       delete workerVis[id];
     }
   }
 }
+// 일꾼은 낮(06~20시) 동안 할 일이 있는 칸을 찾아 걸어가서 직접 일함
+const workerNeeds = {
+  water: (p) => p.sp && !p.wilted && p.stage < 2 && !p.watered && !(p.gh && S.tanks[p.land] && S.tanks[p.land].open && tankOwned(p.land)),
+  weed: (p) => p.weeds,
+  harvest: (p) => p.sp && !p.wilted && p.stage === 2 && storeCount(S.cooler) + harvestCount(p) <= coolerCap(),
+  tonic: (p) => p.sp && !p.wilted && p.stage < 2 && !p.sick && p.tonicDay !== S.day && S.tonic > 0,
+};
+function workerDo(id, p, i) {
+  const near = Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 12;
+  if (id === 'water') { p.watered = true; burst(p, '#6EC6F0', 8); if (near) sfx.play('water'); }
+  else if (id === 'weed') { p.weeds = false; burst(p, '#6E9A3E', 8); floatText(p, '🌿 잡초 제거', '#5E8C3A', 0.7); if (near) sfx.play('weed'); }
+  else if (id === 'harvest') {
+    const cnt = harvestCount(p), f = FLOWERS[p.sp];
+    addStems(S.cooler, p.sp, p.missed === 0 ? 3 : 2, cnt, 100);
+    S.stats.harvested += cnt;
+    burst(p, f.color, 12);
+    floatText(p, `✂️ +${cnt}송이 → 저온 저장고`, '#B5523F', 0.8);
+    for (let k = 0; k < 3; k++) setTimeout(() => flyTo({ x: p.x, y: p.y, z: p.z }, new THREE.Vector3(SPOTS.cooler.x, 1.4, SPOTS.cooler.z), f.color, 1.3), k * 150);
+    if (near) sfx.play('snip');
+    if (f.regrow) Object.assign(p, { growth: f.days - f.regrow, stage: 1, budAge: 0, fert: false, missed: 0 });
+    else Object.assign(p, { sp: null, growth: 0, stage: 0, budAge: 0, fert: false, missed: 0 });
+  } else if (id === 'tonic') {
+    S.tonic--;
+    advanceGrowth(p);
+    p.tonicDay = S.day;
+    aura(p);
+    floatText(p, p.stage === 2 ? `${TONIC_TXT} 봉오리!` : `${TONIC_TXT} +1일`, '#3E9B3A', 0.8);
+    const v = plotVis[i]; if (v) v.pop = 1;
+    if (near) sfx.play('bloom');
+    if (S.tonic <= 0) toast(`${TONIC_TXT} 영양제가 떨어져서 ${WORKER_NAMES.tonic} 씨가 일을 멈췄어요 · 상점에서 사 두세요`);
+    buildToolbar();
+  }
+  refreshPlot(i);
+}
 function updateWorkers(dt) {
-  for (const w of Object.values(workerVis)) {
+  if (panelOpen) return;
+  const daytime = S.minutes >= 6 * 60 && S.minutes < 20 * 60;
+  const claimed = new Set(Object.values(workerVis).map((w) => w.task).filter((t) => t !== null && t !== undefined));
+  for (const [id, w] of Object.entries(workerVis)) {
+    // 할 일 고르기: 가장 가까운, 다른 일꾼이 맡지 않은 칸
+    if ((w.task === null || w.task === undefined) && daytime) {
+      let best = null, bd = Infinity;
+      S.plots.forEach((p, i) => {
+        if (claimed.has(i) || plotLocked(p) || !workerNeeds[id](p)) return;
+        const d = Math.hypot(p.x - w.o.position.x, p.z - w.o.position.z);
+        if (d < bd) { bd = d; best = i; }
+      });
+      if (best !== null) { w.task = best; w.phase = 'walk'; claimed.add(best); const p = S.plots[best]; w.target = new THREE.Vector3(p.x, 0, p.z + 0.75); }
+      else if (!w.target || w.t <= 0) {   // 할 일이 없으면 밭가를 천천히 거닐기
+        const ps = S.plots.filter((p) => !plotLocked(p) && !p.gh && (p.sp || p.tilled));
+        const p = ps[Math.floor(Math.random() * ps.length)] || { x: 0, z: 3 };
+        w.target = new THREE.Vector3(p.x + 0.7, 0, p.z + 0.8); w.t = 5 + Math.random() * 5; w.phase = 'idle';
+      }
+    }
     w.t -= dt;
-    if (!w.target || w.t <= 0) {
-      const ps = S.plots.filter((p) => !plotLocked(p) && !p.gh && (p.sp || p.tilled));
-      const p = ps[Math.floor(Math.random() * ps.length)] || { x: 0, z: 3 };
-      w.target = new THREE.Vector3(p.x + 0.7, 0, p.z + 0.4);
-      w.t = 4 + Math.random() * 4;
+    let moving = false;
+    if (w.phase === 'work') {
+      w.work -= dt;
+      const p = S.plots[w.task];
+      if (p) w.o.rotation.set(0, Math.atan2(p.x - w.o.position.x, p.z - w.o.position.z), 0);   // 칸을 바라보고
+      if (w.work <= 0) {
+        if (p && workerNeeds[id](p)) workerDo(id, p, w.task);
+        w.task = null; w.phase = 'idle'; w.t = 0;
+      }
+    } else if (w.target) {
+      const to = w.target.clone().sub(w.o.position).setY(0);
+      const d = to.length();
+      if (d > 0.12) {
+        moving = true;
+        const step = to.normalize();
+        w.o.position.addScaledVector(step, Math.min(d, dt * (w.phase === 'walk' ? 3.2 : 1.6)));
+        let dy = Math.atan2(step.x, step.z) - w.o.rotation.y;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        w.o.rotation.set(0, w.o.rotation.y + dy * Math.min(1, dt * 10), 0);   // 회전은 y축만 (복제할 때 생긴 x·z 뒤집힘 제거)
+        w.walk += dt * 9;
+      } else if (w.phase === 'walk') {
+        // 칸에 도착하면 일을 함 (팔 동작)
+        if (w.task !== null && S.plots[w.task] && workerNeeds[id](S.plots[w.task])) { w.phase = 'work'; w.work = 0.9; }
+        else { w.task = null; w.phase = 'idle'; }
+      }
     }
-    const to = w.target.clone().sub(w.o.position).setY(0);
-    const d = to.length();
-    const moving = d > 0.15;
-    if (moving) {
-      w.o.position.addScaledVector(to.normalize(), Math.min(d, dt * 2.2));
-      w.o.rotation.y = Math.atan2(to.x, to.z);
-      w.walk += dt * 8;
-    }
-    w.o.position.y = heightAt(w.o.position.x, w.o.position.z);
+    w.o.position.y = heightAt(w.o.position.x, w.o.position.z) + ((S.plots[w.task] || {}).gh && w.phase !== 'idle' ? 0.25 : 0);
     const sw = moving ? Math.sin(w.walk) * 0.6 : 0;
-    if (w.j.L) { w.j.L.rotation.x = sw; w.j.R.rotation.x = -sw; w.j.AL.rotation.x = -sw; w.j.AR.rotation.x = moving ? sw : -0.8 + Math.sin(performance.now() / 300) * 0.4; }
+    if (w.j.L) {
+      w.j.L.rotation.x = sw; w.j.R.rotation.x = -sw; w.j.AL.rotation.x = -sw;
+      w.j.AR.rotation.x = w.phase === 'work' ? -1.2 * Math.abs(Math.sin(performance.now() / 120)) - 0.3 : sw;
+      w.j.B && (w.j.B.rotation.x = w.phase === 'work' ? 0.35 : 0);
+    }
   }
 }
 
@@ -1944,6 +1986,7 @@ function computeAlerts() {
   const cap = bagCap(), bc = bagCount();
   if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에` });
   else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})` });
+  if (S.workers.harvest && storeCount(S.cooler) >= coolerCap() - 3) out.push({ lv: 3, icon: '❄️', text: `저온 저장고가 가득 차서 수확 일꾼이 쉬고 있어요 (${storeCount(S.cooler)}/${coolerCap()}) · 팔거나 증설하세요` });
   if (S.stamina < maxStamina() * 0.2) out.push({ lv: 2, icon: '⚡', text: '체력이 얼마 안 남았어요' });
   const due = S.orders.filter((o) => S.day - o.day >= 2).length;
   if (due) out.push({ lv: 2, icon: '📋', text: `오늘 마감 주문 ${due}건` });
@@ -2096,6 +2139,13 @@ function updateCarrier(dt) {
 
 // 세워 둔 운반차로 수확한 꽃다발이 포물선을 그리며 날아가 실림
 const flyers = [];
+function flyTo(from, to, color, dur = 0.7) {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color, flatShading: true }));
+  const a = new THREE.Vector3(from.x, (from.y || 0) + 0.6, from.z);
+  m.position.copy(a);
+  scene.add(m);
+  flyers.push({ m, a, t: 0, to: to.clone(), dur });
+}
 function flyToCarrier(from, color) {
   if (!carrierObj || !parked) return;
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color, flatShading: true }));
@@ -2110,13 +2160,13 @@ function flyToCarrier(from, color) {
 function updateFlyers(dt) {
   for (let i = flyers.length - 1; i >= 0; i--) {
     const f = flyers[i];
-    f.t += dt / 0.7;
-    const b = carrierObj ? carrierObj.position.clone().add(new THREE.Vector3(0, 0.7, 0)) : f.a;
+    f.t += dt / (f.dur || 0.7);
+    const b = f.to ? f.to : carrierObj ? carrierObj.position.clone().add(new THREE.Vector3(0, 0.7, 0)) : f.a;
     const k = Math.min(1, f.t);
     f.m.position.lerpVectors(f.a, b, k);
-    f.m.position.y += Math.sin(k * Math.PI) * 1.4;
+    f.m.position.y += Math.sin(k * Math.PI) * (f.to ? 4 : 1.4);
     f.m.rotation.y += dt * 8;
-    if (k >= 1) { scene.remove(f.m); flyers.splice(i, 1); if (carrierObj) burst(b, '#FFE9A8', 4); }
+    if (k >= 1) { scene.remove(f.m); flyers.splice(i, 1); burst(b, '#FFE9A8', 4); }
   }
 }
 
@@ -2784,6 +2834,6 @@ function loop() {
 }
 
 // 디버그/테스트용 훅
-window.__farm = { sfx, world, afterMorning, refreshFences, refreshWorkers, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
+window.__farm = { sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool };
 
 init();
