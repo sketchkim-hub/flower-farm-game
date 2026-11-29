@@ -2045,6 +2045,22 @@ function finishReclaim() {
   updateHud();
 }
 
+// 화면 위 모드 표시줄: 개간·건설 모드일 때 항상 보이고 '끝내기' 버튼으로 바로 해제
+let modeBarKey = '';
+function updateModeBar() {
+  const el = $('modebar');
+  const key = building.on ? 'build' : reclaim.on ? `reclaim${customCount()}/${customMax()}` : '';
+  if (key === modeBarKey) return;
+  modeBarKey = key;
+  el.hidden = !key;
+  if (!key) return;
+  el.className = building.on ? 'mb-build' : 'mb-reclaim';
+  el.innerHTML = building.on
+    ? `<span class="mb-dot"></span>🏭 <b>저장고 건설 중</b> <span class="mb-sub">파란 자리에서 Space로 짓기</span> <button id="mbEnd">✕ 취소 (Q)</button>`
+    : `<span class="mb-dot"></span>🚜 <b>개간 모드 중</b> <span class="mb-sub">빈 풀밭에서 Space로 밭 일구기 · ${customCount()}/${customMax()}칸</span> <button id="mbEnd">✔ 개간 끝내기 (0)</button>`;
+  el.querySelector('#mbEnd').onclick = () => (building.on ? cancelBuild() : toggleReclaim());
+}
+
 // ───────────── 저온 저장고 건설 (자리 고르기 → 공사 → 완공) ─────────────
 const building = { on: false, ghost: null, x: 0, z: 0, ok: false, label: '' };
 const ghostMat = { ok: new THREE.MeshBasicMaterial({ color: '#7CF0FF', transparent: true, opacity: 0.45, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#FF3B3B', transparent: true, opacity: 0.45, depthWrite: false }) };
@@ -3109,6 +3125,7 @@ function loop() {
   }
   const spot = building.on || (reclaim.on && !reclaim.onPlot) ? null : nearestSpot();
   let label = building.on ? building.label : reclaim.on && !reclaim.onPlot ? reclaim.label : spot?.label;
+  updateModeBar();
   if (!label && ti >= 0) {
     const p = S.plots[ti];
     if (plotLocked(p)) label = lockedText(p);

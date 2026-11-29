@@ -206,3 +206,14 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 .slot.reclaim { border-color: #c9a46a; background: #fbf3e4; font-size: 22px; }
 .slot.reclaim.on { border-color: #5e8c61; background: #e7f6dd; }
 .qty::-webkit-inner-spin-button { opacity: .5; }
+
+/* 개간·건설 모드 표시줄 */
+#modebar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; border-radius: 99px; color: #fff; font-size: 14px; box-shadow: 0 4px 0 #0003; z-index: 5; white-space: nowrap; max-width: calc(100vw - 24px); }
+#modebar.mb-reclaim { background: #6B8F3A; border: 2px solid #4E6E26; }
+#modebar.mb-build { background: #2F6FA8; border: 2px solid #1F4F7A; }
+#modebar .mb-sub { opacity: .85; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+#modebar button { background: #fff; color: #3b2f2a; border: 0; border-radius: 99px; padding: 4px 12px; font-weight: 700; font-size: 13px; }
+.mb-dot { width: 10px; height: 10px; border-radius: 50%; background: #FFE066; animation: mbblink 1s infinite; flex: none; }
+@keyframes mbblink { 50% { opacity: .2; } }
+@media (max-width: 640px) { #modebar { top: auto; bottom: 230px; font-size: 13px; } #modebar .mb-sub { display: none; } }
+@media (prefers-reduced-motion: reduce) { .mb-dot { animation: none; } }
