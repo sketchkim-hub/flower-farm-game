@@ -1910,7 +1910,7 @@ function openBag() {
 }
 
 function openHelp() {
-  openPanel(`<h2>🌷 꽃길농장 도움말</h2>
+  openPanel(`<h2>🌷 꽃길농장 도움말 <small class="muted">v${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}</small></h2>
   <ul class="help">
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그, 휠 줌</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 ( [ ] 또는 Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
