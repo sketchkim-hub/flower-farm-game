@@ -37,7 +37,7 @@ kbd { font-size: 10px; background: #0001; border-radius: 4px; padding: 0 4px; ma
 #topright { position: absolute; right: 12px; top: 12px; width: 220px; }
 #topright .row.small { justify-content: flex-start; }
 #prompt { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: #3b2f2acc; color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 15px; pointer-events: none !important; }
-#toasts { position: absolute; left: 50%; top: 90px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none !important; }
+#toasts { position: fixed; z-index: 45; left: 50%; top: 90px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none !important; }
 .toast { background: var(--paper); border: 2px solid var(--line); border-radius: 99px; padding: 4px 14px; box-shadow: 0 3px 0 #0002; animation: pop 2.6s forwards; white-space: nowrap; }
 @keyframes pop { 0% { opacity: 0; transform: translateY(-8px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
@@ -217,3 +217,25 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 @keyframes mbblink { 50% { opacity: .2; } }
 @media (max-width: 640px) { #modebar { top: auto; bottom: 230px; font-size: 13px; } #modebar .mb-sub { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mb-dot { animation: none; } }
+
+/* 홈 화면 (시작 · 로그아웃 후) */
+#home { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px;
+  background: radial-gradient(ellipse at center, #fff8ec33 0%, #3b2f2a66 100%); }
+.home-card { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--paper); border: 2px solid var(--line);
+  border-radius: 20px; box-shadow: 0 8px 0 #0003; padding: 22px 22px 14px; text-align: center; animation: homeIn .45s ease-out; }
+@keyframes homeIn { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.home-logo { font-family: Jua, sans-serif; font-size: 48px; color: var(--pink); text-shadow: 0 3px 0 #fff; line-height: 1.1; }
+.home-sub { color: #7a6a5c; margin: 4px 0 14px; font-size: 14px; }
+.home-btns { display: grid; gap: 8px; }
+.home-btn { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 14px; border-radius: 14px;
+  border: 2px solid var(--line); background: var(--paper2); box-shadow: 0 3px 0 #0002; transition: transform .08s; }
+.home-btn:hover { transform: translateY(-1px); border-color: #c9a87a; }
+.home-btn:active { transform: translateY(2px); box-shadow: none; }
+.home-btn.main { background: var(--green); border-color: #4a7550; color: #fff; }
+.home-btn .ic { font-size: 26px; width: 34px; text-align: center; }
+.home-btn b { font-family: Jua, sans-serif; font-size: 20px; font-weight: 400; display: block; }
+.home-btn small { opacity: .8; font-size: 12px; }
+.home-btn[disabled] { opacity: .5; cursor: default; transform: none; }
+.home-back { margin-top: 10px; }
+.home-foot { margin-top: 14px; font-size: 11px; color: #9a8a7a; }
+.home-warn { background: #fde8e8; border: 1px solid #e3a0a0; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin: 6px 0 10px; }

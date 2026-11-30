@@ -67,11 +67,11 @@ const maxWater = () => (P('irrigation') >= 3 ? 40 : 20);
 const season = () => Math.floor(S.day / DAYS_PER_SEASON) % 4;
 const landOwned = (land) => land === 'base' || land === 'custom' || !!S.owned[land];
 const gh1Beds = () => (S.owned.gh1b ? 10 : S.owned.gh1 ? 6 : 0);
-// 들고 다니는 양: 운반 도구 용량 (꽃다발 1개 = 5속 자리)
+// 들고 다니는 양: 운반 도구 용량 (꽃다발 1개 = 1속 자리)
 const carrier = () => CARRIERS.find((c) => c.id === S.carrier) || CARRIERS[0];
 const bagCap = () => (facBroken('carrier') ? Math.floor(carrier().cap / 2) : carrier().cap);
 const storeCount = (store) => Object.values(store).reduce((a, it) => a + it.n, 0);
-const bagCount = () => storeCount(S.bag) + S.bouquets.length * 5;
+const bagCount = () => storeCount(S.bag) + S.bouquets.length;
 const bagSpace = () => Math.max(0, bagCap() - bagCount());
 const coolerCap = () => (S.owned.coolerPlus ? 500 : 200) + (S.coolers || []).length * COOLER_ADD;
 const COOLER_ADD = 250, COOLER_MAX = 3;
@@ -124,7 +124,9 @@ async function init() {
 
   realData = await loadRealPrices();
   createPlots();
-  const resumed = loadGame();
+  // 홈 화면을 건너뛰는 경우: 홈에서 '새로 시작'·'불러오기'를 골라 새로고침한 직후
+  const boot = (() => { try { const v = sessionStorage.getItem(BOOT_KEY); sessionStorage.removeItem(BOOT_KEY); return v; } catch { return null; } })();
+  const resumed = boot === 'new' ? false : loadGame();
   if (!resumed) newGame();
   rebuildAllPlots();
   refreshLand();
@@ -141,7 +143,9 @@ async function init() {
   $('loading').remove();
   $('hud').hidden = false;
   setupNameTags();
-  if (!resumed) openNameDialog(true);
+  if (boot === 'new') openNameDialog(true);
+  else if (boot === 'play' && resumed) welcomeBack();
+  else showHome();
   requestAnimationFrame(loop);
 }
 
@@ -804,7 +808,7 @@ function newDay(advance = true) {
 function makeOrder() {
   const c = ORDER_CLIENTS[Math.floor(Math.random() * ORDER_CLIENTS.length)];
   if (Math.random() < 0.25 && S.level >= 2) {
-    return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'bouquet', reward: 250000 + S.level * 30000 };
+    return { id: Math.random().toString(36).slice(2), day: S.day, ...c, type: 'bouquet', reward: bouquetOrderReward() };
   }
   const sp = PLANTABLE[Math.floor(Math.random() * PLANTABLE.length)];
   const n = 4 + Math.floor(Math.random() * 6) + S.level;
@@ -993,6 +997,11 @@ function openPanel(html, after) {
   after && after($('panelBody'));
 }
 function closePanel() {
+  if (homeOpen) {   // 홈 화면에서 연 창(도움말 등)을 닫으면 홈으로 돌아감
+    $('panel').hidden = true;
+    $('home').hidden = false;
+    return;
+  }
   if (panelOpen) sfx.play('close');
   panelOpen = false;
   lastSale = null;
@@ -1007,6 +1016,7 @@ $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
 $('btnSave').onclick = () => openSaveMenu();
+$('btnLogout').onclick = () => logout();
 const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
 $('btnMusic').onclick = () => { sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
 $('btnSfx').onclick = () => { sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx ? '🔊 효과음 켬' : '🔈 효과음 끔'); };
@@ -1306,7 +1316,7 @@ function openMarket(tab = marketTab) {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
     const plan = bouquetPlan();
-    body = `<p>서로 다른 꽃 <b>3종 × 3속</b>을 묶어 꽃다발을 만들어요. 가치 = 꽃값 합계 × ${mult.toFixed(1)} (플로리스트 스킬로 상승)</p>
+    body = `<p>서로 다른 꽃 <b>3종 × 1속</b>을 골라 한 다발로 묶어요. 가치 = 꽃값 합계 × ${mult.toFixed(1)} (플로리스트 스킬로 상승), 실제 꽃다발 값처럼 <b>1만~5만원</b> 사이예요.</p>
       <p>구성 보너스: 소재(안개꽃·들꽃) <b>+15%</b>, 절엽(유칼립투스) <b>+15%</b>. 주인공 꽃 + 채움꽃 + 잎 소재가 가장 비싸요.</p>
       ${plan ? `<p>이번 꽃다발: ${plan.kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(' + ')} ${plan.bonus ? `(보너스 +${Math.round(plan.bonus * 100)}%)` : ''}</p>` : ''}
       <p class="muted">재료로 쓸 수 있는 꽃: ${kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(', ') || '없음'}</p>
@@ -1424,8 +1434,8 @@ function openMarket(tab = marketTab) {
         const plan = bouquetPlan();
         if (!plan) return;
         let v = 0;
-        for (const sp of plan.kinds) v += takeStems(sp, 3, 1);
-        v = Math.round(v * (1.3 + P('floristry') * 0.2 + plan.bonus));
+        for (const sp of plan.kinds) v += takeStems(sp, 1, 1);
+        v = bouquetValue(v * (1.3 + P('floristry') * 0.2 + plan.bonus));
         S.bouquets.push(v);
         addXp(15);
         sfx.play('bouquet');
@@ -3126,8 +3136,12 @@ function pickWild(i) {
 }
 
 // 꽃다발 구성: 주인공 꽃 + 채움꽃(안개꽃·들꽃) + 절엽(유칼립투스)이면 보너스
+// 꽃다발 한 개 값: 실제 소매가처럼 1만~5만원 (1,000원 단위)
+const bouquetValue = (v) => Math.max(10000, Math.min(50000, Math.round(v / 1000) * 1000));
+// 꽃다발 주문(예약·배달): 레벨이 오를수록 조금 더 비싼 주문, 최대 6만원
+const bouquetOrderReward = () => Math.min(60000, 35000 + S.level * 2500);
 function bouquetPlan() {
-  const avail = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
+  const avail = FLOWER_KEYS.filter((sp) => countSp(sp) >= 1);
   const byVal = (a, b) => MARKET_REF[b] - MARKET_REF[a];
   const flowers = avail.filter((k) => FLOWERS[k].kind === 'flower').sort(byVal);
   const fillers = avail.filter((k) => ['filler', 'wild'].includes(FLOWERS[k].kind)).sort(byVal);
@@ -3278,6 +3292,7 @@ function openHelp() {
     <li>수확한 꽃은 매일 선도가 떨어져요. <b>저온 저장고</b>에 넣어 두면 천천히 시듭니다.</li>
     <li>계절마다 키울 수 있는 꽃이 달라요. 제철이 아닌 꽃은 <b>온실</b>(온실 관리 스킬)에서 키우면 비싸게 팔 수 있어요.</li>
     <li><b>🔥 중급 모드</b>: 계절마다 세금(소득세 8% + 재산세), 달마다 장비 기름값·전기료, 밤에 고라니·멧돼지 습격(울타리로 막기), 메뚜기 떼·병충해(농약 9번으로 치료·예방), 만개 후 하루 빨리 시듦. 돈이 모자라면 빚이 생기고 갚기 전엔 살 수 없어요.</li>
+    <li><b>🏠 홈 · 🚪 로그아웃</b>: 오른쪽 위 🚪 로그아웃을 누르면 저장하고 홈 화면으로 가요. 홈에서 이어하기·새로 시작(지금 농장은 슬롯에 남길 수 있어요)·불러오기를 고를 수 있어요.</li>
     <li><b>난이도</b>: 🌱 쉬움(시설값 15%, 고장·세금 없음) · 🔥 중급(시설값 50%) · 🏔️ <b>현실</b>(실제 시세: 비닐하우스 1,800만원, 유리온실 5,000만원, 관리기 350만원, 일꾼 일당 9~15만원, 노후·재해 더 잦음). 수확·판매 단위는 <b>속(10송이)</b>이고 값은 양재 경매가 그대로예요.</li>
     <li><b>🔧 시설관리</b> (중급·현실): 온실·물탱크 펌프·저장고 냉동기·관리기·운반차는 날마다 낡아요(비·눈·태풍엔 온실, 여름엔 냉동기, 많이 쓰면 관리기). 상태 60% 아래면 밤에 <b>고장</b> → 온실 베드 잠김 · 자동 급수 멈춤 · 저장고 꽃이 빨리 시듦 · 관리기 못 씀 · 운반차 절반만. 시장 <b>시설</b> 탭에서 업체 수리, 또는 🔧 수리 일꾼(부품값만)을 고용하세요.</li>
     <li><b>🍙 인력관리</b> (중급·현실): 일꾼마다 기분이 있어 매일 떨어져요(한여름·비·빚이 있으면 더). 기분이 좋으면 일이 빠르고(최대 ×1.5), 바닥이면 그만둬요. 일꾼 탭에서 <b>새참</b>(1명 1만원, 기분 +20)을 내거나 매일 10시 자동으로 내게 하세요.</li>
@@ -3408,6 +3423,92 @@ function updateSky() {
   if (lantern) lantern.intensity = (1 - dayAmt) * 6;
 }
 
+// ───────────── 홈 화면 · 로그아웃 ─────────────
+// 처음 켤 때와 로그아웃했을 때 보이는 시작 화면. 뒤에서는 농장이 천천히 돌아감 (시간은 멈춤)
+const BOOT_KEY = 'flowerfarm-boot';
+const HOME_VIEW = new THREE.Vector3(2, 0.5, -1);
+let homeOpen = false;
+function showHome(view = 'main') {
+  if (!homeOpen) { if (!$('panel').hidden) $('panel').hidden = true; if (building.on) cancelBuild(); if (reclaim.on) toggleReclaim(); }
+  homeOpen = true;
+  panelOpen = true;
+  keys.clear();
+  $('hud').hidden = true;
+  $('home').hidden = false;
+  $('homeVer').textContent = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+  const cur = readSave(SAVE_KEY);
+  const btn = (id, ic, title, sub, cls = '', dis = false) => `<button class="home-btn ${cls}" id="${id}" ${dis ? 'disabled' : ''}><span class="ic">${ic}</span><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  let html = '';
+  if (view === 'main') {
+    html = `<div class="home-btns">
+      ${cur ? btn('hContinue', '▶️', '이어하기', saveSummary(cur), 'main') : ''}
+      ${btn('hNew', '🌱', '새로 시작', '농장·농부 이름과 난이도(쉬움·중급·현실)를 골라요', cur ? '' : 'main')}
+      ${btn('hLoad', '📂', '불러오기', '저장 슬롯 1~3 · 다른 기기의 저장 코드')}
+      ${btn('hHelp', '❓', '도움말', '조작법 · 재배 요령 · 난이도')}
+    </div>`;
+  } else if (view === 'new') {
+    html = `<p><b>새 농장을 시작할까요?</b></p>
+      <div class="home-warn">지금 농장(${saveSummary(cur)})의 자동 저장이 지워져요. 나중에 다시 하려면 슬롯에 남겨 두세요.</div>
+      <div class="home-btns">
+        ${[1, 2, 3].map((n) => { const d = readSave(SLOT_KEY(n)); return btn(`hBackup${n}`, '💾', `슬롯 ${n}에 남기고 새로 시작`, d ? `덮어씀: ${saveSummary(d)}` : '빈 슬롯'); }).join('')}
+        ${btn('hNewGo', '🌱', '그냥 새로 시작', '지금 농장은 사라져요')}
+      </div>
+      <button class="btn alt home-back" id="hBack">← 뒤로</button>`;
+  } else if (view === 'load') {
+    html = `<p><b>불러오기</b></p>
+      <div class="home-btns">${[1, 2, 3].map((n) => { const d = readSave(SLOT_KEY(n)); return btn(`hSlot${n}`, String(n), `슬롯 ${n}`, d ? saveSummary(d) : '비어 있음', '', !d); }).join('')}</div>
+      <p class="muted" style="margin:12px 0 4px">저장 코드로 불러오기 (다른 기기·브라우저)</p>
+      <textarea id="hCode" rows="3" style="width:100%;font-size:11px;font-family:monospace" placeholder="저장 코드를 붙여 넣으세요"></textarea>
+      <p style="display:flex;gap:6px;justify-content:center"><button class="btn" id="hCodeGo">코드로 불러오기</button><button class="btn alt" id="hBack">← 뒤로</button></p>
+      ${cur ? '<p class="muted">불러오면 지금 자동 저장 칸이 그 농장으로 바뀌어요. 지금 농장은 슬롯에 먼저 저장해 두세요.</p>' : ''}`;
+  }
+  const body = $('homeBody');
+  body.innerHTML = html;
+  const on = (id, fn) => { const b = body.querySelector('#' + id); if (b) b.onclick = () => { sfx.play('click'); fn(); }; };
+  on('hContinue', () => { hideHome(); welcomeBack(); });
+  on('hNew', () => (cur ? showHome('new') : (hideHome(), openNameDialog(true))));
+  on('hLoad', () => showHome('load'));
+  on('hHelp', () => { $('home').hidden = true; openHelp(); });
+  on('hBack', () => showHome('main'));
+  on('hNewGo', () => startFresh());
+  for (const n of [1, 2, 3]) {
+    on(`hBackup${n}`, () => { try { localStorage.setItem(SLOT_KEY(n), JSON.stringify(cur)); } catch { /* 저장소 막힘 */ } startFresh(); });
+    on(`hSlot${n}`, () => { const d = readSave(SLOT_KEY(n)); if (d) switchTo(d); });
+  }
+  on('hCodeGo', () => {
+    try {
+      const d = decodeSave(body.querySelector('#hCode').value);
+      if (!d.S || !Array.isArray(d.S.plots)) throw new Error('bad');
+      switchTo(d);
+    } catch { toast('저장 코드가 올바르지 않아요. 처음부터 끝까지 다 붙여 넣었는지 확인하세요'); sfx.play('error'); }
+  });
+}
+function hideHome() {
+  homeOpen = false;
+  panelOpen = false;
+  cam.focus = null;
+  $('home').hidden = true;
+  $('hud').hidden = false;
+  updateHud();
+}
+function welcomeBack() {
+  setTimeout(() => toast(`💾 ${S.farmName} · ${S.playerName} 님, 이어서 플레이합니다`), 300);
+}
+// 로그아웃: 지금 농장을 저장하고 홈 화면으로 (다른 농장을 불러오거나 새로 시작할 수 있음)
+function logout() {
+  if (transitioning) return;
+  const ok = saveGame();
+  if (!$('panel').hidden) { $('panel').hidden = true; ads.banner(false); }
+  showHome('main');
+  toast(ok ? `🚪 ${S.farmName}을(를) 저장하고 로그아웃했어요` : '🚪 로그아웃했어요 (저장소가 막혀 저장하지 못했어요)');
+  sfx.play('close');
+}
+// 새 농장: 자동 저장을 지우고 새로고침 → 이름·난이도 고르기부터
+function startFresh() {
+  try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(BOOT_KEY, 'new'); } catch { /* 저장소 없음 */ }
+  location.reload();
+}
+
 // ───────────── 저장 ─────────────
 // 자동 저장(잠잘 때 · 20초마다) + 수동 저장 + 슬롯 3개 + 저장 코드(다른 기기로 옮기기)
 const SLOT_KEY = (n) => `flowerfarm-slot-${n}`;
@@ -3440,6 +3541,9 @@ function applySave(d) {
     for (const o of S.orders || []) if (o.reward) o.reward *= 10;
     S.econ2 = true;
   }
+  // 꽃다발은 1만~5만원 (예전 계산으로 만든 비싼 꽃다발·주문 바로잡기)
+  S.bouquets = (S.bouquets || []).map(bouquetValue);
+  for (const o of S.orders || []) if (o.type === 'bouquet') o.reward = Math.min(o.reward, 60000);
   syncDiff();
 }
 function loadGame() {
@@ -3447,13 +3551,13 @@ function loadGame() {
   if (!d || !d.S) return false;
   try {
     applySave(d);
-    setTimeout(() => toast(`💾 ${S.farmName} · ${S.playerName} 님, 이어서 플레이합니다`), 300);
     return true;
   } catch { return false; }
 }
 // 다른 저장을 불러올 땐 현재 자동 저장 칸에 옮겨 쓰고 새로고침 (3D 장면을 깨끗하게 다시 만듦)
 function switchTo(d) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch { toast('불러오지 못했어요 (저장소 막힘)'); return; }
+  try { sessionStorage.setItem(BOOT_KEY, 'play'); } catch { /* 없으면 홈 화면에서 이어하기 */ }
   location.reload();
 }
 const encodeSave = (d) => btoa(unescape(encodeURIComponent(JSON.stringify(d))));
@@ -3477,8 +3581,9 @@ function openSaveMenu() {
     <p class="muted">코드를 복사해 두었다가 다른 기기에서 붙여 넣으면 이어서 할 수 있어요.</p>
     <textarea id="saveCode" rows="3" style="width:100%;font-size:11px;font-family:monospace" placeholder="여기에 저장 코드를 붙여 넣으세요"></textarea>
     <p style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="exportCode">코드 만들기 · 복사</button><button class="btn alt" id="importCode">코드로 불러오기</button></p>
-    <h3>새 게임</h3>
-    <p><button class="btn alt" id="newGameBtn">새 농장 시작하기 (자동 저장을 지움 · 슬롯은 그대로)</button></p>`, (el) => {
+    <h3>새 게임 · 로그아웃</h3>
+    <p style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn alt" id="newGameBtn">새 농장 시작하기 (자동 저장을 지움 · 슬롯은 그대로)</button><button class="btn alt" id="logoutBtn">🚪 저장하고 로그아웃 (홈 화면)</button></p>`, (el) => {
+    el.querySelector('#logoutBtn').onclick = () => logout();
     el.querySelector('#rename').onclick = () => openNameDialog(false);
     el.querySelector('#saveNow').onclick = () => { saveGame(true); openSaveMenu(); };
     el.querySelectorAll('[data-slotsave]').forEach((b) => (b.onclick = () => {
@@ -3510,8 +3615,7 @@ function openSaveMenu() {
     const ng = el.querySelector('#newGameBtn');
     ng.onclick = () => {
       if (!ng.dataset.armed) { ng.dataset.armed = '1'; ng.textContent = '정말 새로 시작할까요? 한 번 더 누르세요'; return; }
-      try { localStorage.removeItem(SAVE_KEY); } catch { /* 저장소 없음 */ }
-      location.reload();
+      startFresh();
     };
   });
 }
@@ -3578,7 +3682,7 @@ function setupNameTags() {
   document.title = `${S.farmName} · 꽃길농장`;
 }
 
-setInterval(() => saveGame(), 20000);
+setInterval(() => { if (!homeOpen) saveGame(); }, 20000);   // 홈 화면에 있는 동안엔 저장하지 않음 (첫 화면의 빈 농장이 저장되지 않게)
 
 // ───────────── 메인 루프 ─────────────
 const clock = new THREE.Clock();
@@ -3603,6 +3707,7 @@ function loop() {
 
   // 카메라 추적
   // 영양제 연출 중엔 자란 밭 전체가 보이게 카메라를 잠시 끌어올림
+  if (homeOpen) { cam.yaw += dt * 0.07; cam.focus = { pos: HOME_VIEW, dist: 24, until: Infinity }; }   // 홈 화면: 농장을 천천히 한 바퀴
   if (cam.focus && performance.now() > cam.focus.until) cam.focus = null;
   const focusT = cam.focus ? cam.focus.pos : player.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
   cam.target.lerp(focusT, Math.min(1, dt * (cam.focus ? 3 : 6)));
