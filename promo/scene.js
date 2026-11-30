@@ -56,7 +56,7 @@ const FIELD_X = [-21.5, -18.6, -15.7, -12.8, -9.9, -7.0];
 const POND = { x: 9, z: -24, rx: 5, rz: 2.8 };
 const SPOT = {
   farmer: [-3.6, 6.4], stall: [11.5, 4.5], greenhouse: [15, -11], house: [-15, -27], mill: [24, -30],
-  title: [-2, 12.5], cap2: [-16.5, 8.8], cap3: [17.6, 6.2], cap4: [21.5, -4], end: [-2, 12.1],
+  title: [-2, 12.5], cap2: [-16.5, 8.8], cap3: [17.8, 1.2], cap4: [21.5, -4], end: [-2, 12.1],
 };
 const keep = [];
 const mark = (x, z, r) => keep.push([x, z, r]);
@@ -345,7 +345,7 @@ mark(...SPOT.farmer, 2);
 // 팻말들: 제목 + 컷마다 문구
 H_.title = pop(...signCard(['꽃길농장', '봉오리일 때 잘라 파는 3D 화훼 농장'], { w: 11, h: 4.4, post: 1.6, size: 1.7, sub: 0.36, accent: C.tulip }), { x: SPOT.title[0], z: SPOT.title[1], yaw: 0.05, scale: 1.1 });
 H_.caps.c2 = pop(...signCard(['봉오리일 때 수확!', '최상품 ★★★로 꽃 시장에'], { w: 8.2, h: 3.2, size: 0.95, sub: 0.62, accent: C.rose }), { x: SPOT.cap2[0], z: SPOT.cap2[1], yaw: 0.2 });
-H_.caps.c3 = pop(...signCard(['양재 경매 시세로 판매', '오늘 값으로 팔고 주문 납품'], { w: 9.6, h: 3.2, size: 0.95, sub: 0.62, accent: '#3e8c8c' }), { x: SPOT.cap3[0], z: SPOT.cap3[1], yaw: 0.12 });
+H_.caps.c3 = pop(...signCard(['양재 경매 시세로 판매', '오늘 값으로 팔고 주문 납품'], { w: 9.6, h: 3.2, size: 0.8, sub: 0.7, accent: '#3e8c8c' }), { x: SPOT.cap3[0], z: SPOT.cap3[1], yaw: 0.12 });
 H_.caps.c4 = pop(...signCard(['온실 · 사계절 · 일꾼', '땅을 넓히고 농장을 키워요'], { w: 8.6, h: 3.2, size: 0.92, sub: 0.62, accent: '#5e8c61' }), { x: SPOT.cap4[0], z: SPOT.cap4[1], yaw: 0.25 });
 H_.end = pop(...signCard(['지금 플레이!', 'sketchkim-hub.github.io/flower-farm-game'], { w: 12, h: 3.6, post: 1.2, size: 1.45, sub: 0.36, accent: '#d9546e', board: '#fff6e4' }), { x: SPOT.end[0], z: SPOT.end[1], yaw: 0.02, scale: 1.05 });
 for (const k of ['title', 'cap2', 'cap3', 'cap4', 'end']) mark(...SPOT[k], 4.5);
@@ -357,7 +357,9 @@ hideEnd(); H.onRestart(hideEnd);
 {
   const pot = (col, seed) => { const r = P2.rng(seed); const n = 3 + Math.floor(r() * 3); return [P2.fromDrawing((g) => { for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.62; D.poly(g, [[x - 0.26, 0], [x + 0.26, 0], [x + 0.32, 0.5], [x - 0.32, 0.5]]); D.ell(g, x, 0.85 + (k % 2) * 0.15, 0.3, 0.32); D.rect(g, x - 0.05, 0.4, 0.1, 0.5); } D.rect(g, -n * 0.31, 0, n * 0.62, 0.25); }, { w: n * 0.7 + 0.4, h: 1.5, name: 'pots' }),
     (P) => { P.fill(C.leaf); P.layer((g) => { for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.62; g.beginPath(); g.moveTo(x - 0.26, 0); g.lineTo(x + 0.26, 0); g.lineTo(x + 0.32, 0.5); g.lineTo(x - 0.32, 0.5); g.fill(); } }, '#c46a3c'); P.layer((g) => { for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.62; g.beginPath(); g.ellipse(x, 0.85 + (k % 2) * 0.15, 0.28, 0.3, 0, 0, 7); g.fill(); } }, col); P.layer((g) => { for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.62; g.beginPath(); g.arc(x - 0.06, 0.9 + (k % 2) * 0.15, 0.09, 0, 7); g.fill(); } }, P2.shade(col, 0.4), { lip: 0.4 }); P.rim(); }]; };
-  const crate = (col) => [P2.shape.rect(1.7, 1.0), (P) => { woodPaint('#b9844f', 3)(P); P.layer((g) => { for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(-0.65 + k * 0.26, 1.0, 0.15, 0, 7); g.fill(); } }, col); }];
+  // 꽃 상자: 꽃송이까지 한 장으로 오림 (꽃이 윤곽 밖에 있어 잘려 나가던 것 수정)
+  const crate = (col) => [P2.fromDrawing((g) => { D.rect(g, -0.85, 0, 1.7, 1.0); for (let k = 0; k < 6; k++) D.ell(g, -0.65 + k * 0.26, 1.05, 0.17, 0.17); }, { w: 1.9, h: 1.35, name: 'crate' }),
+    (P) => { woodPaint('#b9844f', 3)(P); P.layer((g) => { for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(-0.65 + k * 0.26, 1.05, 0.16, 0, 7); g.fill(); } }, col); P.layer((g) => { for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(-0.68 + k * 0.26, 1.09, 0.06, 0, 7); g.fill(); } }, P2.shade(col, 0.4), { lip: 0.4 }); P.rim(); }];
   const spots = [[7.5, 9.5, 'pot', C.tulip], [9.8, 10.5, 'crate', C.sun], [15.5, 1.5, 'pot', C.gerb], [17.8, 3, 'crate', C.rose], [8.5, -3, 'pot', C.lily], [11, -5.5, 'crate', C.tulip],
     [20, -10, 'pot', C.rose], [9.5, -12, 'pot', C.sun], [19.5, -16, 'crate', C.gerb], [12.5, -17, 'pot', C.tulip], [22.5, 2.5, 'pot', C.lily], [6, 1.5, 'crate', C.gerb]];
   spots.forEach(([x, z, kind, col], i) => { H_.world.push(pop(...(kind === 'pot' ? pot(col, 300 + i) : crate(col)), { x, z, yaw: -0.4 + (i % 3) * 0.2, scale: 1.15 })); mark(x, z, 1.4); });
