@@ -131,7 +131,7 @@ export function bundlePrice(mk, sp, day) {
   if (!mk[sp]) ensureMarket(mk, [sp], day);
   const s = mk[sp];
   const base = dayPrice(sp, day, s.noise);
-  const pressure = Math.max(0.6, 1 - 0.012 * (s.sold / STEMS_PER_BUNDLE));
+  const pressure = Math.max(0.6, 1 - 0.004 * s.sold);   // sold: 오늘 내가 판 속 수
   return Math.round(base * pressure);
 }
 
@@ -165,7 +165,14 @@ export async function loadRealPrices() {
   }
 }
 
-export const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+// 10만원 이상은 '만원' 단위로 (예: 1,800만원, 823만 4,500원)
+export const won = (n) => {
+  n = Math.round(n);
+  const a = Math.abs(n);
+  if (a < 100000) return `${n.toLocaleString('ko-KR')}원`;
+  const man = Math.floor(a / 10000), rest = a % 10000;
+  return `${n < 0 ? '-' : ''}${man.toLocaleString('ko-KR')}만${rest ? ` ${rest.toLocaleString('ko-KR')}` : ''}원`;
+};
 
 // SVG 스파크라인
 export function sparkline(values, w = 120, h = 32, color = '#5e8c61') {
