@@ -359,6 +359,9 @@ let panelOpen = false;
 
 addEventListener('keydown', (e) => {
   if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
+  // 입력창에 글자를 치는 중엔 단축키를 쓰지 않음 (한글 ㅏ=K, ㅗ=H, ㅠ=B, ㅓ=J, ㄱ=R, ㅔ=P 가 창을 닫던 문제)
+  const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
+  if (typing && e.code !== 'Escape') return;
   if (e.code === 'Escape') { if (building.on) cancelBuild(); closePanel(); return; }
   if (panelOpen) {
     if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR', 'KeyP'].includes(e.code)) closePanel();
@@ -997,6 +1000,7 @@ function openPanel(html, after) {
   after && after($('panelBody'));
 }
 function closePanel() {
+  if (nameLock) { toast('🌷 농장 이름과 캐릭터 이름을 적고 시작하기를 눌러 주세요'); return; }   // 처음 이름 정하기 창은 이름을 다 적어야 닫힘
   if (homeOpen) {   // 홈 화면에서 연 창(도움말 등)을 닫으면 홈으로 돌아감
     $('panel').hidden = true;
     $('home').hidden = false;
@@ -3621,21 +3625,41 @@ function openSaveMenu() {
 }
 
 // 농장 이름 · 캐릭터 이름
+let nameLock = false;
 function openNameDialog(first) {
+  const val = (v) => (first ? '' : v.replace(/"/g, ''));
   openPanel(`<h2>${first ? '🌷 새 농장을 시작해요' : '✏️ 이름 바꾸기'}</h2>
     <form id="nameForm" style="display:grid;gap:10px">
-      <label>농장 이름 <input id="farmName" maxlength="12" value="${S.farmName.replace(/"/g, '')}" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
-      <label>캐릭터 이름 <input id="playerName" maxlength="8" value="${S.playerName.replace(/"/g, '')}" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
+      <label>농장 이름 <input id="farmName" maxlength="12" value="${val(S.farmName)}" placeholder="예: 꽃길농장" autocomplete="off" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
+      <label>캐릭터 이름 <input id="playerName" maxlength="8" value="${val(S.playerName)}" placeholder="예: 하나" autocomplete="off" style="width:100%;font:inherit;padding:6px 10px;border-radius:8px;border:2px solid var(--line)"></label>
       <fieldset style="border:2px solid var(--line);border-radius:10px;padding:8px 12px"><legend>난이도</legend>
         ${Object.entries(DIFF).map(([k, d]) => `<label style="display:block;margin:2px 0"><input type="radio" name="mode" value="${k}" ${S.mode === k ? 'checked' : ''}> <b>${d.name}</b> — ${d.desc}${first ? ` · 시작 자금 ${won(d.gold)}` : ''}</label>`).join('')}
       </fieldset>
       <p class="muted">농장 이름은 밭 앞 팻말과 화면 왼쪽 위에, 캐릭터 이름은 머리 위에 표시돼요. 나중에 💾 저장 메뉴에서 바꿀 수 있어요.</p>
-      <button class="btn" type="submit">${first ? '시작하기' : '바꾸기'}</button>
+      <p id="nameHint" class="muted" style="color:var(--pink);margin:0"></p>
+      <button class="btn" type="submit" id="nameGo">${first ? '시작하기' : '바꾸기'}</button>
     </form>`, (el) => {
     const f = el.querySelector('#nameForm');
-    setTimeout(() => el.querySelector('#farmName').focus(), 50);
+    const fn = el.querySelector('#farmName'), pn = el.querySelector('#playerName'), go = el.querySelector('#nameGo'), hint = el.querySelector('#nameHint');
+    nameLock = first;
+    $('panelClose').hidden = first;   // 처음엔 ✕로 닫지 않고 이름을 다 적어야 시작
+    // 두 칸 모두 빈칸 없이 적어야 시작(바꾸기) 버튼이 눌림
+    const filled = (inp) => inp.value.replace(/[<>&"]/g, '').trim().length > 0;
+    const check = () => {
+      const ok = filled(fn) && filled(pn);
+      go.disabled = !ok;
+      hint.textContent = ok ? '' : !filled(fn) ? '농장 이름을 적어 주세요' : '캐릭터 이름을 적어 주세요';
+      return ok;
+    };
+    fn.addEventListener('input', check); pn.addEventListener('input', check);
+    fn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !filled(pn)) { e.preventDefault(); pn.focus(); } });   // 엔터: 다음 칸으로
+    check();
+    setTimeout(() => fn.focus(), 50);
     f.onsubmit = (e) => {
       e.preventDefault();
+      if (e.isComposing || !check()) return;
+      nameLock = false;
+      $('panelClose').hidden = false;
       const clean = (v, d) => (v || '').replace(/[<>&"]/g, '').trim().slice(0, 12) || d;
       S.farmName = clean(el.querySelector('#farmName').value, '꽃길농장');
       S.playerName = clean(el.querySelector('#playerName').value, '하나');
