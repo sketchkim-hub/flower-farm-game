@@ -483,7 +483,8 @@ addEventListener('blur', () => keys.clear());
 let drag = null;
 // 마우스로 땅 고르기 (저장고 건설·개간 모드): 마우스가 가리키는 땅 위치, 클릭(끌지 않고 누름)으로 결정
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-let groundPick = null, downAt = null;
+let groundPick = null, downAt = null, pinchAt = 0;
+const PINCH_MIN = 4.5, PINCH_MAX = 45;   // 두 손가락 확대/축소 범위 (휠은 5~22)
 function pickGround(cx, cy) {
   if (!world.animated || !world.animated.terrain) return null;
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
@@ -499,6 +500,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointerup', (e) => {
   if (!downAt || panelOpen) return;
+  if (performance.now() - pinchAt < 400) { downAt = null; return; }   // 두 손가락 확대/축소 직후엔 자리 고르기 안 함
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   downAt = null;
   if (moved > 6 || !placing()) return;
@@ -540,11 +542,42 @@ canvas.addEventListener('wheel', (e) => { cam.dist = Math.min(22, Math.max(5, ca
   el.addEventListener('pointercancel', end);
   $('tUse').addEventListener('click', () => (building.on ? placeCooler() : reclaim.on ? doReclaim() : useTool()));
   $('tAct').addEventListener('click', () => interact());
-  // 두 손가락 드래그 대신: 화면 빈 곳 한 손가락 드래그로 카메라 회전
-  let tid = null, tx = 0;
-  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { tid = e.pointerId; tx = e.clientX; } });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === tid) { cam.yaw -= (e.clientX - tx) * 0.008; tx = e.clientX; } });
-  canvas.addEventListener('pointerup', () => (tid = null));
+  // 화면 빈 곳: 한 손가락 드래그 = 카메라 회전, 두 손가락 벌리기/모으기 = 확대/축소 (두 손가락을 함께 옆으로 밀면 회전)
+  const touches = new Map();
+  let pinch = null;
+  const pinchInfo = () => {
+    const [a, b] = [...touches.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2 };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch = { ...pinchInfo(), dist: cam.dist }; pinchAt = performance.now(); }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    const dx = e.clientX - t.x;
+    t.x = e.clientX; t.y = e.clientY;
+    if (touches.size === 1 && !pinch) { cam.yaw -= dx * 0.008; return; }
+    if (touches.size >= 2 && pinch) {
+      const now = pinchInfo();
+      // 손가락을 벌리면 가까이(확대), 모으면 멀리(축소 · 농장 전체 보기)
+      cam.dist = Math.min(PINCH_MAX, Math.max(PINCH_MIN, pinch.dist * (pinch.d / Math.max(20, now.d))));
+      cam.shownDist = cam.dist;   // 손가락을 바로 따라오게
+      cam.yaw -= (now.cx - pinch.cx) * 0.006;
+      pinch.cx = now.cx;
+      pinchAt = performance.now();
+    }
+  });
+  const lift = (e) => {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+  // iOS 사파리: 페이지 전체가 확대되지 않게
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
 
 function collide(pos) {
@@ -3410,7 +3443,7 @@ function openBag() {
 function openHelp() {
   openPanel(`<h2>🌷 꽃길농장 도움말 <small class="muted">v${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}</small></h2>
   <ul class="help">
-    <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠, 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
+    <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠 (폰: 한 손가락으로 밀어 돌리기, <b>두 손가락을 벌리면 확대 · 모으면 축소</b>), 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 (<b>2를 한 번 더</b> 누르거나 [ ] · Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
