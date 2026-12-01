@@ -239,3 +239,9 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 .home-back { margin-top: 10px; }
 .home-foot { margin-top: 14px; font-size: 11px; color: #9a8a7a; }
 .home-warn { background: #fde8e8; border: 1px solid #e3a0a0; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin: 6px 0 10px; }
+
+/* 키보드로 고른 버튼 표시 */
+#panelBody:focus { outline: none; }
+#panel button:focus-visible, #panel input:focus-visible, #panel select:focus-visible, #panel textarea:focus-visible, .home-btn:focus-visible, #home .btn:focus-visible {
+  outline: 3px solid var(--pink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff8; }
+kbd { font-family: inherit; }

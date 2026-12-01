@@ -361,17 +361,39 @@ addEventListener('keydown', (e) => {
   if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) return;
   // 입력창에 글자를 치는 중엔 단축키를 쓰지 않음 (한글 ㅏ=K, ㅗ=H, ㅠ=B, ㅓ=J, ㄱ=R, ㅔ=P 가 창을 닫던 문제)
   const typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
-  if (typing && e.code !== 'Escape') return;
+  // 숫자 칸(수량)에서는 ↑↓로 다른 버튼으로, Enter로 옆의 넣기·꺼내기 버튼을 누름 (수량은 숫자 키나 −5/+5로)
+  const numBox = typing && e.target.type === 'number';
+  if (numBox && e.code === 'Enter') { e.preventDefault(); const row = e.target.closest('tr, .item, .row'); const btn = row && [...row.querySelectorAll('button')].pop(); if (btn) btn.click(); return; }
+  if (typing && e.code !== 'Escape' && !(numBox && (e.code === 'ArrowUp' || e.code === 'ArrowDown'))) return;
   if (e.code === 'Escape') { if (building.on) cancelBuild(); closePanel(); return; }
+  if (homeOpen && $('panel').hidden) { homeKeys(e); return; }
   if (panelOpen) {
+    if (panelKeys(e)) return;
     if (['KeyK', 'KeyB', 'KeyH', 'KeyJ', 'KeyR', 'KeyP'].includes(e.code)) closePanel();
     return;
   }
   keys.add(e.code);
+  if (/^(Key[WASD]|Arrow)/.test(e.code)) groundPick = null;   // 키보드로 움직이면 마우스로 고른 자리 대신 내 앞자리를 씀
   const d = e.code.match(/^Digit([1-6])$/);
-  if (d) { if (reclaim.on) toggleReclaim(); selectTool(+d[1] - 1); }
+  if (d) {
+    if (reclaim.on) toggleReclaim();
+    // 씨앗(2번)을 든 채로 2번을 한 번 더 누르면 다음 씨앗으로
+    if (+d[1] - 1 === S.tool && TOOLS[S.tool].id === 'seed') cycleSeed(1);
+    else selectTool(+d[1] - 1);
+  }
+  if (e.code === 'KeyF') quickAction('put');
+  if (e.code === 'KeyG') quickAction('take');
+  if (e.code === 'KeyN') { alertsCollapsed = !alertsCollapsed; renderAlerts(); }
+  // 카메라 (마우스 없이): , . 돌리기 · - = 가까이/멀리 · PageUp/PageDown 위아래
+  if (e.code === 'Comma') cam.yaw += 0.35;
+  if (e.code === 'Period') cam.yaw -= 0.35;
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract') cam.dist = Math.min(22, cam.dist + 1.5);
+  if (e.code === 'Equal' || e.code === 'NumpadAdd') cam.dist = Math.max(5, cam.dist - 1.5);
+  if (e.code === 'PageUp') cam.pitch = Math.min(1.25, cam.pitch + 0.12);
+  if (e.code === 'PageDown') cam.pitch = Math.max(0.3, cam.pitch - 0.12);
   if (e.code === 'Digit7') useTonicSlot();
   if (e.code === 'Digit8') runTiller();
+  if (e.code === 'KeyO' && !$('gift').hidden) $('gift').click();   // 아침 선물
   if (e.code === 'Digit9') sprayTool();
   if (e.code === 'Digit0') toggleReclaim();
   if (e.code === 'Space') { e.preventDefault(); if (building.on) placeCooler(); else if (reclaim.on) doReclaim(); else useTool(); }
@@ -391,6 +413,70 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') openRewards();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// ───── 키보드만으로 창 다루기 ─────
+// 창 안: ↑↓(또는 Tab) 버튼 고르기 · Enter/Space 누르기 · ←→ 탭 바꾸기 · 숫자 = 버튼에 적힌 단축키 · Esc 닫기
+// 탭 버튼은 ←→로 바꾸므로 ↑↓ 순서에서는 뺌
+const focusables = (root) => [...root.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.offsetParent !== null && x.id !== 'panelClose' && !x.hasAttribute('data-tab'));
+function moveFocus(root, dir) {
+  const list = focusables(root);
+  if (!list.length) return;
+  const i = list.indexOf(document.activeElement);
+  const next = list[(i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length)];
+  next.focus();
+  next.scrollIntoView({ block: 'nearest' });
+}
+function panelKeys(e) {
+  const root = $('panelBody');
+  const hk = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
+  if (hk) {
+    const b = root.querySelector(`[data-hk="${hk[1]}"]`);
+    if (b && !b.disabled) { e.preventDefault(); b.click(); return true; }
+  }
+  const t = document.activeElement;
+  const onRadio = t && t.type === 'radio';
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { if (onRadio) return true; e.preventDefault(); moveFocus(root, e.code === 'ArrowDown' ? 1 : -1); return true; }
+  if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !onRadio) {
+    const tabs = [...root.querySelectorAll('[data-tab]')];
+    if (tabs.length) {
+      e.preventDefault();
+      const cur = Math.max(0, tabs.findIndex((x) => x.classList.contains('on')));
+      tabs[(cur + (e.code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length].click();
+      return true;
+    }
+    e.preventDefault(); moveFocus(root, e.code === 'ArrowRight' ? 1 : -1); return true;
+  }
+  if ((e.code === 'Enter' || e.code === 'Space') && (!t || t === root || !root.contains(t))) {   // 아무것도 안 골랐으면 첫 버튼
+    e.preventDefault(); moveFocus(root, 1); return true;
+  }
+  return ['Tab', 'Enter', 'Space'].includes(e.code);   // 나머지는 브라우저 기본 동작 (Tab 이동 · 버튼 누르기)
+}
+function homeKeys(e) {
+  const root = $('homeBody');
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); moveFocus(root, e.code === 'ArrowDown' ? 1 : -1); }
+  else if ((e.code === 'Enter' || e.code === 'Space') && !root.contains(document.activeElement)) { e.preventDefault(); moveFocus(root, 1); }
+}
+// 창을 다시 그려도 고르고 있던 버튼을 그대로 (같은 id나 data- 속성을 가진 버튼)
+const focusSig = (el) => {
+  if (!el || el === document.body) return null;
+  if (el.id) return '#' + CSS.escape(el.id);
+  const a = [...el.attributes].find((x) => x.name.startsWith('data-') && x.name !== 'data-armed');
+  return a ? `[${a.name}${a.value ? `="${CSS.escape(a.value)}"` : ''}]` : null;
+};
+// 저장고·시장 앞에서 창을 열지 않고 바로: F 모두 넣기(저장고)·모두 판매(시장), G 모두 꺼내기(저장고)
+function quickAction(kind) {
+  const sp = nearestSpot();
+  if (!sp) return;
+  if (sp.id === 'cooler') (kind === 'put' ? coolerPutAll : coolerTakeAll)();
+  else if (sp.id === 'stall' && kind === 'put') {
+    if (!Object.keys(S.bag).length) { toast('🧺 팔 꽃이 없어요'); return; }
+    let g = 0, n = 0;
+    for (const k of Object.keys(S.bag)) { n += S.bag[k].n; g += sellBagItem(k); }
+    lastSale = { g };
+    sfx.play('cash');
+    toast(`💰 가방 꽃 ${n}속을 모두 팔았어요 +${won(g)}`);
+    updateHud(); updateLoad();
+  }
+}
 addEventListener('blur', () => keys.clear());
 
 // 카메라: 드래그로 회전, 휠로 줌
@@ -837,8 +923,8 @@ function newGame() {
 // ───────────── 상호작용 (E) ─────────────
 function nearestSpot() {
   const p = player.pos;
-  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 씨앗 · 꽃다발 · 주문)' };
-  if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}속)` };
+  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 씨앗 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
+  if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}속) · F 모두 넣기 · G 모두 꺼내기` };
   for (const [id, t] of Object.entries(TANKS)) {
     if (S.owned['tank' + id.slice(2)] && Math.hypot(p.x - t.x, p.z - t.z) < 2.3) {
       const tk = S.tanks[id];
@@ -883,6 +969,16 @@ function addXp(n) {
 }
 
 // ───────────── 가격 ─────────────
+// 가방의 한 품목(꽃·등급)을 오늘 값에 모두 팔기. 받은 돈 반환 (뒤에 팔수록 출하량 압력으로 값이 내려감)
+function sellBagItem(k) {
+  const it = S.bag[k], [sp, q] = k.split(':');
+  if (!it) return 0;
+  const g = stemPrice(sp, +q, it.fresh) * it.n;
+  S.gold += g; S.stats.sold += it.n; S.stats.earned += g; delete S.bag[k];
+  S.market[sp].sold += it.n;
+  addXp(Math.ceil(g / 15000));
+  return g;
+}
 // 1속(10송이)당 판매가 = 오늘 양재 경매가(원/속, 특) × 등급 배수 × 선도 × 협상 스킬
 const stemPrice = (sp, q, fresh) =>
   Math.max(100, Math.round((bundlePrice(S.market, sp, S.day) * GRADES[q].mult) * (0.4 + 0.6 * fresh / 100) * (1 + P('bargain') * 0.1)));
@@ -992,12 +1088,20 @@ function updateHud() {
 }
 
 function openPanel(html, after) {
+  const wasOpen = !$('panel').hidden;
+  const sig = wasOpen && $('panelBody').contains(document.activeElement) ? focusSig(document.activeElement) : null;
   if (!panelOpen) sfx.play('open');
   panelOpen = true;
   keys.clear();
   $('panelBody').innerHTML = html;
   $('panel').hidden = false;
   after && after($('panelBody'));
+  // 키보드로 바로 쓸 수 있게: 고르던 버튼을 다시 고르거나, 처음 열면 창에 초점 (↑↓로 버튼 고르기)
+  const root = $('panelBody');
+  let tgt = null;
+  try { tgt = sig && root.querySelector(sig); } catch { tgt = null; }
+  if (tgt && !tgt.disabled) tgt.focus({ preventScroll: true });
+  else if (!root.contains(document.activeElement)) { root.tabIndex = -1; root.focus({ preventScroll: true }); }
 }
 function closePanel() {
   if (nameLock) { toast('🌷 농장 이름과 캐릭터 이름을 적고 시작하기를 눌러 주세요'); return; }   // 처음 이름 정하기 창은 이름을 다 적어야 닫힘
@@ -1237,6 +1341,7 @@ function openMarket(tab = marketTab) {
   } else if (tab === 'sell') {
     const rows = bagRows(S.bag);
     body = lastSale ? `<div class="item offer"><div class="t">💰 방금 ${won(lastSale.g)}에 팔았어요</div><div class="row">${adBtn('doubleSale', `광고 보고 +${won(lastSale.g)} 더 받기`)}</div></div>` : '';
+    body += rows.length ? `<p><button class="btn" data-sellallbag data-hk="1"><kbd>1</kbd> 가방 꽃 모두 판매 (${won(rows.reduce((a, { sp, q, it }) => a + stemPrice(sp, q, it.fresh) * it.n, 0))})</button></p>` : '';
     body += rows.length
       ? `<div class="grid">${rows.map(({ k, sp, q, it }) => {
         const pr = stemPrice(sp, q, it.fresh);
@@ -1245,7 +1350,7 @@ function openMarket(tab = marketTab) {
           <div class="row"><b>${won(pr)}/속</b><button data-sell="${k}">모두 판매 ${won(pr * it.n)}</button></div></div>`;
       }).join('')}</div>`
       : '<p class="muted">가방에 꽃이 없어요. 봉오리일 때 가위로 수확해 오세요.</p>';
-    body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq>꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
+    body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq data-hk="2"><kbd>2</kbd> 꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
   } else if (tab === 'seeds') {
     const sea = season();
     body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요.</p><div class="grid">${PLANTABLE.map((k) => {
@@ -1348,16 +1453,20 @@ function openMarket(tab = marketTab) {
     (el) => {
       el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lastSale = null; openMarket(b.dataset.tab); }));
       el.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
-        const k = b.dataset.sell, it = S.bag[k], [sp, q] = k.split(':');
-        const g = stemPrice(sp, +q, it.fresh) * it.n;
-        S.gold += g; S.stats.sold += it.n; S.stats.earned += g; delete S.bag[k];
-        S.market[sp].sold += it.n;
-        addXp(Math.ceil(g / 15000));
+        const g = sellBagItem(b.dataset.sell);
         sfx.play(g >= 100000 ? 'cash' : 'coin');
         toast(`💰 +${won(g)}`);
         lastSale = { g };
         openMarket();
       }));
+      el.querySelector('[data-sellallbag]')?.addEventListener('click', () => {
+        let g = 0, n = 0;
+        for (const k of Object.keys(S.bag)) { n += S.bag[k].n; g += sellBagItem(k); }
+        sfx.play('cash');
+        toast(`💰 가방 꽃 ${n}속을 모두 팔았어요 +${won(g)}`);
+        lastSale = { g };
+        openMarket('sell');
+      });
       el.querySelector('[data-sellbq]')?.addEventListener('click', () => {
         const g = S.bouquets.reduce((a, b) => a + b, 0);
         S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 15000)); sfx.play('cash'); toast(`💐 +${won(g)}`); lastSale = { g }; openMarket();
@@ -3178,6 +3287,35 @@ function takeStems(sp, n, minQ) {
   return v;
 }
 
+// 받는 쪽 자리만큼만 옮김 (가방 = 운반 도구 용량, 저장고 = 저장고 용량). 옮긴 속 수 반환
+function moveStems(from, to, k, want = Infinity, quiet = false) {
+  const it = from[k];
+  if (!it) return 0;
+  const space = to === S.bag ? bagSpace() : coolerCap() - storeCount(S.cooler);
+  const n = Math.min(it.n, space, want);
+  if (n <= 0) { if (!quiet) { if (to === S.bag) bagFullToast(0); else { toast(`❄️ 저장고가 가득 찼어요 (${coolerCap()}속)`); sfx.play('error'); } } return 0; }
+  const [sp, q] = k.split(':');
+  addStems(to, sp, +q, n, it.fresh);
+  it.n -= n;
+  if (it.n <= 0) delete from[k];
+  return n;
+}
+function coolerPutAll() {
+  if (!Object.keys(S.bag).length) { toast('🧺 가방에 넣을 꽃이 없어요'); return 0; }
+  let n = 0;
+  for (const k of Object.keys(S.bag)) n += moveStems(S.bag, S.cooler, k, Infinity, n > 0);
+  if (n) { toast(`❄️ ${n}속을 저장고에 넣었어요 (${storeCount(S.cooler)}/${coolerCap()})${Object.keys(S.bag).length ? ' · 자리가 모자라 일부는 가방에 남았어요' : ''}`); sfx.play('coin'); }
+  updateHud(); updateLoad();
+  return n;
+}
+function coolerTakeAll() {
+  if (!Object.keys(S.cooler).length) { toast('❄️ 저장고가 비어 있어요'); return 0; }
+  let n = 0;
+  for (const k of Object.keys(S.cooler)) n += moveStems(S.cooler, S.bag, k, Infinity, n > 0);
+  if (n) { toast(`🧺 저장고에서 ${n}속을 꺼냈어요 (${bagCount()}/${bagCap()})${Object.keys(S.cooler).length ? ' · 가방이 차서 일부는 남았어요' : ''}`); sfx.play('coin'); }
+  updateHud(); updateLoad();
+  return n;
+}
 function openCooler() {
   const table = (store, act, label) => {
     const rows = bagRows(store);
@@ -3190,19 +3328,10 @@ function openCooler() {
   openPanel(
     `<h2>❄️ 저온 저장고 (2~4℃)</h2><p><b>저장고 ${storeCount(S.cooler)}/${coolerCap()}속</b> · ${carrier().icon} ${bagCount()}/${bagCap()}속</p><p class="muted">수확한 꽃을 차갑게 보관하면 선도가 천천히 떨어져요. 가방 속 꽃은 하루에 ${[25, 18, 12, 6][P('postHarvest')]}%, 저장고 안의 꽃은 ${[5, 4, 2, 0][P('postHarvest')]}%씩 줄어듭니다.</p>
      <p class="muted">꽃마다 속 수를 정해서 넣고 꺼낼 수 있어요 (−5 / +5 또는 숫자 입력).</p><h3>가방</h3>${table(S.bag, 'put', '넣기')}<h3>저장고</h3>${table(S.cooler, 'take', '꺼내기')}
-     <p><button class="btn" data-putall>모두 넣기</button> <button class="btn alt" data-takeall>모두 꺼내기</button></p>`,
+     <p><button class="btn" data-putall data-hk="1"><kbd>1</kbd> 모두 넣기</button> <button class="btn alt" data-takeall data-hk="2"><kbd>2</kbd> 모두 꺼내기</button></p>
+     <p class="muted">⌨️ 1 모두 넣기 · 2 모두 꺼내기 · ↑↓ 버튼 고르기 · Enter 누르기 · Esc 닫기 · 저장고 앞에서는 창을 열지 않고 F(모두 넣기)·G(모두 꺼내기)</p>`,
     (el) => {
-      // 받는 쪽 자리만큼만 옮김 (가방 = 운반 도구 용량, 저장고 = 저장고 용량)
-      const move = (from, to, k, want = Infinity) => {
-        const it = from[k];
-        const space = to === S.bag ? bagSpace() : coolerCap() - storeCount(S.cooler);
-        const n = Math.min(it.n, space, want);
-        if (n <= 0) { if (to === S.bag) bagFullToast(0); else { toast(`❄️ 저장고가 가득 찼어요 (${coolerCap()}속)`); sfx.play('error'); } return; }
-        const [sp, q] = k.split(':');
-        addStems(to, sp, +q, n, it.fresh);
-        it.n -= n;
-        if (it.n <= 0) delete from[k];
-      };
+      const move = moveStems;
       const qtyOf = (act, k) => Math.max(1, Math.floor(+el.querySelector(`#q-${act}-${k.replace(':', '-')}`).value || 1));
       el.querySelectorAll('[data-step]').forEach((b) => (b.onclick = () => {
         const [act, sp, q, d] = b.dataset.step.split(':');
@@ -3211,8 +3340,8 @@ function openCooler() {
       }));
       el.querySelectorAll('[data-put]').forEach((b) => (b.onclick = () => { move(S.bag, S.cooler, b.dataset.put, qtyOf('put', b.dataset.put)); openCooler(); }));
       el.querySelectorAll('[data-take]').forEach((b) => (b.onclick = () => { move(S.cooler, S.bag, b.dataset.take, qtyOf('take', b.dataset.take)); openCooler(); }));
-      el.querySelector('[data-putall]').onclick = () => { Object.keys(S.bag).forEach((k) => move(S.bag, S.cooler, k)); openCooler(); };
-      el.querySelector('[data-takeall]').onclick = () => { Object.keys(S.cooler).forEach((k) => move(S.cooler, S.bag, k)); openCooler(); };
+      el.querySelector('[data-putall]').onclick = () => { coolerPutAll(); openCooler(); };
+      el.querySelector('[data-takeall]').onclick = () => { coolerTakeAll(); openCooler(); };
     },
   );
 }
@@ -3281,12 +3410,14 @@ function openBag() {
 function openHelp() {
   openPanel(`<h2>🌷 꽃길농장 도움말 <small class="muted">v${typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''}</small></h2>
   <ul class="help">
-    <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그, 휠 줌</li>
-    <li><b>도구</b> 1 괭이 · 2 씨앗 ( [ ] 또는 Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
+    <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠, 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
+    <li><b>도구</b> 1 괭이 · 2 씨앗 (<b>2를 한 번 더</b> 누르거나 [ ] · Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
-    <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터</li>
+    <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터 · <b>O</b> 아침 선물 · <b>N</b> 할 일 접기/펴기</li>
+    <li><b>F / G</b> 빠른 작업: 저온 저장고 앞에서 F 모두 넣기 · G 모두 꺼내기, 꽃 시장 앞에서 F 가방 꽃 모두 판매</li>
+    <li><b>⌨️ 마우스 없이 창 다루기</b>: ↑↓(또는 Tab) 버튼 고르기 · <b>Enter</b>/Space 누르기 · ←→ 탭 바꾸기(시장) · 버튼에 적힌 숫자 키(저장고 1 모두 넣기·2 모두 꺼내기, 시장 판매 1 모두 판매·2 꽃다발 판매) · <b>Esc</b> 닫기. 홈 화면도 ↑↓ + Enter. 저장고 짓기·개간은 마우스 대신 내 앞자리에 Space.</li>
   </ul>
   <h3>절화 재배 요령</h3>
   <ul class="help">
@@ -3468,6 +3599,7 @@ function showHome(view = 'main') {
   }
   const body = $('homeBody');
   body.innerHTML = html;
+  setTimeout(() => { const f = focusables(body)[0]; if (f) f.focus({ preventScroll: true }); }, 30);   // 키보드: ↑↓ 고르고 Enter
   const on = (id, fn) => { const b = body.querySelector('#' + id); if (b) b.onclick = () => { sfx.play('click'); fn(); }; };
   on('hContinue', () => { hideHome(); welcomeBack(); });
   on('hNew', () => (cur ? showHome('new') : (hideHome(), openNameDialog(true))));
