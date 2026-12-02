@@ -245,3 +245,10 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 #panel button:focus-visible, #panel input:focus-visible, #panel select:focus-visible, #panel textarea:focus-visible, .home-btn:focus-visible, #home .btn:focus-visible {
   outline: 3px solid var(--pink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff8; }
 kbd { font-family: inherit; }
+
+/* 아이폰: 버튼을 빠르게 두 번 눌러도 페이지가 확대되지 않게 (게임 화면은 직접 처리) */
+button, .pill, .slot, #touch, #touch *, #hud, #panel, #home, a, label, input, select, textarea { touch-action: manipulation; }
+canvas#c, #stick { touch-action: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 자동 확대함 → 터치 기기에선 16px */
+@media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }

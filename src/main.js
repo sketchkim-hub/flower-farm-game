@@ -577,7 +577,31 @@ canvas.addEventListener('wheel', (e) => { cam.dist = Math.min(22, Math.max(5, ca
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
   // iOS 사파리: 페이지 전체가 확대되지 않게
-  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  // ── 아이폰(사파리)은 '확대 금지' 설정을 무시하고 페이지 전체(메뉴까지)를 확대함 → 터치 단계에서 직접 막음 ──
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+  // 두 손가락 이상: 페이지 확대 대신 게임 지도 확대/축소만 (위 pointer 이벤트가 처리)
+  document.addEventListener('touchstart', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1 || e.target === canvas || (e.target.closest && e.target.closest('#touch'))) e.preventDefault();   // 창 안 스크롤(한 손가락)은 그대로
+  }, { passive: false });
+  // 화면(지도)·조이스틱을 빠르게 두 번 톡톡 → 페이지 확대 안 되게 (버튼은 CSS touch-action: manipulation 으로 막음)
+  let lastTap = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    const onMap = e.target === canvas || (e.target.closest && e.target.closest('#stick'));
+    if (onMap && now - lastTap < 350) e.preventDefault();
+    lastTap = now;
+  }, { passive: false });
+  // 이미 확대돼 버렸으면 원래 크기로 되돌림 (viewport 설정을 다시 넣으면 사파리가 1배로 돌아감)
+  if (window.visualViewport) {
+    const meta = document.querySelector('meta[name=viewport]');
+    const base = meta ? meta.content : '';
+    window.visualViewport.addEventListener('resize', () => {
+      if (!meta || window.visualViewport.scale <= 1.01) return;
+      meta.content = base + ', minimum-scale=1';
+      setTimeout(() => { meta.content = base; }, 300);
+    });
+  }
 }
 
 function collide(pos) {
