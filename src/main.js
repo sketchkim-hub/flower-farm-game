@@ -977,11 +977,11 @@ function newGame() {
   S.market = initMarket(FLOWER_KEYS, 0);
   newDay(false);
   S.weather = 'sun';
-  setTimeout(() => {
-    toast(`🌷 ${S.farmName}에 오신 걸 환영해요, ${S.playerName} 님!`);
-    setTimeout(() => toast('2번 씨앗 → 밭에 심고, 3번 물뿌리개로 물을 주세요'), 2800);
-    setTimeout(() => toast('꽃은 봉오리일 때 5번 가위로 잘라야 최상품 ★★★'), 5600);
-  }, 400);
+}
+// 처음 시작할 때 안내 (이름을 정한 뒤)
+function firstTips() {
+  setTimeout(() => toast('2번 씨앗 → 밭에 심고, 3번 물뿌리개로 물을 주세요'), 2600);
+  setTimeout(() => toast('꽃은 봉오리일 때 5번 가위로 잘라야 최상품 ★★★'), 5400);
 }
 
 // ───────────── 상호작용 (E) ─────────────
@@ -1522,12 +1522,13 @@ function openMarket(tab = marketTab) {
     }).join('')}</div><p class="muted">주문은 매일 아침 들어오고 3일이 지나면 사라져요. 납품하면 경험치 +25. 주문 보상은 시세보다 30% 이상 비쌉니다.</p>
     <p>${adBtn('refreshOrders', '광고 보고 주문 새로 받기')}</p>`;
   }
-  const banner = ads.removeAds ? '' : '<div class="ad-banner">광고 배너 자리 (320×50) · 시장 창에서만 표시</div>';
+  const banner = ads.bannerHtml();
   ads.banner(true);
   openPanel(
     `<h2>🌸 꽃 시장 <small class="muted">양재 화훼공판장 경매</small></h2><div class="row"><span>💰 ${won(S.gold)}</span><span class="muted">${cal.m}월 ${cal.d}일 새벽 경매</span></div>
      <div class="tabs">${tabs.map(([id, l]) => `<button data-tab="${id}" class="${id === tab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}${banner}`,
     (el) => {
+      setTimeout(() => ads.fillBanner(el), 50);
       el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lastSale = null; openMarket(b.dataset.tab); }));
       el.querySelectorAll('[data-sell]').forEach((b) => (b.onclick = () => {
         const g = sellBagItem(b.dataset.sell);
@@ -3598,7 +3599,8 @@ function openHelp() {
     <li><b>소재</b>: 안개꽃(채움꽃)과 유칼립투스(잎, 여러 번 수확)를 꽃다발에 넣으면 값이 올라요.</li>
     <li>판매가는 매일 바뀌는 <b>양재 화훼공판장 경매 시세</b>를 따라요. 졸업식·어버이날·추석·연말엔 값이 오르고, 한여름엔 내려가요. 한꺼번에 많이 팔면 그날 값이 떨어지니 저온 저장고에 나눠 두세요.</li>
     <li>비 오는 날엔 야외 밭에 물이 저절로. 밤 2시가 넘으면 기절해서 체력이 절반만 회복돼요.</li>
-  </ul>`);
+  </ul>
+  <p class="muted" style="text-align:center">📖 <a href="guide.html" target="_blank">플레이 가이드</a> · <a href="flowers.html" target="_blank">절화 도감</a> · <a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a> · <a href="terms.html" target="_blank">이용약관</a> · <a href="contact.html" target="_blank">문의</a></p>`);
 }
 
 // ───────────── 파티클 ─────────────
@@ -3954,6 +3956,7 @@ function openNameDialog(first) {
       saveGame();
       closePanel();
       toast(`🌷 ${S.farmName}의 농부 ${S.playerName} 님, 반가워요!`);
+      if (first) firstTips();
     };
   });
 }

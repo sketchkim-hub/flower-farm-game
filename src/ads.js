@@ -10,7 +10,7 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob, BannerAdPosition } from '@capacitor-community/admob';
 import { TONIC_ICON } from './data.js';
-import { AD_CONFIG } from './adConfig.js';
+import { AD_CONFIG, ADSENSE } from './adConfig.js';
 
 const AD_UNITS = AD_CONFIG;
 
@@ -44,6 +44,35 @@ export function createAds({ getDay, onReward }) {
     try { await A.initialize({ initializeForTesting: AD_CONFIG.testing }); admobReady = true; } catch (e) { console.warn('AdMob init', e); }
   }
   initAdmob();
+
+  // 웹: 애드센스 (게시자 ID가 있을 때만 불러옴). H5 게임 광고는 adBreak() 로 전면·보상형을 요청
+  const webAds = !Capacitor.isNativePlatform() && !!ADSENSE.client;
+  const h5 = webAds && ADSENSE.h5Games;
+  if (webAds) {
+    window.adsbygoogle = window.adsbygoogle || [];
+    window.adBreak = window.adConfig = (o) => window.adsbygoogle.push(o);
+    const sc = document.createElement('script');
+    sc.async = true;
+    sc.crossOrigin = 'anonymous';
+    sc.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE.client}`;
+    if (ADSENSE.test) sc.dataset.adbreakTest = 'on';
+    if (h5) sc.dataset.adFrequencyHint = '120s';
+    document.head.append(sc);
+    if (h5) window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
+  }
+  // H5 게임 광고 한 번: 보상형은 끝까지 봐야 true
+  function h5Break(type, name) {
+    return new Promise((resolve) => {
+      let viewed = false;
+      const o = { type, name, adBreakDone: () => resolve(type === 'reward' ? viewed : true) };
+      if (type === 'reward') {
+        o.beforeReward = (showAdFn) => showAdFn();
+        o.adViewed = () => { viewed = true; };
+        o.adDismissed = () => { viewed = false; };
+      }
+      try { window.adBreak(o); } catch { resolve(false); }
+    });
+  }
 
   function remaining(id) {
     roll();
@@ -93,6 +122,9 @@ export function createAds({ getDay, onReward }) {
         const r = await A.showRewardVideoAd();
         ok = !!r;
       } catch (e) { console.warn('rewarded', e); ok = false; }
+    } else if (h5) {
+      ok = await h5Break('reward', id);
+      if (!ok) noFill();
     } else {
       ok = await demoAd('rewarded', REWARDED[id].label);
     }
@@ -118,9 +150,31 @@ export function createAds({ getDay, onReward }) {
         await A.prepareInterstitial({ adId: AD_UNITS.interstitial, isTesting: AD_CONFIG.testing });
         await A.showInterstitial();
       } catch (e) { console.warn('interstitial', e); }
-    } else {
+    } else if (h5) {
+      await h5Break('next', 'day-change');
+    } else if (!webAds) {
       await demoAd('interstitial');
     }
+  }
+
+  // 실제 광고가 준비되지 않았을 때 (보상은 주지 않음)
+  function noFill() {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = '📺 지금은 볼 수 있는 광고가 없어요. 잠시 뒤에 다시 눌러 주세요';
+    document.getElementById('toasts')?.append(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+  // 웹 배너 (시장 창 아래): 애드센스 광고 단위가 있으면 실제 배너, 없으면 자리 표시 (앱은 AdMob 배너를 따로 띄움)
+  function bannerHtml() {
+    if (st.removeAds) return '';
+    if (admob()) return '';
+    if (webAds && ADSENSE.bannerSlot) return `<div class="ad-banner real"><span class="ad-label">광고</span><ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px" data-ad-client="${ADSENSE.client}" data-ad-slot="${ADSENSE.bannerSlot}"${ADSENSE.test ? ' data-adtest="on"' : ''}></ins></div>`;
+    return webAds ? '' : '<div class="ad-banner">광고 배너 자리 (320×50) · 시장 창에서만 표시</div>';
+  }
+  function fillBanner(root) {
+    const ins = root && root.querySelector('ins.adsbygoogle:not([data-adsbygoogle-status])');
+    if (ins) try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { /* 광고 차단 등 */ }
   }
 
   // 배너: 시장 창 아래쪽에만 (플레이 화면은 가리지 않음)
@@ -134,7 +188,7 @@ export function createAds({ getDay, onReward }) {
   }
 
   return {
-    showRewarded, maybeInterstitial, banner, remaining,
+    showRewarded, maybeInterstitial, banner, remaining, bannerHtml, fillBanner,
     get removeAds() { return st.removeAds; },
     set removeAds(v) { st.removeAds = v; save(); },
     get stats() { return { ...st }; },

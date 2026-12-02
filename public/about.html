@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게임 소개 · 꽃길농장</title>
+<meta name="description" content="꽃길농장은 봉오리일 때 잘라 파는 3D 화훼 절화 농장 게임입니다. 장미·튤립·백합을 키워 양재 화훼공판장 경매 시세로 팔아 보세요.">
+<link rel="canonical" href="https://sketchkim-hub.github.io/flower-farm-game/about.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="꽃길농장">
+<meta property="og:title" content="게임 소개 · 꽃길농장">
+<meta property="og:description" content="꽃길농장은 봉오리일 때 잘라 파는 3D 화훼 절화 농장 게임입니다. 장미·튤립·백합을 키워 양재 화훼공판장 경매 시세로 팔아 보세요.">
+<meta property="og:image" content="https://sketchkim-hub.github.io/flower-farm-game/img/ingame_field.jpg">
+<link rel="stylesheet" href="site.css">
+
+</head>
+<body>
+<header class="top"><a class="logo" href="index.html">🌷 꽃길농장</a>
+<nav><a href="index.html">🎮 게임하기</a><a href="about.html" aria-current="page">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="contact.html">문의</a></nav></header>
+<main>
+
+<h1>꽃길농장은 어떤 게임인가요?</h1>
+<p class="lead">꽃길농장은 꽃을 키워 <b>절화(자른 꽃)</b>로 파는 3D 농장 게임입니다. 씨앗을 심고 물을 주고, 꽃이 <b>봉오리일 때</b> 알맞게 잘라 시장에 내는 실제 화훼 농가의 하루를 작은 디오라마처럼 담았습니다. 웹 브라우저(PC·폰)에서 바로 할 수 있고, 안드로이드 앱으로도 나옵니다.</p>
+<figure><img src="img/ingame_field.jpg" alt="꽃길농장 게임 화면: 꽃밭과 농부" loading="lazy" width="1200"><figcaption>앞마당 꽃밭에서 튤립·장미·거베라가 자라는 모습</figcaption></figure>
+
+<h2>이런 점이 특별해요</h2>
+<ul class="cards">
+<li><b>✂️ 봉오리 수확</b><span>절화는 활짝 핀 뒤가 아니라 봉오리 단계에서 잘라야 꽃병에서 오래 갑니다. 게임도 같아서, 봉오리 때 수확하면 최상품(★★★), 만개하면 값이 떨어지고, 더 두면 시들어 버립니다.</span></li>
+<li><b>📈 경매 시세 경제</b><span>판매가는 양재 화훼공판장의 경매 방식(원/속, 1속 = 10송이)을 본떠 매일 바뀝니다. 졸업식·어버이날·추석·연말에는 값이 오르고 한여름엔 내려가며, 한꺼번에 많이 팔면 그날 값이 떨어집니다.</span></li>
+<li><b>🏡 계절과 시설</b><span>계절마다 키울 수 있는 꽃이 달라집니다. 비닐하우스와 유리온실을 지으면 겨울에도 꽃을 키울 수 있고, 저온 저장고에 넣어 두면 꽃이 천천히 시듭니다.</span></li>
+<li><b>👷 사람과 기계</b><span>일꾼을 고용해 물주기·김매기·수확을 맡길 수 있습니다. 새참을 챙겨 주면 기분이 좋아져 일을 빨리 하고, 관리기를 사면 시든 밭을 한꺼번에 갈아엎습니다.</span></li>
+<li><b>🌀 자연과 함께</b><span>잡초, 서리, 병충해, 고라니·멧돼지, 여름 태풍이 찾아옵니다. 울타리·농약·비닐 터널·온실 보강으로 대비해야 합니다.</span></li>
+<li><b>🏔️ 세 가지 난이도</b><span>편하게 꽃만 키우는 '쉬움'부터, 비닐하우스 1,800만원·관리기 350만원 같은 실제 가격과 시설 노후, 세금까지 담은 '현실' 모드까지 고를 수 있습니다.</span></li>
+</ul>
+
+<figure><img src="img/ingame_greenhouse.jpg" alt="온실 안에서 꽃을 키우는 장면" loading="lazy" width="1200"><figcaption>온실에서는 계절과 상관없이 재배할 수 있습니다</figcaption></figure>
+
+<h2>만든 방법</h2>
+<p>캐릭터·꽃·건물 같은 3D 모델은 모두 블렌더(Blender)의 파이썬 스크립트로 직접 만들었고, 게임은 웹 기술(Three.js)로 브라우저 안에서 돌아갑니다. 배경음악과 효과음은 음원 파일 없이 Web Audio로 실시간 합성하며, 봄·여름·가을·겨울마다 다른 곡이 흐릅니다.</p>
+<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 자세한 내용은 <a href="flowers.html">절화 도감</a>에서 볼 수 있습니다.</p>
+
+<h2>지금 해 보기</h2>
+<p><a class="btn" href="index.html">🌷 꽃길농장 시작하기</a> · 처음이라면 <a href="guide.html">플레이 가이드</a>를 먼저 읽어 보세요.</p>
+
+</main>
+<footer>
+<nav><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<p>© 2026 꽃길농장 · 3D 화훼 절화 농장 게임. 게임 속 경매 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 추정치이며 실제 시세와 다를 수 있습니다.</p>
+</footer>
+</body>
+</html>

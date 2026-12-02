@@ -1,0 +1,242 @@
+// 사이트 안내 페이지 만들기 (애드센스 심사용 콘텐츠 · 정책 페이지)
+// 실행: npm run pages  → public/*.html 생성 (빌드할 때 자동 실행)
+// 문의 이메일·도메인은 site.config.json 에서 바꿉니다.
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { FLOWERS, SEASONS } from '../src/data.js';
+import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
+
+const cfg = existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {};
+const SITE = cfg.siteUrl || 'https://sketchkim-hub.github.io/flower-farm-game/';
+const CONTACT = cfg.contactEmail || '';
+const ISSUES = 'https://github.com/sketchkim-hub/flower-farm-game/issues';
+const UPDATED = cfg.updated || new Date().toISOString().slice(0, 10);
+const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
+
+const NAV = [['index.html', '🎮 게임하기'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['flowers.html', '절화 도감'], ['contact.html', '문의']];
+function page(file, title, desc, body) {
+  const html = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · 꽃길농장</title>
+<meta name="description" content="${desc}">
+<link rel="canonical" href="${SITE}${file}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="꽃길농장">
+<meta property="og:title" content="${title} · 꽃길농장">
+<meta property="og:description" content="${desc}">
+<meta property="og:image" content="${SITE}img/ingame_field.jpg">
+<link rel="stylesheet" href="site.css">
+<!--ADSENSE_HEAD-->
+</head>
+<body>
+<header class="top"><a class="logo" href="index.html">🌷 꽃길농장</a>
+<nav>${NAV.map(([h, l]) => `<a href="${h}"${h === file ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></header>
+<main>
+${body}
+</main>
+<footer>
+<nav><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<p>© ${new Date().getFullYear()} 꽃길농장 · 3D 화훼 절화 농장 게임. 게임 속 경매 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 추정치이며 실제 시세와 다를 수 있습니다.</p>
+</footer>
+</body>
+</html>
+`;
+  // 애드센스 게시자 ID가 있으면 자동 광고 코드를 넣음 (없으면 광고 없음)
+  const head = cfg.adsenseClient ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${cfg.adsenseClient}" crossorigin="anonymous"></script>` : '';
+  writeFileSync(`public/${file}`, html.replace('<!--ADSENSE_HEAD-->', head));
+}
+
+// ── 게임 소개 ──
+page('about.html', '게임 소개', '꽃길농장은 봉오리일 때 잘라 파는 3D 화훼 절화 농장 게임입니다. 장미·튤립·백합을 키워 양재 화훼공판장 경매 시세로 팔아 보세요.', `
+<h1>꽃길농장은 어떤 게임인가요?</h1>
+<p class="lead">꽃길농장은 꽃을 키워 <b>절화(자른 꽃)</b>로 파는 3D 농장 게임입니다. 씨앗을 심고 물을 주고, 꽃이 <b>봉오리일 때</b> 알맞게 잘라 시장에 내는 실제 화훼 농가의 하루를 작은 디오라마처럼 담았습니다. 웹 브라우저(PC·폰)에서 바로 할 수 있고, 안드로이드 앱으로도 나옵니다.</p>
+<figure><img src="img/ingame_field.jpg" alt="꽃길농장 게임 화면: 꽃밭과 농부" loading="lazy" width="1200"><figcaption>앞마당 꽃밭에서 튤립·장미·거베라가 자라는 모습</figcaption></figure>
+
+<h2>이런 점이 특별해요</h2>
+<ul class="cards">
+<li><b>✂️ 봉오리 수확</b><span>절화는 활짝 핀 뒤가 아니라 봉오리 단계에서 잘라야 꽃병에서 오래 갑니다. 게임도 같아서, 봉오리 때 수확하면 최상품(★★★), 만개하면 값이 떨어지고, 더 두면 시들어 버립니다.</span></li>
+<li><b>📈 경매 시세 경제</b><span>판매가는 양재 화훼공판장의 경매 방식(원/속, 1속 = 10송이)을 본떠 매일 바뀝니다. 졸업식·어버이날·추석·연말에는 값이 오르고 한여름엔 내려가며, 한꺼번에 많이 팔면 그날 값이 떨어집니다.</span></li>
+<li><b>🏡 계절과 시설</b><span>계절마다 키울 수 있는 꽃이 달라집니다. 비닐하우스와 유리온실을 지으면 겨울에도 꽃을 키울 수 있고, 저온 저장고에 넣어 두면 꽃이 천천히 시듭니다.</span></li>
+<li><b>👷 사람과 기계</b><span>일꾼을 고용해 물주기·김매기·수확을 맡길 수 있습니다. 새참을 챙겨 주면 기분이 좋아져 일을 빨리 하고, 관리기를 사면 시든 밭을 한꺼번에 갈아엎습니다.</span></li>
+<li><b>🌀 자연과 함께</b><span>잡초, 서리, 병충해, 고라니·멧돼지, 여름 태풍이 찾아옵니다. 울타리·농약·비닐 터널·온실 보강으로 대비해야 합니다.</span></li>
+<li><b>🏔️ 세 가지 난이도</b><span>편하게 꽃만 키우는 '쉬움'부터, 비닐하우스 1,800만원·관리기 350만원 같은 실제 가격과 시설 노후, 세금까지 담은 '현실' 모드까지 고를 수 있습니다.</span></li>
+</ul>
+
+<figure><img src="img/ingame_greenhouse.jpg" alt="온실 안에서 꽃을 키우는 장면" loading="lazy" width="1200"><figcaption>온실에서는 계절과 상관없이 재배할 수 있습니다</figcaption></figure>
+
+<h2>만든 방법</h2>
+<p>캐릭터·꽃·건물 같은 3D 모델은 모두 블렌더(Blender)의 파이썬 스크립트로 직접 만들었고, 게임은 웹 기술(Three.js)로 브라우저 안에서 돌아갑니다. 배경음악과 효과음은 음원 파일 없이 Web Audio로 실시간 합성하며, 봄·여름·가을·겨울마다 다른 곡이 흐릅니다.</p>
+<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 자세한 내용은 <a href="flowers.html">절화 도감</a>에서 볼 수 있습니다.</p>
+
+<h2>지금 해 보기</h2>
+<p><a class="btn" href="index.html">🌷 꽃길농장 시작하기</a> · 처음이라면 <a href="guide.html">플레이 가이드</a>를 먼저 읽어 보세요.</p>
+`);
+
+// ── 플레이 가이드 ──
+page('guide.html', '플레이 가이드', '꽃길농장 플레이 방법: 조작법, 씨앗 심기부터 봉오리 수확, 경매 판매, 온실·저장고, 일꾼과 새참, 난이도별 운영 요령까지.', `
+<h1>꽃길농장 플레이 가이드</h1>
+<p class="lead">처음 시작하는 분을 위한 안내입니다. 하루의 흐름을 따라가며 조작법과 요령을 정리했습니다.</p>
+<nav class="toc"><a href="#controls">조작법</a><a href="#day1">첫날 해야 할 일</a><a href="#harvest">수확 타이밍</a><a href="#sell">판매와 시세</a><a href="#facility">시설</a><a href="#people">일꾼과 새참</a><a href="#risk">자연재해 대비</a><a href="#mode">난이도별 요령</a></nav>
+
+<h2 id="controls">조작법</h2>
+<table><tr><th>동작</th><th>PC (키보드)</th><th>폰</th></tr>
+<tr><td>이동</td><td>WASD / 방향키</td><td>왼쪽 조이스틱</td></tr>
+<tr><td>도구 사용</td><td>Space</td><td>'사용' 버튼</td></tr>
+<tr><td>도구 고르기</td><td>1 괭이 · 2 씨앗(한 번 더 누르면 다른 씨앗) · 3 물뿌리개 · 4 비료 · 5 가위 · 6 호미</td><td>아래 도구 칸 누르기</td></tr>
+<tr><td>시장·저장고·집</td><td>E (저장고 앞 F 모두 넣기 · G 모두 꺼내기)</td><td>'E' 버튼</td></tr>
+<tr><td>카메라</td><td>마우스 드래그·휠, 또는 <code>,</code> <code>.</code> 돌리기 · <code>-</code> <code>=</code> 확대/축소</td><td>한 손가락으로 밀어 돌리기 · 두 손가락 벌리기/모으기</td></tr>
+<tr><td>창 다루기</td><td>↑↓ 고르기 · Enter 누르기 · ←→ 탭 · Esc 닫기</td><td>누르기</td></tr></table>
+<p>오른쪽의 <b>🔔 할 일</b> 목록에 지금 필요한 일이 급한 순서로 뜹니다. 항목을 누르면 해당 칸을 보여 주고 농부가 그 앞까지 걸어가 알맞은 도구를 듭니다.</p>
+
+<h2 id="day1">첫날 해야 할 일</h2>
+<ol>
+<li><b>괭이(1)로 밭 갈기</b> — 앞마당 잔디 칸을 갈아 흙으로 만듭니다. 처음 6칸은 이미 갈려 있습니다.</li>
+<li><b>씨앗(2) 심기</b> — 지금 계절이 제철인 꽃을 고르세요. 봄에는 튤립·장미·거베라·카네이션·안개꽃이 잘 자랍니다.</li>
+<li><b>물뿌리개(3)로 물 주기</b> — 꽃은 물을 준 날 밤에만 한 단계 자랍니다. 물통이 비면 우물이나 연못에서 E로 채웁니다.</li>
+<li><b>집에서 잠자기</b> — 밤이 되면 집 문 앞에서 E를 눌러 잡니다. 새벽 2시가 넘도록 안 자면 기절해 체력이 절반만 찹니다.</li>
+</ol>
+
+<h2 id="harvest">수확 타이밍이 전부입니다</h2>
+<p>꽃은 <b>새싹 → 생장 → 봉오리 → 만개 → 시듦</b>으로 자랍니다. 봉오리가 되면 노란 테두리와 함께 '수확 적기'가 뜹니다. 이때 가위(5)로 자르면 최상품 ★★★이고, 물을 거른 날이 있었다면 ★★입니다. 봉오리는 다음 날 만개하고, 그다음 날에는 시들어 죽기 때문에 하루 이틀 안에 수확해야 합니다.</p>
+<p>실제 화훼 농가도 같은 이유로 새벽에 봉오리 꽃을 자릅니다. 봉오리로 출하한 꽃은 꽃집과 소비자의 꽃병에서 피어나며 훨씬 오래 갑니다.</p>
+<ul>
+<li><b>비료(4)</b>: 한 칸에 뿌리면 그 칸 수확량이 2속 늘어납니다.</li>
+<li><b>영양제(7)</b>: 한 칸의 성장을 하루 앞당깁니다. 주문 마감이 급할 때 좋습니다.</li>
+<li><b>잡초</b>: 잡초가 난 칸은 그날 밤 자라지 않습니다. 호미(6)로 뽑으세요.</li>
+</ul>
+
+<h2 id="sell">판매와 시세</h2>
+<p>수확한 꽃은 가방(운반 도구)에 담기고, 꽃 시장에서 그날 경매 시세로 팝니다. 단위는 <b>속(10송이)</b>입니다. 등급(특·상·보)과 선도(신선도)에 따라 값이 달라지고, 가방 속 꽃은 하루에 선도가 크게 떨어집니다.</p>
+<ul>
+<li><b>저온 저장고</b>에 넣어 두면 선도가 천천히 떨어집니다. 값이 오를 날을 기다렸다 팔 수 있습니다.</li>
+<li>같은 꽃을 한꺼번에 많이 팔면 그날 시세가 내려갑니다. 여러 품종을 나눠 키우는 것이 유리합니다.</li>
+<li><b>주문</b>: 꽃집·웨딩홀이 정해진 꽃과 등급을 주문합니다. 시세보다 비싸게 사 가지만 3일 안에 납품해야 합니다.</li>
+<li><b>꽃다발</b>: 서로 다른 꽃 3종을 1속씩 묶으면 1만~5만원짜리 꽃다발이 됩니다. 안개꽃 같은 채움꽃과 유칼립투스 잎을 넣으면 더 비쌉니다.</li>
+</ul>
+
+<h2 id="facility">시설: 온실 · 저장고 · 물탱크 · 관리기</h2>
+<p>레벨이 오르면 스킬 창(K)의 '농장 확장'에서 밭을 넓히고 시설을 짓습니다. 온실은 계절과 상관없이 키울 수 있어 제철이 아닌 비싼 꽃을 낼 수 있고, 물탱크를 달면 온실에 매일 아침 자동으로 물이 들어갑니다. 관리기는 시든 밭과 잡초를 한꺼번에 정리합니다.</p>
+<p>중급·현실 모드에서는 시설이 날마다 낡습니다. 상태가 60% 아래로 떨어지면 밤사이 고장 날 수 있으니, 시장의 '시설' 탭에서 미리 정비하거나 수리 일꾼을 고용하세요.</p>
+
+<h2 id="people">일꾼과 새참</h2>
+<p>시장의 '일꾼' 탭에서 물주기·김매기·수확·비료·영양제·수리 일꾼을 고용할 수 있습니다. 일꾼은 낮 동안 할 일이 있는 칸을 찾아가 직접 일하고, 품값은 매일 아침 나갑니다. 일꾼마다 기분이 있어 매일 조금씩 떨어지는데, 하루 한 번 <b>새참</b>(국수·떡·막걸리·커피)을 내면 기분이 좋아져 일 속도가 빨라집니다. 기분이 바닥이면 그만두기도 합니다.</p>
+
+<h2 id="risk">자연재해 대비</h2>
+<table><tr><th>위험</th><th>피해</th><th>대비</th></tr>
+<tr><td>❄️ 겨울 서리</td><td>비닐 없는 노지 꽃이 얼어 죽음</td><td>구역별 비닐 터널, 온실 재배</td></tr>
+<tr><td>🦌 고라니 · 🐗 멧돼지</td><td>밤에 노지 꽃을 뜯어 먹거나 파헤침</td><td>나무·전기 울타리, 낮에 다가가 쫓기</td></tr>
+<tr><td>🦗 메뚜기 · 🦠 병충해</td><td>성장 지연, 옆 칸으로 번지며 죽음</td><td>농약(9), 시든 꽃 바로 치우기</td></tr>
+<tr><td>🌀 여름 태풍</td><td>온실 파손, 키 큰 꽃 쓰러짐</td><td>온실 골조 보강, 예보가 뜨면 미리 수확</td></tr></table>
+
+<h2 id="mode">난이도별 요령</h2>
+<ul>
+<li><b>🌱 쉬움</b>: 세금·습격·고장이 없습니다. 꽃 키우기와 시세 읽기에 집중하세요.</li>
+<li><b>🔥 중급</b>: 계절마다 세금, 달마다 기름값·전기료가 나갑니다. 울타리를 먼저 치고, 돈을 조금 남겨 두세요.</li>
+<li><b>🏔️ 현실</b>: 비닐하우스 1,800만원, 유리온실 5,000만원, 일꾼 일당 9만~15만원 등 실제 가격입니다. 처음에는 노지에서 제철 꽃을 여러 품종으로 나눠 키우고, 저장고로 출하 시기를 조절해 자금을 모은 뒤 온실에 투자하세요. 겨울 난방비도 계산에 넣어야 합니다.</li>
+</ul>
+<p><a class="btn" href="index.html">🌷 게임 시작하기</a></p>
+`);
+
+// ── 절화 도감 ──
+const KIND = { flower: '절화', filler: '소재(채움꽃)', foliage: '소재(절엽)', wild: '들꽃', grass: '소재(갈대·억새)' };
+const peak = (k) => { const s = SEASONAL[k]; if (!s) return ''; const mx = Math.max(...s); return s.map((v, i) => (v === mx ? `${i + 1}월` : '')).filter(Boolean).join('·'); };
+const low = (k) => { const s = SEASONAL[k]; if (!s) return ''; const mn = Math.min(...s); return s.map((v, i) => (v === mn ? `${i + 1}월` : '')).filter(Boolean).join('·'); };
+const items = Object.entries(FLOWERS);
+page('flowers.html', '절화 도감', '꽃길농장 절화 도감: 장미·튤립·백합·국화·거베라·카네이션·리시안셔스·안개꽃·유칼립투스의 제철, 수확 적기, 경매 시세 경향.', `
+<h1>절화 도감</h1>
+<p class="lead">게임에 나오는 꽃과 소재의 제철, 재배 기간, 수확 적기, 경매 시세 경향을 정리했습니다. 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 <b>게임용 추정치</b>(특 등급, 1속 = 10송이 기준)입니다.</p>
+<figure><img src="img/sheet_flowers.jpg" alt="꽃 품종별 성장 단계" loading="lazy" width="1200"><figcaption>왼쪽부터 새싹 → 생장 → 봉오리(수확 적기) → 만개</figcaption></figure>
+<div class="flowers">
+${items.map(([k, f]) => `<article class="flower" id="${k}">
+<h2>${f.icon} ${f.name} <small>${KIND[f.kind] || ''}</small></h2>
+<dl>
+<dt>제철</dt><dd>${(f.seasons || []).map((s) => SEASONS[s]).join('·') || '연중'}</dd>
+${f.days ? `<dt>봉오리까지</dt><dd>${f.days}일${f.regrow ? ` (이후 ${f.regrow}일마다 다시 수확)` : ''}</dd>` : ''}
+${MARKET_REF[k] ? `<dt>기준 시세</dt><dd>${won(MARKET_REF[k])}/속</dd>` : ''}
+${peak(k) && MARKET_REF[k] && new Set(SEASONAL[k]).size > 1 ? `<dt>비싼 달 · 싼 달</dt><dd>${peak(k)} · ${low(k)}</dd>` : ''}
+${f.seed ? `<dt>씨앗(한 칸)</dt><dd>${won(f.seed)}</dd>` : ''}
+</dl>
+<p>${f.tip || ''}</p>
+</article>`).join('\n')}
+</div>
+<h2>꽃 소비가 늘어나는 때</h2>
+<table><tr><th>행사</th><th>시기</th><th>값이 오르는 꽃</th></tr>
+${EVENTS.map((e) => `<tr><td>${e.name}</td><td>${e.m}월 ${e.from}~${e.to}일</td><td>${Object.entries(e.boost).map(([k, v]) => `${FLOWERS[k] ? FLOWERS[k].name : k} ×${v}`).join(', ')}</td></tr>`).join('\n')}
+</table>
+<h2>절화를 오래 보는 법 (실제 생활 팁)</h2>
+<ul>
+<li>줄기 끝을 물속에서 사선으로 잘라 물올림을 좋게 합니다.</li>
+<li>물에 잠기는 잎은 떼어 내 물이 썩지 않게 합니다.</li>
+<li>물은 이틀에 한 번 갈고, 그때마다 줄기 끝을 조금씩 다시 자릅니다.</li>
+<li>직사광선·에어컨 바람·과일(에틸렌 가스) 옆을 피하면 더 오래 갑니다.</li>
+</ul>
+`);
+
+// ── 개인정보처리방침 ──
+page('privacy.html', '개인정보처리방침', '꽃길농장 개인정보처리방침: 게임 저장 정보, Google 광고(AdSense·AdMob)와 쿠키, 이용자의 선택권.', `
+<h1>개인정보처리방침</h1>
+<p>시행일: ${UPDATED}</p>
+<p>꽃길농장(이하 "게임")은 이용자의 개인정보를 소중히 다룹니다. 이 방침은 웹사이트와 안드로이드 앱에서 게임이 어떤 정보를 어떻게 다루는지 설명합니다.</p>
+<h2>1. 게임이 직접 수집하는 정보</h2>
+<p>게임은 회원가입이 없으며, 이름·연락처·위치 같은 개인정보를 게임 운영자의 서버로 보내거나 저장하지 않습니다. 진행 상황(농장 이름, 캐릭터 이름, 진행 기록, 소리 설정)은 이용자 기기 안의 브라우저 저장소(localStorage) 또는 앱 저장소에만 저장되며, 이용자가 직접 '저장 코드'를 복사해 옮기지 않는 한 기기 밖으로 나가지 않습니다. 게임 안의 '로그아웃'은 진행을 저장하고 첫 화면으로 돌아가는 기능입니다.</p>
+<h2>2. 광고와 쿠키</h2>
+<p>웹사이트에는 Google AdSense 광고가, 안드로이드 앱에는 Google AdMob 광고가 표시될 수 있습니다. Google을 비롯한 제3자 광고 사업자는 쿠키, 웹 비컨, 광고 식별자(Android 광고 ID) 등을 사용해 이용자가 이 사이트와 다른 사이트를 방문한 기록을 바탕으로 광고를 게재하고 성과를 측정할 수 있습니다.</p>
+<ul>
+<li>Google의 광고 쿠키 사용에 대한 설명: <a href="https://policies.google.com/technologies/ads" rel="nofollow">https://policies.google.com/technologies/ads</a></li>
+<li>Google이 파트너 사이트·앱의 정보를 사용하는 방법: <a href="https://policies.google.com/technologies/partner-sites" rel="nofollow">https://policies.google.com/technologies/partner-sites</a></li>
+<li>맞춤 광고 끄기: <a href="https://adssettings.google.com" rel="nofollow">Google 광고 설정</a> 또는 <a href="https://www.aboutads.info/choices" rel="nofollow">www.aboutads.info</a>에서 제3자 광고 쿠키를 거부할 수 있습니다. 안드로이드 기기에서는 설정 → Google → 광고에서 광고 ID를 재설정하거나 삭제할 수 있습니다.</li>
+<li>유럽경제지역(EEA)·영국·스위스 이용자에게는 광고 쿠키 사용 전에 동의를 묻는 창이 표시되며, 언제든 선택을 바꿀 수 있습니다.</li>
+</ul>
+<p>보상형 광고는 이용자가 버튼을 눌러 원할 때만 재생되며, 광고를 보지 않아도 게임을 끝까지 할 수 있습니다.</p>
+<h2>3. 아동</h2>
+<p>게임은 만 13세 미만 아동의 개인정보를 의도적으로 수집하지 않으며, 아동을 대상으로 맞춤 광고를 의도적으로 제공하지 않습니다.</p>
+<h2>4. 정보의 삭제</h2>
+<p>게임 안의 '💾 저장 → 새 농장 시작하기'로 자동 저장을 지우거나, 앱을 삭제(또는 브라우저의 사이트 데이터 삭제)하면 기기에 저장된 게임 정보가 모두 지워집니다.</p>
+<h2>5. 방침의 변경</h2>
+<p>이 방침이 바뀌면 이 페이지에 시행일과 함께 알립니다.</p>
+<h2>6. 문의</h2>
+<p>개인정보와 관련한 문의는 <a href="contact.html">문의 페이지</a>의 방법으로 남겨 주세요.</p>
+`);
+
+// ── 이용약관 ──
+page('terms.html', '이용약관', '꽃길농장 이용약관: 서비스 이용, 게임 내 재화와 광고, 저장 정보, 책임의 한계.', `
+<h1>이용약관</h1>
+<p>시행일: ${UPDATED}</p>
+<h2>1. 목적</h2>
+<p>이 약관은 꽃길농장(이하 "게임")의 웹사이트와 앱을 이용하는 조건을 정합니다. 게임을 이용하면 이 약관에 동의한 것으로 봅니다.</p>
+<h2>2. 서비스</h2>
+<p>게임은 무료로 제공되며, 광고가 표시될 수 있습니다. 운영자는 게임의 내용(규칙, 가격, 기능)을 개선하기 위해 예고 없이 바꿀 수 있습니다.</p>
+<h2>3. 게임 속 돈과 시세</h2>
+<p>게임 속 원화 금액, 경매 시세, 시설 가격은 게임을 위한 가상의 값이며 현금으로 바꿀 수 없습니다. 시세는 실제 공개 자료의 경향을 참고한 추정치로, 실제 거래나 투자 판단의 근거로 쓰면 안 됩니다.</p>
+<h2>4. 저장 정보</h2>
+<p>진행 상황은 이용자의 기기에 저장됩니다. 기기 교체, 브라우저 데이터 삭제, 앱 삭제로 저장이 사라질 수 있으니 '저장 코드'로 보관해 두기를 권합니다. 운영자는 기기에서 사라진 저장을 되살릴 수 없습니다.</p>
+<h2>5. 금지 행위</h2>
+<p>광고를 부정하게 클릭하거나 자동으로 재생시키는 행위, 게임을 변조해 다른 이용자나 광고 사업자에게 피해를 주는 행위를 금지합니다.</p>
+<h2>6. 책임의 한계</h2>
+<p>게임은 있는 그대로 제공되며, 운영자는 게임 이용으로 생긴 간접적인 손해에 대해 법이 허용하는 범위에서 책임지지 않습니다.</p>
+<h2>7. 문의</h2>
+<p><a href="contact.html">문의 페이지</a>를 이용해 주세요.</p>
+`);
+
+// ── 문의 ──
+page('contact.html', '문의', '꽃길농장 문의: 버그 제보, 제안, 개인정보 관련 문의 방법.', `
+<h1>문의</h1>
+<p>버그 제보, 게임에 바라는 점, 개인정보·광고 관련 문의를 받습니다.</p>
+<ul>
+${CONTACT ? `<li>이메일: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : ''}
+<li>GitHub 이슈: <a href="${ISSUES}">${ISSUES}</a> (GitHub 계정이 필요합니다)</li>
+</ul>
+<h2>버그를 알려 주실 때</h2>
+<ul><li>사용한 기기와 브라우저(예: 아이폰 사파리, 안드로이드 앱, PC 크롬)</li><li>어떤 화면에서 무엇을 했는지</li><li>가능하면 화면 캡처</li></ul>
+<p>게임 안의 도움말(H)에도 조작법과 요령이 정리되어 있습니다. <a href="guide.html">플레이 가이드</a>도 참고해 주세요.</p>
+`);
+
+// 사이트맵
+const pages = ['', 'about.html', 'guide.html', 'flowers.html', 'privacy.html', 'terms.html', 'contact.html'];
+writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync('public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
+// ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
+if (cfg.adsenseClient) writeFileSync('public/ads.txt', `google.com, ${cfg.adsenseClient.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
+console.log('pages written:', pages.length - 1);
