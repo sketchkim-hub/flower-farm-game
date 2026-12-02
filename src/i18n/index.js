@@ -6,7 +6,7 @@ const DICT = { en };
 const KEY = 'flowerfarm-lang';
 export const lang = (() => {
   try { const v = localStorage.getItem(KEY); if (v && LANGS[v]) return v; } catch { /* 저장소 없음 */ }
-  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'ko';
+  const nav = typeof navigator === 'undefined' ? 'ko' : (navigator.languages && navigator.languages[0]) || navigator.language || 'ko';   // 빌드 스크립트(Node)에서는 한국어
   return nav.toLowerCase().startsWith('ko') ? 'ko' : 'en';
 })();
 export function setLang(l) {
