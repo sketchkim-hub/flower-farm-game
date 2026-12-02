@@ -2339,22 +2339,29 @@ const workerVis = {};
 function refreshWorkers() {
   for (const id of Object.keys(WAGES)) {
     if (S.workers[id] && !workerVis[id]) {
-      const o = farmer.clone(true);
-      o.traverse((m) => {   // 옷 색만 바꿔서 구별
-        if (!m.isMesh) return;
-        m.material = m.material.clone();
-        const n = m.material.name || '';
-        if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66' }[id]);
-        if (n.startsWith('band')) m.material.color.set('#ffffff');
-      });
-      o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
-      o.traverse((c) => { if (c.name === 'Basket' || (c.parent && c.parent.name === 'ArmL' && !c.isMesh && c !== o)) c.visible = false; });   // 농부가 든 운반 도구는 빼고
+      // 일꾼마다 따로 디자인한 모델 (farmer.glb 의 Worker_<id>), 없으면(예전 파일) 농부를 복제해 앞치마 색만 바꿈
+      const proto = assets.farmer.getObjectByName(`Worker_${id}`);
+      const o = proto ? proto.clone(true) : farmer.clone(true);
+      if (!proto) {
+        o.traverse((m) => {
+          if (!m.isMesh) return;
+          m.material = m.material.clone();
+          const n = m.material.name || '';
+          if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66' }[id]);
+          if (n.startsWith('band')) m.material.color.set('#ffffff');
+        });
+        o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
+        o.traverse((c) => { if (c.name === 'Basket' || (c.parent && c.parent.name === 'ArmL' && !c.isMesh && c !== o)) c.visible = false; });   // 농부가 든 운반 도구는 빼고
+      }
+      o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      // 관절: 농부는 LegL…, 일꾼 모델은 <id>_LegL… (이름 끝으로 찾음)
+      const joint = (jn) => o.getObjectByName(jn) || (() => { let f = null; o.traverse((c) => { if (!f && c.name.endsWith('_' + jn)) f = c; }); return f; })();
       const tag = textSprite(`${WAGES[id].icon} ${WORKER_NAMES[id]}`, { w: 1.4 });
       tag.position.set(0, 2.25, 0);
       o.add(tag);
       o.position.set(FIELD.x + Math.random() * 6, 0, FIELD.z + 5.5);
       scene.add(o);
-      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, carry: [], j: { L: o.getObjectByName('LegL'), R: o.getObjectByName('LegR'), AL: o.getObjectByName('ArmL'), AR: o.getObjectByName('ArmR'), B: o.getObjectByName('Body') } };
+      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, carry: [], j: { L: joint('LegL'), R: joint('LegR'), AL: joint('ArmL'), AR: joint('ArmR'), B: joint('Body') } };
       o.rotation.set(0, 0, 0);
       if (id === 'harvest') setupHarvestProp(workerVis[id]);
     } else if (!S.workers[id] && workerVis[id]) {
@@ -2454,7 +2461,7 @@ function workerDo(id, p, i, w) {
   refreshPlot(i);
 }
 function updateWorkers(dt) {
-  if (panelOpen) return;
+  if (panelOpen || window.__freezeWorkers) return;   // __freezeWorkers: 스냅샷 촬영용
   const daytime = S.minutes >= 6 * 60 && S.minutes < 20 * 60;
   const claimed = new Set(Object.entries(workerVis).filter(([id]) => id !== 'repair').map(([, w]) => w.task).filter((t) => t !== null && t !== undefined));
   for (const [id, w] of Object.entries(workerVis)) {

@@ -214,6 +214,143 @@ def build_farmer():
     ball("HatFlowerC", 0.025, (0.215, -0.09, 1.72), M("pollen", "#F6C445"), parent=head)
     return root
 
+
+# ───────────────────────── 일꾼 6명: 같은 관절 구조, 다른 사람 ─────────────────────────
+# 관절 노드 이름: <id>_LegL / _LegR / _ArmL / _ArmR / _Head / _Body  (게임에서 이름 끝으로 찾아 걷기·일하기 동작을 줌)
+WORKER_LOOKS = {
+    # 철수 (물주기): 30대 남자, 남색 야구모자, 하늘색 셔츠, 청바지, 노란 장화, 키가 큼
+    "water":   dict(height=1.06, girth=1.0, skin="#EBBE96", hair="#2B211C", hairstyle="short", hat="cap", hat_c="#2F4A7A",
+                    shirt="#8EC5E8", pants="#3B4F73", boots="#F2C230", extra=()),
+    # 영희 (김매기): 할머니, 흰 수건 두건, 회색 쪽머리, 보라 조끼, 분홍 꽃무늬 몸빼, 키가 작음
+    "weed":    dict(height=0.9, girth=1.05, skin="#E8B48C", hair="#B8B4AE", hairstyle="bun", hat="towel", hat_c="#F6F3EC",
+                    shirt="#B79AD6", pants="#F08BAA", boots="#6B5A4E", extra=("vest", "dots")),
+    # 민수 (수확): 20대 청년, 올리브 벙거지, 빨간 체크 셔츠, 베이지 바지, 캔버스 앞치마
+    "harvest": dict(height=1.02, girth=0.95, skin="#F0C39E", hair="#3A2A20", hairstyle="short", hat="bucket", hat_c="#7C8A4A",
+                    shirt="#C9453D", pants="#C8B48C", boots="#7A4E2D", extra=("plaid", "apron")),
+    # 지수 (영양제): 20대 여자, 초록 반다나, 갈색 포니테일, 민트 셔츠, 연두 멜빵바지
+    "tonic":   dict(height=0.97, girth=0.92, skin="#F5CBA7", hair="#6B4226", hairstyle="ponytail", hat="bandana", hat_c="#3E9B52",
+                    shirt="#D7F2E3", pants="#9BD36A", boots="#F4F1EA", extra=("overalls",)),
+    # 보람 (비료): 듬직한 아저씨, 농립모, 콧수염, 주황 형광 조끼, 회색 바지, 검은 장화
+    "fert":    dict(height=1.0, girth=1.22, skin="#D9A57E", hair="#1E1A18", hairstyle="short", hat="farmhat", hat_c="#D8B66A",
+                    shirt="#6E7F5A", pants="#6D6F73", boots="#2A2A2C", extra=("mustache", "safety_vest")),
+    # 대성 (수리): 큰 체격, 노란 안전모, 안경, 수염, 회청색 작업복, 공구 벨트
+    "repair":  dict(height=1.1, girth=1.12, skin="#E2AE88", hair="#2E2622", hairstyle="short", hat="hardhat", hat_c="#F4C21C",
+                    shirt="#5C7891", pants="#5C7891", boots="#3B3B3D", extra=("glasses", "beard", "toolbelt")),
+}
+
+def build_worker(wid, L):
+    n = lambda part: f"{wid}_{part}"
+    mat = lambda part, c, r=0.8: M(f"w_{wid}_{part}", c, r)
+    skin, hair, shirt, pants, boots = mat("skin", L["skin"]), mat("hair", L["hair"]), mat("shirt", L["shirt"]), mat("pants", L["pants"]), mat("boots", L["boots"], 0.6)
+    hatm = mat("hat", L["hat_c"], 0.6)
+    g = L["girth"]
+    root = empty(f"Worker_{wid}")
+    body = empty(n("Body"), (0, 0, 0.78), root)
+    for side, x in (("L", 0.11 * g), ("R", -0.11 * g)):
+        leg = cyl(n(f"Leg{side}"), 0.078 * g, 0.5, (x, 0, 0.48), pants, parent=root)
+        pivot_mesh(leg, (x, 0, 0.74))
+        cyl(n(f"Boot{side}"), 0.088 * g, 0.2 if L["boots"] in ("#F2C230", "#2A2A2C") else 0.14, (x, 0, 0.13), boots, parent=leg)
+        box(n(f"Toe{side}"), (0.15, 0.2, 0.08), (x, -0.05, 0.04), boots, parent=leg)
+        if "dots" in L["extra"]:   # 몸빼 꽃무늬 점
+            for k in range(4):
+                ball(n("dot"), 0.018, (x + (0.05 if k % 2 else -0.05), -0.075 * g, 0.36 + k * 0.08), mat("dot", "#FFFFFF"), scl=(1, 0.4, 1), parent=leg)
+    cyl(n("Torso"), 0.2 * g, 0.42, (0, 0, 0.98), shirt, parent=body, verts=10, r2=0.17 * g)
+    cyl(n("Hips"), 0.21 * g, 0.14, (0, 0, 0.78), pants, parent=body, verts=10)
+    ex = L["extra"]
+    if "plaid" in ex:   # 체크 무늬 줄
+        for z in (0.88, 0.98, 1.08):
+            cyl(n("plaid"), 0.203 * g, 0.025, (0, 0, z), mat("plaid", "#5A1E1E"), parent=body, verts=10)
+        for a in range(0, 360, 60):
+            r = math.radians(a)
+            box(n("plaidv"), (0.02, 0.02, 0.4), (math.sin(r) * 0.19 * g, -math.cos(r) * 0.19 * g, 0.98), mat("plaid", "#5A1E1E"), rot=(0, 0, r), parent=body)
+    if "apron" in ex:
+        box(n("Apron"), (0.32 * g, 0.04, 0.42), (0, -0.2 * g, 0.84), mat("apron", "#D9C9A3"), parent=body)
+        box(n("Pocket"), (0.2, 0.02, 0.1), (0, -0.225 * g, 0.76), mat("apron2", "#B8A57E"), parent=body)
+    if "overalls" in ex:
+        box(n("Bib"), (0.28 * g, 0.04, 0.26), (0, -0.19 * g, 0.98), pants, parent=body)
+        for s in (1, -1):
+            box(n("Strap"), (0.045, 0.02, 0.3), (s * 0.1, -0.17 * g, 1.1), pants, rot=(0.15, 0, 0), parent=body)
+            ball(n("Button"), 0.018, (s * 0.1, -0.21 * g, 1.04), mat("btn", "#E8D27A", 0.3), parent=body)
+    if "vest" in ex:
+        for s in (1, -1):
+            box(n("Vest"), (0.17 * g, 0.42 * g, 0.4), (s * 0.1 * g, 0, 0.98), mat("vest", "#6A4C8C"), parent=body)
+    if "safety_vest" in ex:
+        for s in (1, -1):
+            box(n("SVest"), (0.17 * g, 0.42 * g, 0.42), (s * 0.1 * g, 0.0, 0.97), mat("svest", "#FF8A1E", 0.5), parent=body)
+        cyl(n("Reflect"), 0.215 * g, 0.04, (0, 0, 0.92), mat("reflect", "#E8F0F2", 0.2, ), parent=body, verts=10)
+    if "toolbelt" in ex:
+        cyl(n("Belt"), 0.225 * g, 0.06, (0, 0, 0.8), mat("belt", "#5A3A22"), parent=body, verts=10)
+        box(n("Pouch"), (0.1, 0.08, 0.12), (0.17 * g, -0.12 * g, 0.74), mat("belt", "#5A3A22"), parent=body)
+        cyl(n("Wrench"), 0.015, 0.2, (-0.18 * g, -0.12 * g, 0.74), mat("steel", "#C8CDD2", 0.3), parent=body, verts=6)
+        cyl(n("Hammer"), 0.04, 0.09, (-0.18 * g, -0.12 * g, 0.86), mat("steel", "#C8CDD2", 0.3), rot=(0, math.pi / 2, 0), parent=body, verts=6)
+    for side, x in (("L", 0.25 * g), ("R", -0.25 * g)):
+        arm = cyl(n(f"Arm{side}"), 0.062 * g, 0.4, (x, 0, 0.97), shirt, parent=body)
+        pivot_mesh(arm, (x, 0, 1.15))
+        ball(n(f"Hand{side}"), 0.066 * g, (x, 0, 0.75), skin, parent=arm)
+        if "safety_vest" in ex or "vest" in ex:
+            pass
+    head = empty(n("Head"), (0, 0, 1.2), body)
+    cyl(n("Neck"), 0.065 * g, 0.08, (0, 0, 1.22), skin, parent=head)
+    ball(n("Face"), 0.24, (0, 0, 1.45), skin, scl=(1, 0.95, 1.0), parent=head, sub=2, smooth=True)
+    hs = L["hairstyle"]
+    if hs == "short":
+        ball(n("Hair"), 0.25, (0, 0.075, 1.56), hair, scl=(1.0, 0.92, 0.72), parent=head, sub=2, smooth=True)   # 뒤·위로 올려 눈을 가리지 않게
+    elif hs == "bun":
+        ball(n("Hair"), 0.25, (0, 0.04, 1.5), hair, scl=(1.02, 0.96, 0.9), parent=head, sub=2, smooth=True)
+        ball(n("Bun"), 0.1, (0, 0.24, 1.48), hair, parent=head, sub=2, smooth=True)
+    elif hs == "ponytail":
+        ball(n("Hair"), 0.25, (0, 0.04, 1.5), hair, scl=(1.02, 0.96, 0.92), parent=head, sub=2, smooth=True)
+        box(n("Bangs"), (0.36, 0.1, 0.08), (0, -0.17, 1.6), hair, rot=(0.35, 0, 0), parent=head)
+        ball(n("Tail"), 0.075, (0, 0.27, 1.38), hair, scl=(1, 1, 2.0), rot=(0.4, 0, 0), parent=head)
+    for s in (1, -1):
+        side = "L" if s > 0 else "R"
+        ball(n(f"Eye{side}"), 0.033, (s * 0.085, -0.215, 1.45), M("eye", "#2B2320", 0.3), scl=(1, 0.5, 1.2), parent=head)
+        ball(n(f"Ear{side}"), 0.045, (s * 0.235, 0, 1.44), skin, scl=(0.5, 0.8, 1), parent=head)
+        if L["height"] < 0.95 or hs == "ponytail":
+            ball(n(f"Cheek{side}"), 0.033, (s * 0.14, -0.2, 1.38), M("cheek", "#F29B8F"), scl=(1.2, 0.4, 0.7), parent=head)
+    box(n("Mouth"), (0.05, 0.01, 0.012), (0, -0.235, 1.36), M("mouth", "#B5524A"), parent=head)
+    if "mustache" in ex:
+        box(n("Mustache"), (0.14, 0.03, 0.035), (0, -0.235, 1.39), hair, parent=head)
+    if "beard" in ex:
+        ball(n("Beard"), 0.2, (0, -0.06, 1.33), hair, scl=(1.05, 0.9, 0.6), parent=head, sub=2, smooth=True)
+        box(n("Mouth2"), (0.06, 0.01, 0.014), (0, -0.25, 1.37), M("mouth", "#B5524A"), parent=head)
+    if "glasses" in ex:
+        for s in (1, -1):
+            cyl(n("Rim"), 0.058, 0.01, (s * 0.085, -0.236, 1.455), M("glass_frame", "#222222", 0.3), rot=(math.pi / 2, 0, 0), parent=head, verts=10)
+            cyl(n("Lens"), 0.048, 0.012, (s * 0.085, -0.24, 1.455), M("glass_lens", "#DDEFF7", 0.1), rot=(math.pi / 2, 0, 0), parent=head, verts=10)
+            ball(n(f"Pupil{'L' if s > 0 else 'R'}"), 0.022, (s * 0.085, -0.248, 1.45), M("eye", "#2B2320", 0.3), scl=(1, 0.4, 1.2), parent=head)
+        box(n("Bridge"), (0.06, 0.01, 0.01), (0, -0.24, 1.46), M("glass_frame", "#222222", 0.3), parent=head)
+    h = L["hat"]
+    if h == "cap":
+        ball(n("Cap"), 0.255, (0, 0.01, 1.55), hatm, scl=(1, 1, 0.62), parent=head, sub=2, smooth=True)
+        box(n("Bill"), (0.26, 0.2, 0.025), (0, -0.27, 1.58), hatm, rot=(-0.12, 0, 0), parent=head)
+        ball(n("CapBtn"), 0.025, (0, 0.01, 1.71), hatm, parent=head)
+    elif h == "towel":   # 흰 수건을 두르고 이마에서 묶음
+        ball(n("Towel"), 0.262, (0, 0.02, 1.53), hatm, scl=(1, 1, 0.72), parent=head, sub=2, smooth=True)
+        cyl(n("TowelBand"), 0.255, 0.07, (0, 0, 1.56), mat("towel2", "#E3DDD0"), parent=head, verts=16)
+        ball(n("Knot"), 0.05, (0.0, -0.25, 1.6), hatm, scl=(1.3, 0.7, 0.8), parent=head)
+    elif h == "bucket":
+        cyl(n("BucketTop"), 0.24, 0.16, (0, 0, 1.64), hatm, parent=head, verts=16, r2=0.21)
+        cyl(n("BucketBrim"), 0.34, 0.05, (0, 0, 1.56), hatm, parent=head, verts=16, r2=0.26)
+    elif h == "bandana":
+        ball(n("Bandana"), 0.258, (0, 0.02, 1.54), hatm, scl=(1, 1, 0.66), parent=head, sub=2, smooth=True)
+        for s in (1, -1):
+            petal(n("BandanaTail"), 0.12, 0.05, (s * 0.03, 0.25, 1.52), (s * 0.4, 1, -0.8), hatm, head, thick=0.3)
+        for k in range(5):
+            a = 2 * math.pi * k / 5
+            ball(n("dot"), 0.016, (math.cos(a) * 0.22, math.sin(a) * 0.22 - 0.02, 1.6), mat("bdot", "#FFFFFF"), parent=head)
+    elif h == "farmhat":   # 농립모: 둥근 높은 모자 + 검은 띠
+        cyl(n("FHBrim"), 0.36, 0.03, (0, 0, 1.64), hatm, parent=head, verts=16)
+        ball(n("FHTop"), 0.22, (0, 0, 1.68), hatm, scl=(1, 1, 0.9), parent=head, sub=2, smooth=True)
+        cyl(n("FHBand"), 0.21, 0.05, (0, 0, 1.69), mat("fhband", "#222222"), parent=head, verts=16)
+    elif h == "hardhat":
+        ball(n("Helmet"), 0.265, (0, 0, 1.56), hatm, scl=(1, 1.05, 0.75), parent=head, sub=2, smooth=True)
+        cyl(n("HelmetBrim"), 0.3, 0.025, (0, -0.02, 1.53), hatm, parent=head, verts=16)
+        box(n("Ridge"), (0.05, 0.42, 0.04), (0, 0, 1.75), hatm, parent=head)
+    sc = L["height"]
+    root.scale = (sc, sc, sc)
+    return root
+
 # ───────────────────────── 절화 6종 × 4단계 ─────────────────────────
 SPECIES = {
     #           꽃색          보조색       줄기길이
@@ -887,7 +1024,14 @@ def build_all(out_dir):
     joints = ("LegL", "LegR", "ArmL", "ArmR", "Head", "Body", "Shears")
     for n in joints:
         merge(bpy.data.objects[n], stop=joints)
-    export([farmer], os.path.join(out_dir, "farmer.glb"))
+    workers = []
+    for wid, look in WORKER_LOOKS.items():
+        w = build_worker(wid, look)
+        wj = tuple(f"{wid}_{j}" for j in ("LegL", "LegR", "ArmL", "ArmR", "Head", "Body"))
+        for jn in wj:
+            merge(bpy.data.objects[jn], stop=wj)
+        workers.append(w)
+    export([farmer] + workers, os.path.join(out_dir, "farmer.glb"))
     flowers = [build_flower(sp, st) for sp in SPECIES for st in range(4)]
     for f in flowers:
         merge(f)
