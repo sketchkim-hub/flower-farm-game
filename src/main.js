@@ -1,4 +1,5 @@
 // 꽃길농장 — 화훼 절화 농장 게임 (Three.js + Blender GLB 에셋)
+import './fonts.css';   // 내장 글꼴 (Noto Sans KR · Jua)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lang, LANGS, setLang, translateDom } from './i18n/index.js';
@@ -100,7 +101,7 @@ const plotVis = []; // 인덱스별 { soil, plant, key }
 let cursor, realData = null, shownSeason = -1;
 
 async function init() {
-  if (STEAM) { $('btnAds').hidden = true; document.body.classList.add('steam'); }
+  if (STEAM) steamTexts();
   try {
     [assets.farmer, assets.flowers, assets.env] = await Promise.all([load('farmer'), load('flowers'), load('environment')]);
   } catch (e) {
@@ -3609,6 +3610,7 @@ function openHelp() {
     <li>비 오는 날엔 야외 밭에 물이 저절로. 밤 2시가 넘으면 기절해서 체력이 절반만 회복돼요.</li>
   </ul>
   <p class="muted" style="text-align:center">📖 <a href="guide.html" target="_blank">플레이 가이드</a> · <a href="flowers.html" target="_blank">절화 도감</a> · <a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a> · <a href="terms.html" target="_blank">이용약관</a> · <a href="contact.html" target="_blank">문의</a></p>`);
+  if (STEAM) steamHelpLinks($('panelBody'));
 }
 
 // ───────────── 파티클 ─────────────
@@ -3828,6 +3830,20 @@ function updateTutorial() {
     return;
   }
   if (st.ring && performance.now() - tut.shownAt > 1500 && Math.floor(performance.now() / 1000) !== tut.ringSec) { tut.ringSec = Math.floor(performance.now() / 1000); showTutRings(); }
+}
+
+// Steam(PC) 판: 웹·안드로이드용 문구 대신 PC 앱에 맞는 문구, 광고 버튼 숨김, 웹사이트 링크는 정책 페이지만
+function steamTexts() {
+  document.body.classList.add('steam');
+  $('btnAds').hidden = true;
+  const foot = document.querySelector('.home-foot');
+  if (foot) foot.innerHTML = `v<span id="homeVer"></span> · ${'저장은 이 컴퓨터에 남아요'}`;
+  const links = document.querySelector('.home-links');
+  if (links) links.innerHTML = `<a href="privacy.html">${'개인정보처리방침'}</a><a href="terms.html">${'이용약관'}</a>`;
+}
+function steamHelpLinks(root) {
+  const p = [...root.querySelectorAll('p.muted')].pop();
+  if (p && p.querySelector('a[href="guide.html"]')) p.innerHTML = `<a href="privacy.html" target="_blank">${'개인정보처리방침'}</a> · <a href="terms.html" target="_blank">${'이용약관'}</a>`;
 }
 
 // ───────────── 홈 화면 · 로그아웃 ─────────────
@@ -4206,6 +4222,6 @@ function loop() {
 }
 
 // 디버그/테스트용 훅
-window.__farm = { refreshGhDamage, prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool, giveSnack, repairFacility, facilitiesNight, refreshFacVis, computeAlerts, diff, refreshLand };
+window.__farm = { scene, refreshGhDamage, prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool, giveSnack, repairFacility, facilitiesNight, refreshFacVis, computeAlerts, diff, refreshLand };
 
 init();

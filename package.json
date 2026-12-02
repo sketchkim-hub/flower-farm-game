@@ -8,7 +8,7 @@
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
     "pages": "node scripts/site-pages.mjs",
-    "build:steam": "node scripts/site-pages.mjs && vite build --mode steam",
+    "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
     "steam:linux": "npm run build:steam && electron-builder --linux dir --x64 --publish never"
   },
@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
+    "@fontsource/jua": "^5.3.0",
+    "@fontsource/noto-sans-kr": "^5.3.1",
     "acorn": "^8.14.0",
     "acorn-walk": "^8.3.4",
     "electron": "^33.2.1",
@@ -38,8 +40,11 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*",
-      "package.json"
+      "!dist/**/*.map",
+      "electron/main.cjs",
+      "electron/icon.png",
+      "package.json",
+      "!node_modules/**/*"
     ],
     "asar": true,
     "win": {
@@ -58,6 +63,10 @@
     "mac": {
       "icon": "electron/icon.png",
       "category": "public.app-category.simulation-games"
+    },
+    "publish": null,
+    "extraMetadata": {
+      "dependencies": {}
     }
   }
 }

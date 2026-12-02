@@ -21,10 +21,13 @@ Grow roses, tulips and lilies, cut them as buds at the perfect moment and sell t
 
 🎓 **Easy to start.** A step-by-step tutorial walks you through your first day, the to-do list shows what needs attention (tap an item to walk there), and everything works with keyboard and mouse (or touch on Steam Deck).
 
-- Hand-built low-poly 3D world (made in Blender)
+- A cozy low-poly 3D world (models generated with Blender scripts)
 - Seasonal soundtrack: Sprout Waltz, Sunny Island, Golden Fields, Snowy Greenhouse
 - English and Korean
-- No ads, no microtransactions in the Steam version
+- No ads, no microtransactions, no account needed — plays fully offline
+
+**AI disclosure (also entered in the Steamworks content survey)**
+This game was made with the help of AI tools: the code, the Blender scripts that build the 3D models, the synthesized music and sound, and the text and translations were created with AI assistance and then reviewed and adjusted by the developer. The game does not generate any new content with AI while you play.
 
 **Tags**: Farming Sim, Cozy, Casual, Relaxing, Simulation, Life Sim, Management, Cute, 3D, Singleplayer
 

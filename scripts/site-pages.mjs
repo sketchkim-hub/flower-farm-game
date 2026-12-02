@@ -1,7 +1,10 @@
 // 사이트 안내 페이지 만들기 (애드센스 심사용 콘텐츠 · 정책 페이지)
 // 실행: npm run pages  → public/*.html 생성 (빌드할 때 자동 실행)
 // 문의 이메일·도메인은 site.config.json 에서 바꿉니다.
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
+const argv = process.argv.slice(2);
+const STEAM_PAGES = argv.includes('--steam');
+const OUT_DIR = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'public';
 import { FLOWERS, SEASONS } from '../src/data.js';
 import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
 
@@ -45,7 +48,84 @@ ${body}
 `;
   // 애드센스 게시자 ID가 있으면 자동 광고 코드를 넣음 (없으면 광고 없음)
   const head = cfg.adsenseClient ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${cfg.adsenseClient}" crossorigin="anonymous"></script>` : '';
-  writeFileSync(`public/${file}`, html.replace('<!--ADSENSE_HEAD-->', head));
+  writeFileSync(`${OUT_DIR}/${file}`, html.replace('<!--ADSENSE_HEAD-->', head));
+}
+
+// ── Steam(PC) 판: 앱 안에서 여는 정책 페이지만 (한국어 + English), 웹 전용 파일은 빼기 ──
+if (STEAM_PAGES) {
+  mkdirSync(OUT_DIR, { recursive: true });
+  const steamPage = (file, title, body) => writeFileSync(`${OUT_DIR}/${file}`, `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · Flower Path Farm (꽃길농장)</title><link rel="stylesheet" href="site.css"></head>
+<body><header class="top"><a class="logo" href="index.html">🌷 Flower Path Farm · 꽃길농장</a>
+<nav><a href="index.html">← 게임으로 · Back to game</a><a href="privacy.html">개인정보처리방침 · Privacy</a><a href="terms.html">이용약관 · Terms</a></nav></header>
+<main>${body}</main>
+<footer><p>© ${new Date().getFullYear()} Flower Path Farm (꽃길농장)</p></footer></body></html>
+`);
+  steamPage('privacy.html', '개인정보처리방침 · Privacy Policy', `
+<h1>개인정보처리방침</h1>
+<p>시행일: ${UPDATED}</p>
+<p>이 방침은 Steam으로 배포되는 PC 판 Flower Path Farm(꽃길농장, 이하 "게임")에 적용됩니다.</p>
+<h2>1. 수집하는 정보</h2>
+<p>게임은 개인정보를 수집하지 않으며, 게임 운영자의 서버로 어떤 정보도 보내지 않습니다. 회원가입이 없고, 광고·분석 도구·추적 기능이 들어 있지 않습니다.</p>
+<h2>2. 저장 정보</h2>
+<p>진행 상황(농장 이름, 캐릭터 이름, 진행 기록, 소리·언어 설정)은 이 컴퓨터의 사용자 폴더에만 저장됩니다. Steam 클라우드를 켜 두었다면 같은 정보가 Valve의 Steam 클라우드에 동기화되며, 이는 <a href="https://store.steampowered.com/privacy_agreement/">Steam 개인정보처리방침</a>을 따릅니다.</p>
+<h2>3. 아동</h2>
+<p>게임은 아동을 포함한 누구의 개인정보도 수집하지 않습니다.</p>
+<h2>4. 정보의 삭제</h2>
+<p>게임 안의 '💾 저장 → 새 농장 시작하기'로 자동 저장을 지우거나, 게임을 삭제하고 사용자 폴더의 'Flower Path Farm' 폴더를 지우면 모든 정보가 지워집니다.</p>
+<h2>5. 문의</h2>
+<p>Steam 상점 페이지의 커뮤니티 토론 게시판으로 문의해 주세요.</p>
+<hr>
+<h1>Privacy Policy</h1>
+<p>Effective: ${UPDATED}</p>
+<p>This policy applies to the PC version of Flower Path Farm (꽃길농장, "the Game") distributed on Steam.</p>
+<h2>1. Information we collect</h2>
+<p>The Game does not collect personal information and sends nothing to the developer's servers. There are no accounts, ads, analytics or tracking.</p>
+<h2>2. Saved data</h2>
+<p>Your progress (farm and character names, game records, sound and language settings) is stored only in your user folder on this computer. If Steam Cloud is enabled, the same data is synced to Valve's Steam Cloud under the <a href="https://store.steampowered.com/privacy_agreement/">Steam Privacy Policy</a>.</p>
+<h2>3. Children</h2>
+<p>The Game collects no personal information from anyone, including children.</p>
+<h2>4. Deleting data</h2>
+<p>Use '💾 Save → Start a new farm' to erase the auto-save, or uninstall the Game and delete the 'Flower Path Farm' folder in your user folder to remove everything.</p>
+<h2>5. Contact</h2>
+<p>Please use the community discussions on the Game's Steam store page.</p>
+`);
+  steamPage('terms.html', '이용약관 · Terms of Use', `
+<h1>이용약관</h1>
+<p>시행일: ${UPDATED}</p>
+<h2>1. 적용</h2>
+<p>이 약관은 Steam으로 배포되는 PC 판 Flower Path Farm(꽃길농장)에 적용됩니다. 게임의 구매·환불·계정은 <a href="https://store.steampowered.com/subscriber_agreement/">Steam 이용약관</a>을 따릅니다.</p>
+<h2>2. 광고와 결제</h2>
+<p>PC(Steam) 판에는 광고가 없고, 게임 안에서 따로 결제하는 항목이 없습니다.</p>
+<h2>3. 게임 속 돈과 시세</h2>
+<p>게임 속 원화 금액, 경매 시세, 시설 가격은 게임을 위한 가상의 값이며 현금으로 바꿀 수 없습니다. 시세는 실제 공개 자료의 경향을 참고한 추정치로, 실제 거래나 투자 판단의 근거로 쓰면 안 됩니다.</p>
+<h2>4. 저장 정보</h2>
+<p>진행 상황은 이 컴퓨터(와 선택한 경우 Steam 클라우드)에 저장됩니다. 게임 삭제나 사용자 폴더 정리로 저장이 사라질 수 있으니 필요하면 게임 안의 '저장 코드'로 보관하세요.</p>
+<h2>5. 업데이트</h2>
+<p>게임은 내용(규칙, 가격, 기능)을 개선하기 위해 Steam 업데이트로 바뀔 수 있습니다.</p>
+<h2>6. 책임의 한계</h2>
+<p>게임은 있는 그대로 제공되며, 법이 허용하는 범위에서 게임 이용으로 생긴 간접적인 손해에 대해 책임지지 않습니다.</p>
+<hr>
+<h1>Terms of Use</h1>
+<p>Effective: ${UPDATED}</p>
+<h2>1. Scope</h2>
+<p>These terms apply to the PC version of Flower Path Farm (꽃길농장) distributed on Steam. Purchases, refunds and accounts are governed by the <a href="https://store.steampowered.com/subscriber_agreement/">Steam Subscriber Agreement</a>.</p>
+<h2>2. Ads and payments</h2>
+<p>The PC (Steam) version contains no ads and no in-game purchases.</p>
+<h2>3. In-game money and prices</h2>
+<p>All won amounts, auction prices and facility prices in the Game are fictional values for gameplay and cannot be exchanged for money. Prices are estimates inspired by public market trends and must not be used for real trading or investment decisions.</p>
+<h2>4. Saved data</h2>
+<p>Progress is stored on this computer (and in Steam Cloud if enabled). Uninstalling or cleaning your user folder can remove saves; keep a save code from the in-game save menu if needed.</p>
+<h2>5. Updates</h2>
+<p>The Game may change through Steam updates to improve its rules, prices and features.</p>
+<h2>6. Limitation of liability</h2>
+<p>The Game is provided as is. To the extent permitted by law, we are not liable for indirect damages arising from its use.</p>
+`);
+  // 웹 전용 파일 빼기 (게임 소개·가이드·도감은 웹사이트용 한국어 페이지, 사이트맵·광고 파일)
+  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'img']) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
+  console.log('steam pages written to', OUT_DIR);
+  process.exit(0);
 }
 
 // ── 게임 소개 ──
@@ -235,8 +315,8 @@ ${CONTACT ? `<li>이메일: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : '
 
 // 사이트맵
 const pages = ['', 'about.html', 'guide.html', 'flowers.html', 'privacy.html', 'terms.html', 'contact.html'];
-writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-writeFileSync('public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
+writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
-if (cfg.adsenseClient) writeFileSync('public/ads.txt', `google.com, ${cfg.adsenseClient.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
+if (cfg.adsenseClient) writeFileSync(`${OUT_DIR}/ads.txt`, `google.com, ${cfg.adsenseClient.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
 console.log('pages written:', pages.length - 1);

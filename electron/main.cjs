@@ -15,14 +15,14 @@ function createWindow() {
     backgroundColor: '#bfe6ff', title: 'Flower Path Farm · 꽃길농장',
     autoHideMenuBar: true, show: !SMOKE,
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, devTools: !app.isPackaged },
   });
   Menu.setApplicationMenu(null);
-  // F11 전체 화면 · Alt+Enter 전체 화면 · Ctrl+Shift+I 개발자 도구(문제 확인용)
+  // F11 · Alt+Enter 전체 화면 (개발자 도구는 개발 중에만)
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11' || (input.alt && input.key === 'Enter')) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
-    if (input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
+    if (!app.isPackaged && input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();   // 개발 중에만
   });
   // 바깥 링크(가이드·개인정보처리방침 등)는 기본 브라우저로
   win.webContents.setWindowOpenHandler(({ url }) => { if (!url.startsWith('app://')) shell.openExternal(url); return { action: 'deny' }; });
