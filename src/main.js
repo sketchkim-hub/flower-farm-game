@@ -1041,13 +1041,26 @@ const stemPrice = (sp, q, fresh) =>
   Math.max(100, Math.round((bundlePrice(S.market, sp, S.day) * GRADES[q].mult) * (0.4 + 0.6 * fresh / 100) * (1 + P('bargain') * 0.1)));
 
 // ───────────── UI ─────────────
+// 알림 글: PC는 화면 위 가운데에 최대 4개, 폰은 캐릭터를 가리지 않게 왼쪽 옆에 1~2개만 짧게
+const isPhone = () => innerWidth <= 640;
 function toast(msg) {
+  const box = $('toasts');
+  const phone = isPhone();
+  const life = phone ? 1900 : 2700;
+  // 같은 글이 연달아 오면(예: '아직 자라는 중' 여러 번) 쌓지 않고 다시 띄움
+  const last = box.lastElementChild;
+  if (last && last.textContent === msg) {
+    clearTimeout(last._t);
+    last.style.animation = 'none'; void last.offsetWidth; last.style.animation = '';
+    last._t = setTimeout(() => last.remove(), life);
+    return;
+  }
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
-  $('toasts').append(t);
-  while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-  setTimeout(() => t.remove(), 2700);
+  box.append(t);
+  while (box.children.length > (phone ? 2 : 4)) box.firstChild.remove();
+  t._t = setTimeout(() => t.remove(), life);
 }
 const weatherIcon = () => ({ sun: '☀️', cloud: '⛅', rain: '🌧️', snow: '❄️', typhoon: '🌀' })[S.weather];
 const weatherText = () => ({ sun: '맑음', cloud: '흐림', rain: '비 (밭에 물이 저절로)', snow: '눈', typhoon: '태풍! 오늘 밤 강풍' })[S.weather];

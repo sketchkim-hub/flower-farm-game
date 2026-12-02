@@ -252,3 +252,13 @@ canvas#c, #stick { touch-action: none; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 자동 확대함 → 터치 기기에선 16px */
 @media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
+
+/* 폰: 알림은 왼쪽 옆에 작게, 한 번 나타났다 곧 사라짐 (가운데 캐릭터를 가리지 않게) · 칸 정보는 왼쪽 아래 */
+@keyframes popSide { 0% { opacity: 0; transform: translateX(-14px); } 10%, 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-8px); } }
+@media (max-width: 640px) {
+  #toasts { top: 200px; bottom: auto; left: 8px; transform: none; align-items: flex-start; gap: 4px; max-width: 56vw; }
+  .toast { white-space: normal; max-width: 56vw; text-align: left; font-size: 12px; line-height: 1.35; padding: 4px 10px; border-radius: 12px;
+    background: #fff8ecee; animation: popSide 1.9s forwards; }
+  #prompt { top: auto; bottom: 292px; left: 8px; transform: none; max-width: 60vw; font-size: 12px; line-height: 1.35; padding: 5px 10px; border-radius: 12px; text-align: left; background: #3b2f2ab3; }
+}
+@media (max-width: 440px) { #toasts { top: 168px; } #prompt { bottom: 284px; } }
