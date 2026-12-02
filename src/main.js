@@ -1482,16 +1482,17 @@ function openMarket(tab = marketTab) {
         <div class="row" style="gap:4px;flex-wrap:wrap">${S.ghDamage[g] ? `<button data-ghrepair="${g}" ${S.gold >= ghRepairCost(g) ? '' : 'disabled'}>🔧 수리 ${won(ghRepairCost(g))}</button>` : ''}
         <button data-ghreinf="${g}" ${!S.ghReinforced[g] && S.gold >= reinforceCost() ? '' : 'disabled'}>${S.ghReinforced[g] ? '✔ 보강 완료' : '🛡️ 골조 보강 · 방풍망 ' + won(reinforceCost())}</button></div></div>`).join('') || '<p class="muted">온실이 없어요</p>'}</div>
       <h3>🛡️ 울타리 (야생동물 막기)</h3>
-      <p class="muted">${isNormal() ? '중급 모드에선 밤에 고라니(봄~가을)와 멧돼지(여름·가을 많음)가 노지 밭을 습격해요.' : '쉬움 모드에선 야생동물이 오지 않지만 꾸밈으로 설치할 수 있어요.'} 나무 울타리는 고라니를, 전기 울타리는 고라니와 멧돼지를 막아요 (전기료 월 3,000원).</p>
-      <div class="grid">${outdoorAreas().filter((a) => a !== 'custom').map((a) => {
+      <p class="muted">${isNormal() ? '중급 모드에선 밤에 고라니(봄~가을)와 멧돼지(여름·가을 많음)가 노지 밭을 습격해요.' : '쉬움 모드에선 야생동물이 오지 않지만 꾸밈으로 설치할 수 있어요.'} 나무 울타리는 고라니를, 전기 울타리는 고라니와 멧돼지를 막아요 (전기료 월 3만원).</p>
+      <div class="grid">${outdoorAreas().map((a) => {
         const cur = S.fences[a];
-        const btn = (k) => { const c = fac$(FENCE[k].cost[a]); const has = cur === k || (k === 'wood' && cur === 'electric'); return `<button data-fence="${a}:${k}" ${!has && S.gold >= c ? '' : 'disabled'}>${has ? '✔ ' + FENCE[k].name : `${FENCE[k].icon} ${won(c)}`}</button>`; };
-        return `<div class="item"><div class="t">${AREA_NAME[a]} <small class="muted">${cur ? FENCE[cur].name : '울타리 없음'}</small></div>
+        const btn = (k) => { const c = fenceCost(a, k); const has = cur === k || (k === 'wood' && cur === 'electric'); return `<button data-fence="${a}:${k}" ${!has && S.gold >= c ? '' : 'disabled'}>${has ? '✔ ' + FENCE[k].name : `${FENCE[k].icon} ${won(c)}`}</button>`; };
+        return `<div class="item"><div class="t">${AREA_NAME[a]} <small class="muted">${cur ? FENCE[cur].name : '울타리 없음'}</small></div>${a === 'custom' ? `<div class="d">붙어 있는 칸끼리 둘레에 쳐요 · ${customClusters().length}무리 ${customCount()}칸 (나중에 일군 칸도 이어서 둘러요)</div>` : ''}
           <div class="row" style="gap:4px;flex-wrap:wrap">${btn('wood')}${btn('electric')}</div></div>`;
       }).join('')}</div>
       <h3>❄️ 비닐 터널 (겨울 동해 방지)</h3>
       <p class="muted">겨울(과 겨울로 넘어가는 밤)에는 노지 꽃이 얼어 버려요. 비닐 터널을 설치한 구역은 겨울에 비닐이 덮여 얼지 않고, 제철이 아닌 꽃도 절반 속도로 자라요.</p>
-      <div class="grid">${Object.entries(VINYL).map(([land, v]) => {
+      <div class="grid">${vinylLands().map((land) => {
+        const v = vinylInfo(land);
         const has = S.vinyl[land], ownedLand = landOwned(land);
         const n = S.plots.filter((q) => q.land === land).length;
         const can = !has && ownedLand && S.gold >= v.cost;
@@ -1583,7 +1584,7 @@ function openMarket(tab = marketTab) {
       }));
       el.querySelectorAll('[data-ghrepair]').forEach((b) => (b.onclick = () => { closePanel(); repairGh(b.dataset.ghrepair); }));
       el.querySelectorAll('[data-fence]').forEach((b) => (b.onclick = () => {
-        const [a, k] = b.dataset.fence.split(':'), c = fac$(FENCE[k].cost[a]);
+        const [a, k] = b.dataset.fence.split(':'), c = fenceCost(a, k);
         if (S.gold < c) return;
         S.gold -= c; S.fences[a] = k;
         sfx.play('cash'); toast(`${FENCE[k].icon} ${AREA_NAME[a]}에 ${FENCE[k].name}를 쳤어요`);
@@ -1611,7 +1612,7 @@ function openMarket(tab = marketTab) {
         refreshWorkers(); openMarket('workers');
       }));
       el.querySelectorAll('[data-vinyl]').forEach((b) => (b.onclick = () => {
-        const land = b.dataset.vinyl, v = VINYL[land];
+        const land = b.dataset.vinyl, v = vinylInfo(land);
         if (S.vinyl[land] || S.gold < v.cost) return;
         S.gold -= v.cost; S.vinyl[land] = true;
         sfx.play('cash');
@@ -1755,6 +1756,25 @@ const FENCE = {
   wood: { name: '나무 울타리', icon: '🪵', cost: { base: 1500000, north: 1200000, south: 1200000, east: 1000000 }, blocks: ['gorani'] },
   electric: { name: '전기 울타리', icon: '⚡', cost: { base: 3500000, north: 3000000, south: 3000000, east: 2600000 }, blocks: ['gorani', 'boar'] },
 };
+// 직접 일군 밭: 칸이 흩어져 있어 붙어 있는 칸끼리 무리로 묶어 무리마다 둘레에 울타리
+function customClusters() {
+  const ps = S.plots.filter((p) => p.land === 'custom');
+  const seen = new Set(), out = [];
+  for (const p of ps) {
+    if (seen.has(p)) continue;
+    const grp = [p]; seen.add(p);
+    for (let i = 0; i < grp.length; i++) for (const q of ps) if (!seen.has(q) && Math.hypot(q.x - grp[i].x, q.z - grp[i].z) < 1.5) { seen.add(q); grp.push(q); }
+    const xs = grp.map((q) => q.x), zs = grp.map((q) => q.z);
+    out.push({ x0: Math.min(...xs) - 1.1, x1: Math.max(...xs) + 1.1, z0: Math.min(...zs) - 1.1, z1: Math.max(...zs) + 1.1, n: grp.length });
+  }
+  return out;
+}
+const FENCE_PER_M = { wood: 50000, electric: 118000 };   // 직접 일군 밭 울타리: 둘레 1m당 (현실가)
+const customPerimeter = () => customClusters().reduce((a, c) => a + 2 * (c.x1 - c.x0 + c.z1 - c.z0), 0);
+const fenceCost = (area, kind) => fac$(area === 'custom' ? customPerimeter() * FENCE_PER_M[kind] : FENCE[kind].cost[area]);
+// 비닐 터널: 정해진 구역 + 직접 일군 밭(칸 수만큼 값, 나중에 일군 칸도 함께 덮임)
+const vinylInfo = (land) => (land === 'custom' ? { name: AREA_NAME.custom, cost: scaledPrice(70000 * Math.max(1, customCount())) } : VINYL[land]);
+const vinylLands = () => [...Object.keys(VINYL), ...(customCount() ? ['custom'] : [])];
 const AREA_NAME = { base: '앞마당 꽃밭', north: '북쪽 밭', south: '남쪽 밭', east: '동쪽 언덕 밭', custom: '직접 일군 밭' };
 const outdoorAreas = () => ['base', ...Object.keys(LAND).filter((k) => S.owned[k]), ...(S.plots.some((p) => p.land === 'custom') ? ['custom'] : [])];
 const fenceBlocks = (area, kind) => {
@@ -2297,13 +2317,17 @@ function useSpray(i) {
 // 울타리 모습
 const fenceVis = {};
 function refreshFences() {
-  for (const area of ['base', ...Object.keys(LAND)]) {
+  for (const area of ['base', ...Object.keys(LAND), 'custom']) {
     const kind = S.fences[area];
-    if (fenceVis[area] && fenceVis[area].kind !== kind) { fenceVis[area].objs.forEach((o) => scene.remove(o)); delete fenceVis[area]; }
+    const sig = area === 'custom' ? `${kind}:${customCount()}` : kind;   // 직접 일군 칸이 늘면 다시 둘러침
+    if (fenceVis[area] && fenceVis[area].sig !== sig) { fenceVis[area].objs.forEach((o) => scene.remove(o)); delete fenceVis[area]; }
     if (!kind || fenceVis[area]) continue;
-    const l = area === 'base' ? { x: FIELD.x, z: FIELD.z, cols: FIELD.cols, rows: FIELD.rows } : LAND[area];
-    const x0 = l.x - 1.1, x1 = l.x + (l.cols - 1) * 1.3 + 1.1, z0 = l.z - 1.1, z1 = l.z + (l.rows - 1) * 1.3 + 1.1;
+    const boxes = area === 'custom' ? customClusters() : [(() => {
+      const l = area === 'base' ? { x: FIELD.x, z: FIELD.z, cols: FIELD.cols, rows: FIELD.rows } : LAND[area];
+      return { x0: l.x - 1.1, x1: l.x + (l.cols - 1) * 1.3 + 1.1, z0: l.z - 1.1, z1: l.z + (l.rows - 1) * 1.3 + 1.1 };
+    })()];
     const objs = [];
+    for (const { x0, x1, z0, z1 } of boxes) {
     const seg = (ax, az, bx, bz) => {
       const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 2));
       for (let k = 0; k < n; k++) {
@@ -2330,7 +2354,8 @@ function refreshFences() {
       sign.position.set(x1, heightAt(x1, z1) + 1.4, z1);
       scene.add(sign); objs.push(sign);
     }
-    fenceVis[area] = { kind, objs };
+    }
+    fenceVis[area] = { kind, sig, objs };
   }
 }
 
@@ -2654,6 +2679,7 @@ function finishReclaim() {
   refreshPlot(S.plots.length - 1, true);
   burst(p, '#7A5233', 16);
   floatText(p, '🚜 새 밭!', '#7A5233', 0.9);
+  if (S.fences.custom) refreshFences();   // 울타리를 친 밭이면 새 칸까지 이어서 둘러침
   sfx.play('till');
   addXp(2);
   buildToolbar();
