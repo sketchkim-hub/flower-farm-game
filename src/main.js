@@ -4200,7 +4200,7 @@ function loop() {
     else if (p.sp) {
       const f = FLOWERS[p.sp];
       const st = p.wilted ? (p.frozen ? '얼어 버림 ❄️' : '시듦 🥀') : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];
-      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.sick ? ' · 🦠 병충해! 농약(9)' : ''}${p.weeds ? ' · 🌿 잡초! 호미(6)' : ''}${p.fert ? ' · 🧪 비료(수확 +1)' : ''}${p.tonicDay === S.day ? ` · ${TONIC_TXT} 영양제(성장 +1일)` : ''}`;
+      label = `${f.icon} ${f.name} · ${st}${p.stage < 2 ? ` · ${Math.floor(p.growth)}/${f.days}일` : ''}${p.watered ? ' · 💧' : p.stage < 2 ? ' · 물 필요' : ''}${p.sick ? ' · 🦠 병충해! 농약(9)' : ''}${p.weeds ? ' · 🌿 잡초! 호미(6)' : ''}${p.fert ? ' · 🧪 비료(수확 +2속)' : ''}${p.tonicDay === S.day ? ` · ${TONIC_TXT} 영양제(성장 +1일)` : ''}`;
     } else label = p.tilled ? '빈 밭 · 씨앗(2)을 심을 수 있어요' : '잔디 · 괭이(1)로 갈기';
   }
   $('prompt').hidden = !label || panelOpen;
