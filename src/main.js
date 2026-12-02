@@ -3561,6 +3561,7 @@ function openHelp() {
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠 (폰: 한 손가락으로 밀어 돌리기, <b>두 손가락을 벌리면 확대 · 모으면 축소</b>), 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 (<b>2를 한 번 더</b> 누르거나 [ ] · Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
+    <li><b>🎵 계절 음악</b>: 봄 '새싹 왈츠'(마림바·새소리) · 여름 '햇살 섬'(우쿨렐레·스틸드럼) · 가을 '황금 들판'(기타 아르페지오·플루트) · 겨울 '눈 내리는 온실'(오르골·썰매 방울). 밤에는 같은 곡이 느리고 조용해져요.</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
     <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터 · <b>O</b> 아침 선물 · <b>N</b> 할 일 접기/펴기</li>
@@ -3700,6 +3701,7 @@ function updateSky() {
   lights.sun.color.copy(new THREE.Color('#FFF4DC')).lerp(new THREE.Color('#FF9E5E'), dusk);
   lights.hemi.intensity = 0.35 + dayAmt * 1.1;
   sfx.setMood(hour >= 19.5 || hour < 6.2 ? 'night' : 'day');
+  sfx.setSeason(season());   // 계절마다 다른 배경음악
   sfx.setGround(season() === 3 ? 'snow' : 'grass');
   sfx.setRain(S.weather === 'rain' || S.weather === 'typhoon' || rainBoost > 0);
   renderer.toneMappingExposure = 0.8 + dayAmt * 0.3;

@@ -9,13 +9,47 @@ const MUSIC_GAIN = 2.0;
 const SFX_GAIN = 1.6;
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12); // MIDI → Hz
 
-// 화음 (MIDI): 패드용 3화음, 베이스 근음, 멜로디에 쓰는 음계(펜타토닉 + 화음 구성음)
-const PROGRESSION = [
-  { pad: [60, 64, 67], bass: 48, tones: [72, 74, 76, 79, 81, 84] }, // C
-  { pad: [57, 60, 64], bass: 45, tones: [69, 72, 74, 76, 79, 81] }, // Am
-  { pad: [53, 57, 60], bass: 41, tones: [69, 72, 74, 77, 79, 81] }, // F
-  { pad: [55, 59, 62], bass: 43, tones: [67, 71, 74, 79, 81, 83] }, // G
-];
+// 계절마다 다른 배경음악 (모두 실시간 합성). 화음: 패드 3화음, 베이스 근음, 멜로디 음계
+// 봄: 밝은 C장조 마림바 + 새소리 / 여름: 통통 튀는 D장조 우쿨렐레·스틸드럼 / 가을: 따뜻한 A단조 기타 아르페지오·플루트 / 겨울: 느린 F장조 오르골·썰매 방울
+const THEMES = {
+  spring: {
+    name: '봄 · 새싹 왈츠', bpm: 86, nightBpm: 66, lead: 'marimba', comp: 'pad', steps: 8, birds: true,
+    prog: [
+      { pad: [60, 64, 67], bass: 48, tones: [72, 74, 76, 79, 81, 84] },   // C
+      { pad: [55, 59, 62], bass: 43, tones: [67, 71, 74, 79, 81, 83] },   // G
+      { pad: [57, 60, 64], bass: 45, tones: [69, 72, 74, 76, 79, 81] },   // Am
+      { pad: [53, 57, 60], bass: 41, tones: [69, 72, 74, 77, 79, 81] },   // F
+    ],
+  },
+  summer: {
+    name: '여름 · 햇살 섬', bpm: 102, nightBpm: 74, lead: 'steel', comp: 'pluck', steps: 8, swing: 0.08,
+    prog: [
+      { pad: [62, 66, 69], bass: 50, tones: [74, 76, 78, 81, 83, 86] },   // D
+      { pad: [59, 62, 66], bass: 47, tones: [71, 74, 76, 78, 81, 83] },   // Bm
+      { pad: [55, 59, 62], bass: 43, tones: [71, 74, 76, 79, 81, 83] },   // G
+      { pad: [57, 61, 64], bass: 45, tones: [69, 73, 76, 78, 81, 85] },   // A
+    ],
+  },
+  autumn: {
+    name: '가을 · 황금 들판', bpm: 76, nightBpm: 62, lead: 'flute', comp: 'arp', steps: 6,
+    prog: [
+      { pad: [57, 60, 64], bass: 45, tones: [69, 72, 74, 76, 79, 81] },   // Am
+      { pad: [53, 57, 60], bass: 41, tones: [69, 72, 74, 77, 79, 81] },   // F
+      { pad: [48, 52, 55], bass: 48, tones: [67, 69, 72, 74, 76, 79] },   // C
+      { pad: [55, 59, 62], bass: 43, tones: [67, 69, 71, 74, 76, 79] },   // G
+    ],
+  },
+  winter: {
+    name: '겨울 · 눈 내리는 온실', bpm: 64, nightBpm: 54, lead: 'box', comp: 'pad', steps: 4, bells: true,
+    prog: [
+      { pad: [53, 57, 60, 64], bass: 41, tones: [77, 79, 81, 84, 86, 88] },   // Fmaj7
+      { pad: [50, 53, 57, 60], bass: 38, tones: [74, 77, 79, 81, 84, 86] },   // Dm7
+      { pad: [46, 50, 53, 57], bass: 46, tones: [74, 77, 79, 81, 82, 86] },   // Bbmaj7
+      { pad: [48, 52, 55, 58], bass: 48, tones: [72, 76, 79, 82, 84, 88] },   // C7
+    ],
+  },
+};
+const SEASON_THEME = ['spring', 'summer', 'autumn', 'winter'];
 
 export function createAudio() {
   let settings = { music: true, sfx: true, volume: 1.0 };
@@ -23,7 +57,7 @@ export function createAudio() {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장 불가 */ } };
 
   let ctx = null, master, musicBus, sfxBus, reverb, rainGain, rainSrc;
-  let mood = 'day', raining = false;
+  let mood = 'day', raining = false, theme = 'spring';
   let nextBar = 0, bar = 0, melodyIdx = 2, schedTimer = null;
 
   function init(offline = null) {
@@ -138,45 +172,81 @@ export function createAudio() {
   const BELL = [[1, 1], [2, 0.35], [3.01, 0.12], [4.2, 0.06]];
   const MARIMBA = [[1, 1], [4, 0.18], [10, 0.04]];
 
+  const STEEL = [[1, 1], [2, 0.5], [3.0, 0.22], [4.1, 0.08]];
+  const FLUTE = [[1, 1], [2, 0.12], [3, 0.04]];
+  const PLUCK = [[1, 1], [2, 0.4], [3, 0.15]];
+  const LEADS = {
+    marimba: { partials: MARIMBA, dur: 1.1, gain: 0.055, type: 'sine', attack: 0.005 },
+    steel: { partials: STEEL, dur: 0.75, gain: 0.05, type: 'sine', attack: 0.004 },
+    flute: { partials: FLUTE, dur: 1.5, gain: 0.05, type: 'sine', attack: 0.07 },
+    box: { partials: BELL, dur: 2.2, gain: 0.05, type: 'sine', attack: 0.003 },
+  };
+  const T = () => THEMES[theme];
+  const barLen = () => (60 / (mood === 'night' ? T().nightBpm : T().bpm)) * 4;
+
   // ── 배경음악 스케줄러 (한 마디씩 미리 예약) ──
   function schedule() {
     if (!ctx || ctx.state !== 'running') return;
     while (nextBar < ctx.currentTime + 0.6) {
       playBar(nextBar);
-      const bpm = mood === 'night' ? 66 : 84;
-      nextBar += (60 / bpm) * 4;
+      nextBar += barLen();
       bar++;
     }
   }
   function playBar(t0) {
+    const th = T();
     const night = mood === 'night';
-    const bpm = night ? 66 : 84;
-    const beat = 60 / bpm;
-    const ch = PROGRESSION[bar % 4];
+    const beat = barLen() / 4;
+    const ch = th.prog[bar % th.prog.length];
     const shift = night ? -12 : 0;
-    // 패드: 부드러운 화음 (4박 길게)
-    for (const n of ch.pad) {
-      tone(NOTE(n + shift), t0, { dur: beat * 4.2, type: 'triangle', gain: night ? 0.035 : 0.03, attack: beat * 0.8, bus: musicBus, partials: [[1, 1], [1.003, 0.6]] });
+    // 반주
+    if (th.comp === 'pad' || night) {   // 부드러운 화음 (4박 길게)
+      for (const n of ch.pad) tone(NOTE(n + shift), t0, { dur: beat * 4.2, type: 'triangle', gain: (night ? 0.035 : 0.03) * (ch.pad.length > 3 ? 0.8 : 1), attack: beat * 0.8, bus: musicBus, partials: [[1, 1], [1.003, 0.6]] });
+    } else if (th.comp === 'pluck') {   // 여름: 엇박 우쿨렐레 스트럼
+      for (const k of [0.5, 1.5, 2.5, 3.0, 3.5]) {
+        const t = t0 + beat * k;
+        ch.pad.forEach((n, i) => tone(NOTE(n + 12), t + i * 0.012, { dur: 0.32, type: 'triangle', gain: 0.022, bus: musicBus, partials: PLUCK, pan: -0.2 + i * 0.2 }));
+      }
+      for (const n of ch.pad) tone(NOTE(n), t0, { dur: beat * 4, type: 'triangle', gain: 0.012, attack: beat, bus: musicBus });
+    } else if (th.comp === 'arp') {     // 가을: 기타 아르페지오 (8분음표로 화음을 오르내림)
+      const seq = [0, 1, 2, 1, 0, 2, 1, 2];
+      seq.forEach((k, i) => tone(NOTE(ch.pad[k] + (i >= 4 ? 12 : 0)), t0 + i * beat / 2, { dur: beat * 1.6, type: 'triangle', gain: 0.026, bus: musicBus, partials: PLUCK, pan: (k - 1) * 0.25 }));
     }
-    // 베이스: 1, 3박
-    tone(NOTE(ch.bass + shift), t0, { dur: beat * 1.8, type: 'sine', gain: 0.09, attack: 0.02, bus: musicBus });
-    tone(NOTE(ch.bass + 7 + shift), t0 + beat * 2, { dur: beat * 1.6, type: 'sine', gain: 0.06, attack: 0.02, bus: musicBus });
-    // 멜로디: 음계 안에서 걷듯이 이동 (8분음표, 쉼표 섞기). 4마디마다 한 번은 쉬어 가며 숨 고르기
+    // 베이스
+    if (th.comp === 'pluck' && !night) {   // 통통 튀는 베이스
+      for (const [k, iv, g] of [[0, 0, 0.09], [1.5, 7, 0.06], [2, 0, 0.08], [3.5, 12, 0.05]]) tone(NOTE(ch.bass + iv), t0 + beat * k, { dur: beat * 0.8, type: 'sine', gain: g, attack: 0.01, bus: musicBus });
+    } else {
+      tone(NOTE(ch.bass + shift), t0, { dur: beat * 1.8, type: 'sine', gain: 0.09, attack: 0.02, bus: musicBus });
+      if (theme !== 'winter') tone(NOTE(ch.bass + 7 + shift), t0 + beat * 2, { dur: beat * 1.6, type: 'sine', gain: 0.06, attack: 0.02, bus: musicBus });
+    }
+    // 멜로디: 음계 안에서 걷듯이 이동 (쉼표 섞기). 8마디마다 한 번은 숨 고르기
+    const lead = night ? LEADS.box : LEADS[th.lead];
     const rest = bar % 8 === 7;
-    const steps = night ? 4 : 8;
+    const steps = night ? 4 : th.steps;
     for (let i = 0; i < steps; i++) {
       if (rest && i > 2) break;
       const skip = night ? Math.random() < 0.35 : Math.random() < (i % 2 ? 0.45 : 0.15);
       if (skip) continue;
       melodyIdx = Math.max(0, Math.min(ch.tones.length - 1, melodyIdx + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
-      const t = t0 + i * (beat * 4 / steps) + (Math.random() - 0.5) * 0.012;
+      const sw = th.swing && i % 2 ? beat * th.swing * 4 / steps * 2 : 0;
+      const t = t0 + i * (beat * 4 / steps) + sw + (Math.random() - 0.5) * 0.012;
       const n = ch.tones[melodyIdx] + (night ? -12 : 0);
-      tone(NOTE(n), t, { dur: night ? 1.6 : 1.1, gain: night ? 0.05 : 0.055, bus: musicBus, partials: night ? BELL : MARIMBA, pan: (Math.random() - 0.5) * 0.4 });
+      tone(NOTE(n), t, { dur: night ? 1.6 : lead.dur, gain: night ? 0.05 : lead.gain, type: lead.type, attack: lead.attack, bus: musicBus, partials: lead.partials, pan: (Math.random() - 0.5) * 0.4 });
     }
-    // 반짝임: 가끔 높은 오르골 장식음
-    if (!night && bar % 2 === 1 && Math.random() < 0.6) {
-      const n = ch.tones[ch.tones.length - 1] + 12;
-      tone(NOTE(n), t0 + beat * 3.5, { dur: 1.4, gain: 0.025, bus: musicBus, partials: BELL, pan: 0.3 });
+    // 계절 장식
+    if (!night && th.birds && Math.random() < 0.35) {   // 봄: 새 지저귐 (짧게 미끄러지는 높은 음 두세 번)
+      const t = t0 + beat * (1 + Math.random() * 2);
+      for (let k = 0; k < 2 + Math.floor(Math.random() * 2); k++) tone(2600 + Math.random() * 900, t + k * 0.11, { dur: 0.09, gain: 0.012, bus: musicBus, glide: 1.25 + Math.random() * 0.2, pan: 0.6 });
+    }
+    if (th.bells) {   // 겨울: 썰매 방울 반짝임 + 높은 오르골
+      for (let k = 0; k < 4; k++) noise(t0 + beat * (k + 0.5), { dur: 0.12, gain: 0.018, type: 'highpass', freq: 7000, bus: musicBus });
+      if (bar % 2 === 0) tone(NOTE(ch.tones[ch.tones.length - 1] + 12), t0 + beat * 2.5, { dur: 2.4, gain: 0.02, bus: musicBus, partials: BELL, pan: -0.3 });
+    }
+    if (!night && theme === 'spring' && bar % 2 === 1 && Math.random() < 0.6) {   // 봄: 오르골 장식음
+      tone(NOTE(ch.tones[ch.tones.length - 1] + 12), t0 + beat * 3.5, { dur: 1.4, gain: 0.025, bus: musicBus, partials: BELL, pan: 0.3 });
+    }
+    if (!night && theme === 'autumn' && bar % 4 === 3) {   // 가을: 바람 소리
+      noise(t0, { dur: beat * 4, gain: 0.02, type: 'bandpass', freq: 500, freqEnd: 1200, q: 0.7, attack: beat * 1.5, bus: musicBus });
     }
   }
 
@@ -303,6 +373,14 @@ export function createAudio() {
 
   let ground = 'grass';
   function setMood(m) { mood = m; }
+  // 계절(0 봄 · 1 여름 · 2 가을 · 3 겨울)이 바뀌면 다음 마디부터 그 계절 음악으로
+  function setSeason(sea) {
+    const th = SEASON_THEME[sea] || 'spring';
+    if (th === theme) return;
+    theme = th;
+    melodyIdx = 2;
+    bar = 0;
+  }
   function setGround(g) { ground = g; }
   function setRain(on) {
     raining = on;
@@ -326,7 +404,7 @@ export function createAudio() {
     let t = 0.2;
     while (t < seconds - 1) {
       playBar(t);
-      t += (60 / (mood === 'night' ? 66 : 84)) * 4;
+      t += barLen();
       bar++;
     }
     if (withSfx) {
@@ -338,7 +416,8 @@ export function createAudio() {
 
   return {
     renderPreview,
-    play, setMood, setGround, setRain, setMusic, setSfx,
+    play, setMood, setSeason, setGround, setRain, setMusic, setSfx,
+    get themeName() { return THEMES[theme].name; },
     get music() { return settings.music; },
     get sfx() { return settings.sfx; },
     get started() { return !!ctx && ctx.state === 'running'; },
