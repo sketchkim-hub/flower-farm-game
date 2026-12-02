@@ -262,3 +262,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   #prompt { top: auto; bottom: 292px; left: 8px; transform: none; max-width: 60vw; font-size: 12px; line-height: 1.35; padding: 5px 10px; border-radius: 12px; text-align: left; background: #3b2f2ab3; }
 }
 @media (max-width: 440px) { #toasts { top: 168px; } #prompt { bottom: 284px; } }
+
+/* 할 일: 누르면 그 자리로 */
+button.al { font: inherit; font-size: 12px; text-align: left; width: 100%; cursor: pointer; color: inherit; }
+.al.go:hover { filter: brightness(.97); }
+.al.go:active { transform: translateY(1px); }
+.al-go { margin-left: auto; white-space: nowrap; color: var(--green); font-weight: 700; font-size: 11px; padding-left: 4px; }

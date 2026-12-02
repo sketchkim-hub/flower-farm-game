@@ -630,14 +630,21 @@ function updatePlayer(dt) {
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   ix += stick.x; iz += stick.y;
   const len = Math.hypot(ix, iz);
-  const moving = len > 0.1 && !panelOpen && player.act <= 0;
-  if (moving) {
+  let wx = 0, wz = 0, mag = 0;
+  if (len > 0.1) {   // 직접 움직이면 자동 걷기는 멈춤
+    autoWalk = null;
     ix /= Math.max(len, 1); iz /= Math.max(len, 1);
     const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
-    const wx = ix * c + iz * s, wz = -ix * s + iz * c;
+    wx = ix * c + iz * s; wz = -ix * s + iz * c; mag = Math.min(len, 1);
+  } else if (autoWalk && !panelOpen && player.act <= 0) {
+    const dir = stepAutoWalk(dt);
+    if (dir) { wx = dir.x; wz = dir.z; mag = 1; }
+  }
+  const moving = mag > 0 && !panelOpen && player.act <= 0;
+  if (moving) {
     const speed = S.stamina <= 0 ? 2.6 : 4.6;
-    player.pos.x += wx * speed * dt * Math.min(len, 1);
-    player.pos.z += wz * speed * dt * Math.min(len, 1);
+    player.pos.x += wx * speed * dt * mag;
+    player.pos.z += wz * speed * dt * mag;
     const target = Math.atan2(wx, wz);
     let d = target - player.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -2936,54 +2943,54 @@ function computeAlerts() {
   const frostTonight = season() === 3 || Math.floor((S.day + 1) / DAYS_PER_SEASON) % 4 === 3;
   const atRisk = frostTonight ? mine.filter((p) => !p.wilted && !p.gh && !S.vinyl[p.land]).length : 0;
   if (isNormal()) {
-    if (S.typhoonDay === S.day + 1) out.push({ lv: 3, icon: '🌀', text: `내일 태풍 예보 · 온실 보강, 봉오리 미리 수확` });
-    if (S.typhoonDay === S.day) out.push({ lv: 3, icon: '🌀', text: `오늘 밤 태풍! ${['gh1', 'gh2'].filter((g) => S.owned[g] && !S.ghReinforced[g] && !S.ghDamage[g]).length ? '보강 안 된 온실이 있어요' : '대비 완료'}` });
-    for (const g of ['gh1', 'gh2']) if ((S.ghDamage || {})[g]) out.push({ lv: 3, icon: '🏚️', text: `${g === 'gh1' ? '온실 1호' : '온실 2호'} 파손 · 문 앞에서 E로 수리 (${won(ghRepairCost(g))})` });
+    if (S.typhoonDay === S.day + 1) out.push({ lv: 3, icon: '🌀', text: `내일 태풍 예보 · 온실 보강, 봉오리 미리 수확`, go: { panel: () => openMarket('tools') } });
+    if (S.typhoonDay === S.day) out.push({ lv: 3, icon: '🌀', text: `오늘 밤 태풍! ${['gh1', 'gh2'].filter((g) => S.owned[g] && !S.ghReinforced[g] && !S.ghDamage[g]).length ? '보강 안 된 온실이 있어요' : '대비 완료'}`, go: { panel: () => openMarket('tools') } });
+    for (const g of ['gh1', 'gh2']) if ((S.ghDamage || {})[g]) out.push({ lv: 3, icon: '🏚️', text: `${g === 'gh1' ? '온실 1호' : '온실 2호'} 파손 · 문 앞에서 E로 수리 (${won(ghRepairCost(g))})`, go: { spot: () => ghDoor(g) } });
     for (const k of facOwned()) {
       const st = facState(k);
-      if (st.broken) out.push({ lv: 3, icon: '🔧', text: `${facName(k)} 고장 · 시장 → 시설 탭에서 수리 (${won(repairCost(k))})` });
-      else if (st.cond < 50) out.push({ lv: 2, icon: '🏚️', text: `${facName(k)} 낡음 ${Math.round(st.cond)}% · 고장 나기 전에 정비` });
+      if (st.broken) out.push({ lv: 3, icon: '🔧', text: `${facName(k)} 고장 · 시장 → 시설 탭에서 수리 (${won(repairCost(k))})`, go: { spot: () => FAC[k].at(), panel: () => openMarket('facility'), show: true } });
+      else if (st.cond < 50) out.push({ lv: 2, icon: '🏚️', text: `${facName(k)} 낡음 ${Math.round(st.cond)}% · 고장 나기 전에 정비`, go: { panel: () => openMarket('facility') } });
     }
     if (diff().morale) {
       const sad = hiredIds().filter((id) => moraleOf(id) < 40);
-      if (sad.length) out.push({ lv: 2, icon: '😒', text: `기분 나쁜 일꾼 ${sad.map((id) => WORKER_NAMES[id]).join('·')} · 새참을 내 주세요 (일꾼 탭)` });
+      if (sad.length) out.push({ lv: 2, icon: '😒', text: `기분 나쁜 일꾼 ${sad.map((id) => WORKER_NAMES[id]).join('·')} · 새참을 내 주세요 (일꾼 탭)`, go: { panel: () => openMarket('workers') } });
     }
     const sickN = mine.filter((p) => p.sick && !p.wilted).length;
-    if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)'}` });
-    if (S.gold < 0) out.push({ lv: 3, icon: '💸', text: `빚 ${won(-S.gold)} · 꽃을 팔아 갚으세요` });
+    if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)'}`, go: { plots: (p) => p.sick && !p.wilted } });
+    if (S.gold < 0) out.push({ lv: 3, icon: '💸', text: `빚 ${won(-S.gold)} · 꽃을 팔아 갚으세요`, go: { spot: () => SPOTS.stall.front } });
     if ((S.day + 1) % DAYS_PER_SEASON === 0) {
       const income = Math.max(0, (S.stats.earned || 0) - (S.taxBase || 0));
       out.push({ lv: 2, icon: '🧾', text: `내일 계절 세금 약 ${won(Math.round(income * diff().tax / 1000) * 1000 + (Object.keys(LAND).filter((k) => S.owned[k]).length + 1) * 40000 + ['gh1', 'gh2'].filter((k) => S.owned[k]).length * 60000)}` });
     }
     const open = outdoorAreas().filter((a) => !S.fences[a] && mine.some((p) => p.land === a)).length;
-    if (open && season() !== 3) out.push({ lv: 1, icon: '🦌', text: `울타리 없는 밭 ${open}곳 · 밤에 고라니·멧돼지 주의` });
+    if (open && season() !== 3) out.push({ lv: 1, icon: '🦌', text: `울타리 없는 밭 ${open}곳 · 밤에 고라니·멧돼지 주의`, go: { panel: () => openMarket('tools') } });
   }
-  if (atRisk) out.push({ lv: 3, icon: '❄️', text: `오늘 밤 서리! 비닐 없는 노지 꽃 ${atRisk}칸이 얼어요 · 수확하거나 비닐 터널 설치` });
-  if (bloomDying) out.push({ lv: 3, icon: '🥀', text: `만개 ${bloomDying}칸이 내일 시들어요 · 지금 수확` });
-  if (buds) out.push({ lv: 2, icon: '✂️', text: `봉오리 ${buds}칸 수확 적기 (★★★)` });
-  if (bloom - bloomDying > 0) out.push({ lv: 2, icon: '🌸', text: `만개 ${bloom - bloomDying}칸 · 빨리 수확하세요` });
-  if (weeds) out.push({ lv: 2, icon: '🌿', text: `잡초 ${weeds}칸 · 호미(6)로 뽑기` });
-  if (thirsty) out.push({ lv: 2, icon: '💧', text: `물 줄 밭 ${thirsty}칸` });
-  if (S.water <= 0 && thirsty) out.push({ lv: 2, icon: '🚿', text: '물통이 비었어요 · 우물/연못에서 E' });
+  if (atRisk) out.push({ lv: 3, icon: '❄️', text: `오늘 밤 서리! 비닐 없는 노지 꽃 ${atRisk}칸이 얼어요 · 수확하거나 비닐 터널 설치`, go: { plots: (p) => !p.wilted && !p.gh && !S.vinyl[p.land], tool: 4 } });
+  if (bloomDying) out.push({ lv: 3, icon: '🥀', text: `만개 ${bloomDying}칸이 내일 시들어요 · 지금 수확`, go: { plots: (p) => !p.wilted && p.stage === 3 && p.budAge >= 2 && !FLOWERS[p.sp].regrow, tool: 4 } });
+  if (buds) out.push({ lv: 2, icon: '✂️', text: `봉오리 ${buds}칸 수확 적기 (★★★)`, go: { plots: (p) => !p.wilted && p.stage === 2, tool: 4 } });
+  if (bloom - bloomDying > 0) out.push({ lv: 2, icon: '🌸', text: `만개 ${bloom - bloomDying}칸 · 빨리 수확하세요`, go: { plots: (p) => !p.wilted && p.stage === 3 && !FLOWERS[p.sp].regrow, tool: 4 } });
+  if (weeds) out.push({ lv: 2, icon: '🌿', text: `잡초 ${weeds}칸 · 호미(6)로 뽑기`, go: { plots: (p) => p.weeds, tool: 5 } });
+  if (thirsty) out.push({ lv: 2, icon: '💧', text: `물 줄 밭 ${thirsty}칸`, go: { plots: (p) => !p.wilted && p.stage < 2 && !p.watered && !valveOpen(p), tool: 2 } });
+  if (S.water <= 0 && thirsty) out.push({ lv: 2, icon: '🚿', text: '물통이 비었어요 · 우물/연못에서 E', go: { spot: () => ({ x: SPOTS.well.x + 1.4, z: SPOTS.well.z + 1.2 }) } });
   for (const id of Object.keys(TANKS)) {
     if (!tankWorks(id)) continue;   // 펌프 고장이면 급수 안 됨
     const tk = S.tanks[id];
-    if (!tk.open && mine.some((p) => p.land === id && p.stage < 2 && !p.watered)) out.push({ lv: 1, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 수도 밸브가 잠겨 있어요` });
-    else if (tk.open && tk.water < 10) out.push({ lv: 2, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 거의 비었어요 (${Math.round(tk.water)})` });
+    if (!tk.open && mine.some((p) => p.land === id && p.stage < 2 && !p.watered)) out.push({ lv: 1, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 수도 밸브가 잠겨 있어요`, go: { spot: () => ({ x: TANKS[id].x + 1.3, z: TANKS[id].z + 1.3 }) } });
+    else if (tk.open && tk.water < 10) out.push({ lv: 2, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 거의 비었어요 (${Math.round(tk.water)})`, go: { spot: () => ({ x: TANKS[id].x + 1.3, z: TANKS[id].z + 1.3 }) } });
   }
-  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · ${S.tiller ? '관리기(8)로 한꺼번에 정리' : '괭이로 정리'}` });
+  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · ${S.tiller ? '관리기(8)로 한꺼번에 정리' : '괭이로 정리'}`, go: { plots: (p) => p.wilted, tool: 0 } });
   const cap = bagCap(), bc = bagCount();
-  if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에` });
-  else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})` });
-  if (S.workers.harvest && storeCount(S.cooler) >= coolerCap() - 3) out.push({ lv: 3, icon: '❄️', text: `저온 저장고가 가득 차서 수확 일꾼이 쉬고 있어요 (${storeCount(S.cooler)}/${coolerCap()}) · 팔거나 증설하세요` });
-  if (S.stamina < maxStamina() * 0.2) out.push({ lv: 2, icon: '⚡', text: '체력이 얼마 안 남았어요' });
+  if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에`, go: { spot: () => nearestOf([SPOTS.stall.front, nearestCooler(player.pos).front]) } });
+  else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})`, go: { spot: () => nearestOf([SPOTS.stall.front, nearestCooler(player.pos).front]) } });
+  if (S.workers.harvest && storeCount(S.cooler) >= coolerCap() - 3) out.push({ lv: 3, icon: '❄️', text: `저온 저장고가 가득 차서 수확 일꾼이 쉬고 있어요 (${storeCount(S.cooler)}/${coolerCap()}) · 팔거나 증설하세요`, go: { spot: () => nearestCooler(player.pos).front } });
+  if (S.stamina < maxStamina() * 0.2) out.push({ lv: 2, icon: '⚡', text: '체력이 얼마 안 남았어요', go: { spot: () => SPOTS.house.door } });
   const due = S.orders.filter((o) => S.day - o.day >= 2).length;
-  if (due) out.push({ lv: 2, icon: '📋', text: `오늘 마감 주문 ${due}건` });
-  if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)' });
-  if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)` });
+  if (due) out.push({ lv: 2, icon: '📋', text: `오늘 마감 주문 ${due}건`, go: { spot: () => SPOTS.stall.front, panel: () => openMarket('orders'), arriveOpen: true } });
+  if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)', go: { spot: () => SPOTS.house.door } });
+  if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)`, go: { panel: () => openSkills() } });
   const ex = EXPANSIONS.find((e) => !S.owned[e.id] && (!e.req || S.owned[e.req]) && S.level >= e.level && S.gold >= e.cost);
-  if (ex) out.push({ lv: 0, icon: '🏗️', text: `${ex.name} 가능 (K)` });
-  if (S.giftDay !== S.day && ads.remaining('morningGift') > 0 && S.minutes < 12 * 60) out.push({ lv: 0, icon: '🎁', text: '아침 선물 받기 (R)' });
+  if (ex) out.push({ lv: 0, icon: '🏗️', text: `${ex.name} 가능 (K)`, go: { panel: () => openSkills() } });
+  if (S.giftDay !== S.day && ads.remaining('morningGift') > 0 && S.minutes < 12 * 60) out.push({ lv: 0, icon: '🎁', text: '아침 선물 받기 (R)', go: { panel: () => openRewards() } });
   return out.sort((a, b) => b.lv - a.lv);
 }
 let lastAlertKey = '';
@@ -2996,8 +3003,79 @@ function renderAlerts() {
   lastAlertKey = key;
   const urgent = items.filter((a) => a.lv >= 3).length;
   el.innerHTML = `<button class="al-head" id="alToggle">🔔 할 일 ${items.length ? `<b>${items.length}</b>` : ''}${urgent ? ' <span class="al-urgent">!</span>' : ''} <span class="muted">${alertsCollapsed ? '▼' : '▲'}</span></button>
-    ${alertsCollapsed ? '' : items.length ? items.slice(0, 7).map((a) => `<div class="al lv${a.lv}"><span>${a.icon}</span><span>${a.text}</span></div>`).join('') + (items.length > 7 ? `<div class="al muted">외 ${items.length - 7}건</div>` : '') : '<div class="al lv0"><span>😊</span><span>지금은 할 일이 없어요</span></div>'}`;
+    ${alertsCollapsed ? '' : items.length ? items.slice(0, 7).map((a, i) => `<${a.go ? `button data-al="${i}"` : 'div'} class="al lv${a.lv}${a.go ? ' go' : ''}"><span>${a.icon}</span><span>${a.text}</span>${a.go ? `<span class="al-go">${a.go.panel && !a.go.spot && !a.go.plots ? '열기' : '가기'} ›</span>` : ''}</${a.go ? 'button' : 'div'}>`).join('') + (items.length > 7 ? `<div class="al muted">외 ${items.length - 7}건</div>` : '') : '<div class="al lv0"><span>😊</span><span>지금은 할 일이 없어요</span></div>'}`;
   el.querySelector('#alToggle').onclick = () => { alertsCollapsed = !alertsCollapsed; lastAlertKey = ''; renderAlerts(); };
+  el.querySelectorAll('[data-al]').forEach((b) => (b.onclick = () => { const a = items[+b.dataset.al]; if (a && a.go) goToAlert(a); b.blur(); }));
+}
+
+// ───── 할 일 누르기: 그 자리를 보여 주고 걸어가기 ─────
+// 밭 칸 알림 → 해당 칸들에 빛나는 고리 + 카메라가 잠깐 비춤 + 가장 가까운 칸 앞까지 자동으로 걸어가고 알맞은 도구를 듦
+// 장소 알림(시장·저장고·집·우물·물탱크·온실) → 그 앞까지 걸어감 · 창 알림(스킬·시설·일꾼…) → 바로 창을 엶
+let autoWalk = null;
+const hlGroup = new THREE.Group();
+scene.add(hlGroup);
+const hlMat = new THREE.MeshBasicMaterial({ color: '#FFD23F', transparent: true, opacity: 0.9, depthWrite: false });
+const hlGeo = new THREE.RingGeometry(0.5, 0.64, 24).rotateX(-Math.PI / 2);
+let hlUntil = 0;
+const nearestOf = (list) => list.slice().sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z))[0];
+const ghDoor = (g) => { const c = g === 'gh1' ? GREENHOUSE : GREENHOUSE2; return { x: c.x, z: c.z + 5.6 }; };
+function goToAlert(a) {
+  const go = a.go;
+  sfx.play('click');
+  if (go.panel && !go.spot && !go.plots) { go.panel(); return; }
+  let dest = null, face = null, label = '';
+  if (go.plots) {
+    const list = S.plots.filter((p) => p.sp !== undefined && !plotLocked(p) && (p.sp || p.wilted || p.weeds) && go.plots(p));
+    if (!list.length) { toast('이미 다 했어요 👍'); return; }
+    hlGroup.clear();
+    for (const p of list) { const m = new THREE.Mesh(hlGeo, hlMat); m.position.set(p.x, (p.y || 0) + 0.16, p.z); hlGroup.add(m); }
+    hlUntil = performance.now() + 6000;
+    const p = nearestOf(list);
+    // 칸 바로 앞(남쪽)에 서서 북쪽을 바라봄 → 가위·물뿌리개를 바로 쓸 수 있게
+    dest = new THREE.Vector3(p.x, 0, p.z + 0.95); face = p;
+    if (go.tool !== undefined) selectTool(go.tool);
+    label = `${a.icon} ${list.length}칸`;
+  } else if (go.spot) {
+    const sp = go.spot();
+    dest = new THREE.Vector3(sp.x, 0, sp.z);
+    label = a.icon;
+  }
+  if (!dest) return;
+  if (isPhone() && !alertsCollapsed) { alertsCollapsed = true; lastAlertKey = ''; renderAlerts(); }   // 폰: 목록을 접어 앞이 보이게
+  cam.focus = { pos: new THREE.Vector3(dest.x, 1, dest.z - (face ? 0.9 : 0)), dist: Math.max(cam.dist, 13), until: performance.now() + 1500 };
+  autoWalk = { to: dest, face, t: 0, best: Infinity, stuck: 0, side: 0, tries: 0, open: go.arriveOpen ? go.panel : null };
+  toast(`🚶 ${label}(으)로 가는 중 · 조이스틱/방향키로 멈춤`);
+}
+function stepAutoWalk(dt) {
+  const w = autoWalk;
+  const dx = w.to.x - player.pos.x, dz = w.to.z - player.pos.z, d = Math.hypot(dx, dz);
+  if (d < 0.2) {
+    if (w.face) player.yaw = Math.atan2(w.face.x - player.pos.x, w.face.z - player.pos.z);
+    autoWalk = null;
+    if (w.open) w.open();
+    return null;
+  }
+  w.t += dt;
+  // 막혔는지: 1.2초 동안 0.25m도 못 가까워지면 옆으로 비켜 감 (3번까지)
+  if (d < w.best - 0.25) { w.best = d; w.stuck = 0; } else w.stuck += dt;
+  if (w.side > 0) {
+    w.side -= dt;
+    return { x: -dz / d * w.sideDir, z: dx / d * w.sideDir };
+  }
+  if (w.stuck > 1.2) {
+    w.tries++;
+    if (w.tries > 3 || w.t > 25) { autoWalk = null; toast('🚧 길이 막혀 있어요 · 조이스틱으로 돌아가 주세요'); return null; }
+    w.stuck = 0; w.side = 0.7; w.sideDir = w.tries % 2 ? 1 : -1; w.best = d;
+  }
+  return { x: dx / d, z: dz / d };
+}
+function updateHighlights() {
+  if (!hlGroup.children.length) return;
+  const now = performance.now();
+  if (now > hlUntil) { hlGroup.clear(); return; }
+  const k = 1 + Math.sin(now / 160) * 0.12;
+  hlMat.opacity = Math.min(0.9, (hlUntil - now) / 1200);
+  for (const m of hlGroup.children) m.scale.set(k, 1, k);
 }
 
 // ───────────── 운반 도구 (바구니 · 수레 · 카트) ─────────────
@@ -3510,7 +3588,7 @@ function openHelp() {
     <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
     <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
-    <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요.</li>
+    <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요. <b>항목을 누르면</b> 해당 칸에 노란 고리가 뜨고 카메라가 비춘 뒤 농부가 가장 가까운 칸 앞까지 걸어가 알맞은 도구를 들어요(물 줄 밭 → 물뿌리개, 봉오리 → 가위, 잡초 → 호미). 시장·저장고·집·우물·물탱크로도 걸어가고, 스킬·시설·일꾼·선물은 바로 창이 열려요. 조이스틱이나 방향키를 움직이면 멈춰요.</li>
     <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +2속</b> (흙 위 주황 알갱이). 영양제는 7번으로 <b>한 칸</b>에 줘서 그 칸 성장 +1일 (밭 둘레 연두 빛 고리, 그날 하루). 밭 전체는 영양제 일꾼을 고용하세요.</li>
     <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
@@ -3929,6 +4007,7 @@ function loop() {
   updateTiller(dt);
   updateTanks(dt);
   updateFx(dt);
+  updateHighlights();
   updateSky();
 
   // 카메라 추적
