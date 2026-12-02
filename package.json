@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
-    "pages": "node scripts/site-pages.mjs"
+    "pages": "node scripts/site-pages.mjs",
+    "build:steam": "STEAM=1 node scripts/site-pages.mjs && STEAM=1 vite build",
+    "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
+    "steam:linux": "npm run build:steam && electron-builder --linux dir --x64 --publish never"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.3.0",
@@ -17,6 +20,44 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
+    "acorn": "^8.14.0",
+    "acorn-walk": "^8.3.4",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
     "vite": "6.0.7"
+  },
+  "main": "electron/main.cjs",
+  "description": "Flower Path Farm (꽃길농장) — a cozy 3D cut-flower farming game",
+  "author": "Flower Path Farm",
+  "build": {
+    "appId": "com.sketchkimhub.flowerpathfarm",
+    "productName": "Flower Path Farm",
+    "executableName": "FlowerPathFarm",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "electron/icon.png",
+      "target": [
+        "dir"
+      ]
+    },
+    "linux": {
+      "icon": "electron/icon.png",
+      "target": [
+        "dir"
+      ],
+      "category": "Game"
+    },
+    "mac": {
+      "icon": "electron/icon.png",
+      "category": "public.app-category.simulation-games"
+    }
   }
 }

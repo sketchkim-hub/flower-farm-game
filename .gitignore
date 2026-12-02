@@ -4,3 +4,4 @@ __pycache__
 out
 promo/out/frames/
 promo/out/*.wav
+release/

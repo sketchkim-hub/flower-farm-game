@@ -1,3 +1,4 @@
+import { lang } from './i18n/index.js';
 // 경제 시스템: 양재 화훼공판장(aT) 경매 시세를 본뜬 가격 모델
 //
 // 가격(원/속, 특 등급) = 기준가 × 월별 계절지수 × 행사 수요 × 일일 변동(AR(1)) × 출하량 압력
@@ -169,9 +170,10 @@ export async function loadRealPrices() {
 export const won = (n) => {
   n = Math.round(n);
   const a = Math.abs(n);
-  if (a < 100000) return `${n.toLocaleString('ko-KR')}원`;
+  if (lang !== 'ko') return `${n < 0 ? '-' : ''}₩${a.toLocaleString('en-US')}`;
+  if (a < 100000) return `${n.toLocaleString('ko-KR')}원`;   // i18n-ignore
   const man = Math.floor(a / 10000), rest = a % 10000;
-  return `${n < 0 ? '-' : ''}${man.toLocaleString('ko-KR')}만${rest ? ` ${rest.toLocaleString('ko-KR')}` : ''}원`;
+  return `${n < 0 ? '-' : ''}${man.toLocaleString('ko-KR')}만${rest ? ` ${rest.toLocaleString('ko-KR')}` : ''}원`;   // i18n-ignore
 };
 
 // SVG 스파크라인

@@ -273,3 +273,21 @@ button.al { font: inherit; font-size: 12px; text-align: left; width: 100%; curso
 .home-links a { color: #6b5a4c; }
 .ad-banner.real { background: none; border: 0; padding: 6px 0 0; margin-top: 14px; text-align: center; }
 .ad-label { display: block; font-size: 10px; color: #9a8a7a; margin-bottom: 2px; }
+
+.home-lang { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; }
+.home-lang .pill.on { background: var(--green); color: #fff; border-color: #4a7550; }
+
+/* 튜토리얼 안내 카드 */
+#coach { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: min(460px, calc(100vw - 500px)); min-width: 300px; z-index: 30; padding: 10px 14px; border-color: #e3a92b; box-shadow: 0 4px 0 #0002, 0 0 0 3px #ffd23f55; animation: homeIn .3s ease-out; }
+.coach-top { display: flex; justify-content: space-between; gap: 8px; font-family: Jua, sans-serif; font-size: 17px; }
+.coach-top b { font-weight: 400; }
+.coach-text { font-size: 13px; line-height: 1.55; margin: 4px 0 8px; }
+.coach-btns { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.coach-btns .btn { padding: 4px 14px; font-size: 13px; }
+.coach-wait { margin-right: auto; font-size: 12px; }
+@media (max-width: 900px) { #coach { width: calc(100vw - 24px); top: auto; bottom: 300px; min-width: 0; } }
+@media (max-width: 640px) { #coach { bottom: auto; top: 168px; left: 8px; right: 8px; width: auto; transform: none; } body.tut #toasts { top: 330px; } body.tut #alerts { top: 470px; } }
+@media (max-width: 440px) { #coach { top: 150px; } }
+body.panel-open #coach { top: auto; bottom: 10px; opacity: .95; }
+body.panel-open #coach .coach-text { display: none; }
+@media (min-width: 901px) { body.tut #toasts { top: 150px; } }

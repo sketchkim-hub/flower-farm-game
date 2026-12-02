@@ -1,0 +1,13 @@
+"AppBuild"
+{
+	"AppID" "APPID"
+	"Desc" "Flower Path Farm 1.0.2"
+	"ContentRoot" "..\content\"
+	"BuildOutput" "..\output\"
+	"SetLive" ""
+	"Depots"
+	{
+		"DEPOTID_WIN" "depot_build_win.vdf"
+		"DEPOTID_LINUX" "depot_build_linux.vdf"
+	}
+}

@@ -13,6 +13,7 @@ import { TONIC_ICON } from './data.js';
 import { AD_CONFIG, ADSENSE } from './adConfig.js';
 
 const AD_UNITS = AD_CONFIG;
+const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;
 
 // 보상형 광고 배치: 하루 상한
 export const REWARDED = {
@@ -46,7 +47,7 @@ export function createAds({ getDay, onReward }) {
   initAdmob();
 
   // 웹: 애드센스 (게시자 ID가 있을 때만 불러옴). H5 게임 광고는 adBreak() 로 전면·보상형을 요청
-  const webAds = !Capacitor.isNativePlatform() && !!ADSENSE.client;
+  const webAds = !STEAM && !Capacitor.isNativePlatform() && !!ADSENSE.client;
   const h5 = webAds && ADSENSE.h5Games;
   if (webAds) {
     window.adsbygoogle = window.adsbygoogle || [];
@@ -75,6 +76,7 @@ export function createAds({ getDay, onReward }) {
   }
 
   function remaining(id) {
+    if (STEAM) return 0;   // Steam 판: 광고 없음
     roll();
     return REWARDED[id].cap - (st.counts[id] || 0);
   }
@@ -139,6 +141,7 @@ export function createAds({ getDay, onReward }) {
 
   // 전면 광고: 잠자기(하루 전환)에서만. 3일차부터, 이틀에 한 번
   async function maybeInterstitial() {
+    if (STEAM) return;
     const day = getDay();
     if (st.removeAds || day < 3 || day - st.lastInterstitialDay < 2) return;
     st.lastInterstitialDay = day;
@@ -167,7 +170,7 @@ export function createAds({ getDay, onReward }) {
   }
   // 웹 배너 (시장 창 아래): 애드센스 광고 단위가 있으면 실제 배너, 없으면 자리 표시 (앱은 AdMob 배너를 따로 띄움)
   function bannerHtml() {
-    if (st.removeAds) return '';
+    if (st.removeAds || STEAM) return '';
     if (admob()) return '';
     if (webAds && ADSENSE.bannerSlot) return `<div class="ad-banner real"><span class="ad-label">광고</span><ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px" data-ad-client="${ADSENSE.client}" data-ad-slot="${ADSENSE.bannerSlot}"${ADSENSE.test ? ' data-adtest="on"' : ''}></ins></div>`;
     return webAds ? '' : '<div class="ad-banner">광고 배너 자리 (320×50) · 시장 창에서만 표시</div>';

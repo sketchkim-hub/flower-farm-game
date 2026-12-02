@@ -1,0 +1,12 @@
+"DepotBuild"
+{
+	"DepotID" "DEPOTID_WIN"
+	"ContentRoot" "..\content\win\"
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+	"FileExclusion" "*.pdb"
+}

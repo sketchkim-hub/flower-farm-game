@@ -1,0 +1,11 @@
+"DepotBuild"
+{
+	"DepotID" "DEPOTID_LINUX"
+	"ContentRoot" "..\content\linux\"
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+}

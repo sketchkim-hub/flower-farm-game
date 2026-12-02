@@ -1,6 +1,10 @@
 // 꽃길농장 — 화훼 절화 농장 게임 (Three.js + Blender GLB 에셋)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { lang, LANGS, setLang, translateDom } from './i18n/index.js';
+const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;   // Steam(PC 앱) 판: 광고 없음
+translateDom();   // index.html 에 박힌 글자를 고른 언어로
+if (lang !== 'ko') document.title = __t('꽃길농장 · 봉오리일 때 잘라 파는 3D 화훼 농장 게임');
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
   PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL, TILLER, TILLER_ICON,
@@ -96,6 +100,7 @@ const plotVis = []; // 인덱스별 { soil, plant, key }
 let cursor, realData = null, shownSeason = -1;
 
 async function init() {
+  if (STEAM) { $('btnAds').hidden = true; document.body.classList.add('steam'); }
   try {
     [assets.farmer, assets.flowers, assets.env] = await Promise.all([load('farmer'), load('flowers'), load('environment')]);
   } catch (e) {
@@ -410,7 +415,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') openSaveMenu();
   if (e.code === 'KeyJ') openCoop();
   if (e.code === 'KeyM') $('btnMusic').click();
-  if (e.code === 'KeyR') openRewards();
+  if (e.code === 'KeyR' && !STEAM) openRewards();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 // ───── 키보드만으로 창 다루기 ─────
@@ -1172,6 +1177,7 @@ function openPanel(html, after) {
   keys.clear();
   $('panelBody').innerHTML = html;
   $('panel').hidden = false;
+  document.body.classList.add('panel-open');
   after && after($('panelBody'));
   // 키보드로 바로 쓸 수 있게: 고르던 버튼을 다시 고르거나, 처음 열면 창에 초점 (↑↓로 버튼 고르기)
   const root = $('panelBody');
@@ -1192,6 +1198,7 @@ function closePanel() {
   lastSale = null;
   ads.banner(false);
   $('panel').hidden = true;
+  document.body.classList.remove('panel-open');
   updateHud();
   buildToolbar();
 }
@@ -1223,6 +1230,7 @@ const bagRows = (store) =>
 const ads = createAds({ getDay: () => S.day, onReward: () => coopAdd(20, true) });
 
 const adBtn = (id, text) => {
+  if (STEAM) return '';
   const left = ads.remaining(id);
   return `<button class="btn ad" data-ad="${id}" ${left > 0 ? '' : 'disabled'}>📺 ${text || REWARDED[id].label} <small>(오늘 ${Math.max(0, left)}회)</small></button>`;
 };
@@ -1655,7 +1663,7 @@ function openMarket(tab = marketTab) {
 function useTonicSlot() {
   if (panelOpen) return;
   if (!(S.tonic > 0)) {
-    toast(`${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점(5병 6,000원)이나 보상 센터(R)에서 받으세요`);
+    toast(`${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점이나 보상 센터(R)에서 받으세요`);
     sfx.play('error');
     return;
   }
@@ -2053,7 +2061,7 @@ function morningCosts() {
   for (const [id, w] of Object.entries(WAGES)) {
     if (!S.workers[id]) continue;
     const wage = id === 'harvest' ? harvestWage() : w.wage;
-    if (S.gold >= wage) { S.gold -= wage; bill.push([`${w.icon} ${w.name} ${WORKER_NAMES[id]} 품값${id === 'harvest' ? ` (${HARVEST_MODES[S.harvestMode || 'bag'].name})` : ''}`, wage]); }
+    if (S.gold >= wage) { S.gold -= wage; bill.push([`${w.icon} ${w.name} ${WORKER_NAMES[id]} 품값${id === 'harvest' ? ` (${HARVEST_MODES[S.harvestMode || 'bag'].name})` : ''}`, wage, true]); }   // true = 이미 낸 돈
     else { S.workers[id] = false; setTimeout(() => toast(`😢 품값을 못 줘서 ${w.name} ${WORKER_NAMES[id]} 씨가 그만뒀어요`), 3800); }
   }
   if (isNormal()) {
@@ -2079,7 +2087,7 @@ function morningCosts() {
       bill.push([`🏠 재산세 (밭 ${lands}곳${ghs ? ` · 온실 ${ghs}동` : ''})`, lands * 40000 + ghs * 60000]);
       S.taxBase = S.stats.earned || 0;
     }
-    const due = bill.filter(([n]) => !n.includes('품값')).reduce((a, [, v]) => a + v, 0);
+    const due = bill.filter(([, , paid]) => !paid).reduce((a, [, v]) => a + v, 0);
     S.gold -= due;   // 모자라면 빚(마이너스)으로 남음
   }
   S.pendingBill = bill.length ? bill : null;
@@ -3710,6 +3718,118 @@ function updateSky() {
   if (lantern) lantern.intensity = (1 - dayAmt) * 6;
 }
 
+
+// ───────────── 튜토리얼: 따라 하며 배우는 첫날 ─────────────
+// 단계마다 할 일을 알려 주고, 해내면 저절로 다음 단계로 (밭 단계는 노란 고리로 위치 표시 · '가기'로 걸어감)
+const tut = { on: false, step: 0, base: {}, plot: -1, shownAt: 0 };
+const tutPlots = () => S.plots.map((p, i) => [p, i]).filter(([p]) => p.land === 'base' && !plotLocked(p));
+const TUT = [
+  { title: '🌷 꽃길농장에 오신 걸 환영해요!', text: '첫날 하는 일을 함께 해 봐요. 밭을 갈고 → 씨앗을 심고 → 물을 주고 → 봉오리를 잘라 → 시장에 파는 것까지예요. (언제든 건너뛸 수 있고, 홈 화면에서 다시 볼 수 있어요)', next: true },
+  { title: '🚶 움직이기', text: () => (touchUI() ? '왼쪽 아래 <b>조이스틱</b>을 밀어 농부를 움직여 보세요.' : '<b>W A S D</b> 또는 <b>방향키</b>로 농부를 움직여 보세요.'),
+    start: () => { tut.base.pos = player.pos.clone(); }, done: () => player.pos.distanceTo(tut.base.pos) > 2.5 },
+  { title: '🎥 카메라', text: () => (touchUI() ? '화면 빈 곳을 <b>한 손가락으로 밀면</b> 돌아가고, <b>두 손가락을 벌리거나 모으면</b> 확대·축소돼요.' : '<b>마우스로 끌면</b> 돌아가고 <b>휠</b>로 확대·축소돼요. 키보드는 <b>, .</b> 돌리기 · <b>- =</b> 확대·축소.'), next: true },
+  { title: '⛏️ 밭 갈기', text: () => `${toolKey(0)} <b>괭이</b>를 들고, 노란 고리가 뜬 <b>잔디 칸</b> 앞에 서서 ${useKey()}을 눌러 흙으로 갈아요.`,
+    start: () => { tut.base.tilled = S.plots.filter((p) => p.tilled).length; selectTool(0); }, ring: () => tutPlots().filter(([p]) => !p.tilled && !p.sp).slice(0, 4),
+    done: () => S.plots.filter((p) => p.tilled).length > tut.base.tilled },
+  { title: '🌰 씨앗 심기', text: () => `${toolKey(1)} <b>씨앗</b>을 들고 갈아 둔 흙 칸에 ${useKey()}. 2번을 한 번 더 누르면 다른 씨앗으로 바뀌어요. 지금 계절이 제철인 꽃이 잘 자라요.`,
+    start: () => selectTool(1), ring: () => tutPlots().filter(([p]) => p.tilled && !p.sp).slice(0, 6),
+    done: () => { const i = S.plots.findIndex((p) => p.land === 'base' && p.sp && !p.wilted && p.stage === 0 && !p.watered); if (i >= 0) tut.plot = i; return S.plots.some((p) => p.land === 'base' && p.sp && !p.wilted); } },
+  { title: '🚿 물 주기', text: () => `${toolKey(2)} <b>물뿌리개</b>로 방금 심은 칸에 물을 줘요. 꽃은 <b>물을 준 날 밤에만</b> 한 단계씩 자라요. 물통이 비면 우물이나 연못에서 E.`,
+    start: () => selectTool(2), ring: () => tutPlots().filter(([p]) => p.sp && !p.wilted && !p.watered && p.stage < 2).slice(0, 6),
+    done: () => { const i = S.plots.findIndex((p) => p.land === 'base' && p.sp && !p.wilted && p.watered); if (i >= 0) tut.plot = i; return i >= 0; } },
+  { title: '🔔 할 일 목록', text: '오른쪽 위 <b>🔔 할 일</b>에 지금 해야 할 일이 급한 순서로 떠요. 항목을 누르면 그 칸을 보여 주고 농부가 걸어가 알맞은 도구를 들어요.', next: true,
+    start: () => { if (alertsCollapsed) { alertsCollapsed = false; lastAlertKey = ''; renderAlerts(); } } },
+  { title: '⏩ 며칠 뒤…', text: '꽃이 봉오리가 되려면 며칠 동안 물을 주고 잠을 자야 해요. 연습을 위해 물 준 칸 하나를 <b>봉오리</b>까지 키워 둘게요!', next: true,
+    leave: () => {
+      const p = S.plots[tut.plot] || S.plots.find((q) => q.land === 'base' && q.sp && !q.wilted);
+      if (!p) return;
+      Object.assign(p, { stage: 2, growth: FLOWERS[p.sp].days, budAge: 0, missed: 0 });
+      tut.plot = S.plots.indexOf(p);
+      refreshPlot(tut.plot); burst(p, '#FFD23F', 20); sfx.play('bloom');
+    } },
+  { title: '✂️ 봉오리 수확', text: () => `${toolKey(4)} <b>전정가위</b>로 봉오리를 잘라요. 절화는 <b>봉오리일 때</b> 잘라야 꽃병에서 오래 가서 최상품(★★★)이에요. 하루 지나면 만개해 값이 떨어지고, 더 두면 시들어요.`,
+    start: () => { selectTool(4); tut.base.harv = S.stats.harvested; }, ring: () => S.plots.map((p, i) => [p, i]).filter(([p]) => p.sp && !p.wilted && p.stage === 2).slice(0, 4),
+    done: () => S.stats.harvested > tut.base.harv },
+  { title: '🌸 시장에 팔기', text: () => `수확한 꽃은 가방에 담겨요. <b>꽃 시장</b>(줄무늬 지붕) 앞에서 ${touchUI() ? '<b>E</b> 버튼' : '<b>E</b>'}를 눌러 '판매' 탭에서 팔아요. 값은 매일 바뀌는 경매 시세예요. (시장 앞에서 F를 누르면 가방 꽃을 한 번에 팔아요)`,
+    start: () => { tut.base.sold = S.stats.sold; }, spot: () => SPOTS.stall.front, done: () => S.stats.sold > tut.base.sold },
+  { title: '❄️ 저온 저장고', text: '가방 속 꽃은 하루에 신선도가 많이 떨어져요. <b>저온 저장고</b>(시장 옆 흰 건물)에 넣어 두면 천천히 시들어서, 값이 오를 때 팔 수 있어요.', next: true, spot: () => nearestCooler(player.pos).front },
+  { title: '🏠 잠자기', text: '밤이 되면 <b>집 문 앞</b>에서 E를 눌러 자요. 자는 동안 물 준 꽃이 자라고 다음 날이 돼요. 새벽 2시가 넘도록 안 자면 기절해서 체력이 절반만 차요.', next: true, spot: () => SPOTS.house.door },
+  { title: '🎉 튜토리얼 끝!', text: () => `이제 마음껏 농장을 키워 보세요. 레벨이 오르면 <b>스킬(K)</b>에서 밭을 넓히고 온실을 지을 수 있어요. 조작법과 요령은 언제든 <b>도움말(${touchUI() ? '오른쪽 위' : 'H'})</b>에서 볼 수 있어요.`, next: true, last: true },
+];
+const touchUI = () => matchMedia('(pointer: coarse)').matches;
+const toolKey = (i) => (touchUI() ? `아래 도구 칸 ${i + 1}번` : `<b>${i + 1}</b>번`);
+const useKey = () => (touchUI() ? '<b>사용</b> 버튼' : '<b>Space</b>');
+function startTutorial() {
+  tut.on = true; tut.step = 0; tut.plot = -1;
+  document.body.classList.add('tut');
+  enterTutStep();
+}
+function startTutorialFromHome() {
+  if (!readSave(SAVE_KEY)) { hideHome(); openNameDialog(true); return; }   // 농장이 없으면 이름부터 (시작하면 튜토리얼이 이어짐)
+  hideHome();
+  startTutorial();
+}
+function endTutorial(done) {
+  tut.on = false;
+  S.tutorialDone = true;
+  document.body.classList.remove('tut');
+  $('coach').hidden = true;
+  hlGroup.clear();
+  if (done) { toast('🎓 튜토리얼 완료! 즐거운 농사 되세요'); sfx.play('levelup'); }
+  saveGame();
+}
+function enterTutStep() {
+  const st = TUT[tut.step];
+  if (!st) { endTutorial(true); return; }
+  st.start && st.start();
+  tut.shownAt = performance.now();
+  renderCoach();
+  showTutRings();
+}
+function nextTutStep() {
+  const st = TUT[tut.step];
+  st && st.leave && st.leave();
+  if (st && st.last) { endTutorial(true); return; }
+  tut.step++;
+  sfx.play('coin');
+  enterTutStep();
+}
+function showTutRings() {
+  const st = TUT[tut.step];
+  hlGroup.clear();
+  const list = st && st.ring ? st.ring() : [];
+  for (const [p] of list) { const m = new THREE.Mesh(hlGeo, hlMat); m.position.set(p.x, (p.y || 0) + 0.16, p.z); hlGroup.add(m); }
+  hlUntil = list.length ? performance.now() + 1e9 : 0;
+}
+function renderCoach() {
+  const st = TUT[tut.step], el = $('coach');
+  const text = typeof st.text === 'function' ? st.text() : st.text;
+  const canGo = (st.ring && st.ring().length) || st.spot;
+  el.innerHTML = `<div class="coach-top"><b>${st.title}</b><span class="muted">${tut.step + 1}/${TUT.length}</span></div>
+    <div class="coach-text">${text}</div>
+    <div class="coach-btns">${canGo ? '<button class="pill" id="coachGo">🚶 가기</button>' : ''}${st.next ? `<button class="btn" id="coachNext">${st.last ? '시작하기' : '다음'} ›</button>` : '<span class="muted coach-wait">해 보면 저절로 넘어가요</span>'}${st.last ? '' : '<button class="pill" id="coachSkip">건너뛰기</button>'}</div>`;
+  el.hidden = false;
+  el.querySelector('#coachNext')?.addEventListener('click', () => nextTutStep());
+  el.querySelector('#coachSkip')?.addEventListener('click', () => endTutorial(false));
+  el.querySelector('#coachGo')?.addEventListener('click', () => {
+    if (st.spot) { const sp = st.spot(); autoWalk = { to: new THREE.Vector3(sp.x, 0, sp.z), face: null, t: 0, best: Infinity, stuck: 0, side: 0, tries: 0, open: null }; return; }
+    const list = st.ring();
+    const p = nearestOf(list.map(([q]) => q));
+    if (p) autoWalk = { to: new THREE.Vector3(p.x, 0, p.z + 0.95), face: p, t: 0, best: Infinity, stuck: 0, side: 0, tries: 0, open: null };
+  });
+}
+function updateTutorial() {
+  if (!tut.on) return;
+  const st = TUT[tut.step];
+  if (!st) return;
+  if (st.done && performance.now() - tut.shownAt > 400 && st.done()) {
+    toast(`✅ ${st.title.replace(/^\S+\s/, '')}`);
+    nextTutStep();
+    return;
+  }
+  if (st.ring && performance.now() - tut.shownAt > 1500 && Math.floor(performance.now() / 1000) !== tut.ringSec) { tut.ringSec = Math.floor(performance.now() / 1000); showTutRings(); }
+}
+
 // ───────────── 홈 화면 · 로그아웃 ─────────────
 // 처음 켤 때와 로그아웃했을 때 보이는 시작 화면. 뒤에서는 농장이 천천히 돌아감 (시간은 멈춤)
 const BOOT_KEY = 'flowerfarm-boot';
@@ -3731,8 +3851,11 @@ function showHome(view = 'main') {
       ${cur ? btn('hContinue', '▶️', '이어하기', saveSummary(cur), 'main') : ''}
       ${btn('hNew', '🌱', '새로 시작', '농장·농부 이름과 난이도(쉬움·중급·현실)를 골라요', cur ? '' : 'main')}
       ${btn('hLoad', '📂', '불러오기', '저장 슬롯 1~3 · 다른 기기의 저장 코드')}
+      ${btn('hTutorial', '🎓', '튜토리얼', '처음이라면: 따라 하며 배우는 첫날 (언제든 다시 볼 수 있어요)')}
       ${btn('hHelp', '❓', '도움말', '조작법 · 재배 요령 · 난이도')}
-    </div>`;
+      ${STEAM ? btn('hQuit', '🚪', '게임 종료', '저장하고 끝내기') : ''}
+    </div>
+    <div class="home-lang">🌐 ${Object.entries(LANGS).map(([k, v]) => `<button class="pill${k === lang ? ' on' : ''}" data-lang="${k}">${v}</button>`).join('')}</div>`;
   } else if (view === 'new') {
     html = `<p><b>새 농장을 시작할까요?</b></p>
       <div class="home-warn">지금 농장(${saveSummary(cur)})의 자동 저장이 지워져요. 나중에 다시 하려면 슬롯에 남겨 두세요.</div>
@@ -3757,6 +3880,9 @@ function showHome(view = 'main') {
   on('hNew', () => (cur ? showHome('new') : (hideHome(), openNameDialog(true))));
   on('hLoad', () => showHome('load'));
   on('hHelp', () => { $('home').hidden = true; openHelp(); });
+  on('hTutorial', () => startTutorialFromHome());
+  on('hQuit', () => { saveGame(); window.close(); });
+  body.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => { if (b.dataset.lang !== lang) { if (readSave(SAVE_KEY)) saveGame(); setLang(b.dataset.lang); } }));
   on('hBack', () => showHome('main'));
   on('hNewGo', () => startFresh());
   for (const n of [1, 2, 3]) {
@@ -3956,7 +4082,7 @@ function openNameDialog(first) {
       saveGame();
       closePanel();
       toast(`🌷 ${S.farmName}의 농부 ${S.playerName} 님, 반가워요!`);
-      if (first) firstTips();
+      if (first) { if (!S.tutorialDone) setTimeout(startTutorial, 600); else firstTips(); }
     };
   });
 }
@@ -4013,6 +4139,7 @@ function loop() {
   updateTanks(dt);
   updateFx(dt);
   updateHighlights();
+  updateTutorial();
   updateSky();
 
   // 카메라 추적
