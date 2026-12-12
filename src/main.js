@@ -384,7 +384,7 @@ addEventListener('keydown', (e) => {
   if (d) {
     if (reclaim.on) toggleReclaim();
     // 씨앗(2번)을 든 채로 2번을 한 번 더 누르면 다음 씨앗으로
-    if (+d[1] - 1 === S.tool && TOOLS[S.tool].id === 'seed') cycleSeed(1);
+    if (+d[1] - 1 === S.tool && TOOLS[S.tool] && TOOLS[S.tool].id === 'seed') cycleSeed(1);
     else selectTool(+d[1] - 1);
   }
   if (e.code === 'KeyF') quickAction('put');
@@ -397,7 +397,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Equal' || e.code === 'NumpadAdd') cam.dist = Math.max(5, cam.dist - 1.5);
   if (e.code === 'PageUp') cam.pitch = Math.min(1.25, cam.pitch + 0.12);
   if (e.code === 'PageDown') cam.pitch = Math.max(0.3, cam.pitch - 0.12);
-  if (e.code === 'Digit7') useTonicSlot();
+  if (e.code === 'Digit7') selectTonic();   // 영양제를 들고 → Space(사용)로 앞 칸에 주기
   if (e.code === 'Digit8') runTiller();
   if (e.code === 'KeyO' && !$('gift').hidden) $('gift').click();   // 아침 선물
   if (e.code === 'Digit9') sprayTool();
@@ -722,8 +722,16 @@ function spend(n) {
 }
 function animate(kind) { player.act = 0.45; player.actKind = kind; }
 
+const TONIC_TOOL = 6;   // S.tool 이 6이면 영양제를 든 상태 (7번 칸)
+function selectTonic() {
+  if (reclaim.on) toggleReclaim();
+  selectTool(TONIC_TOOL);
+  toast((S.tonic || 0) > 0 ? `${TONIC_TXT} 영양제를 들었어요 · 자라는 칸 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : `${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점이나 보상 센터(R)에서 받으세요`);
+}
 function useTool() {
   if (panelOpen || player.act > 0) return;
+  if (S.tool === TONIC_TOOL) { useTonicSlot(); return; }
+  if (!TOOLS[S.tool]) S.tool = 0;
   const tool = TOOLS[S.tool].id;
   const i = targetPlot();
   if (tool === 'can' && i < 0) {
@@ -1098,10 +1106,10 @@ function buildToolbar() {
   });
   // 6번: 영양제 (쓰면 모든 밭 +1일)
   const tb6 = document.createElement('button');
-  tb6.className = 'slot tonic' + ((S.tonic || 0) > 0 ? '' : ' empty');
-  tb6.title = '영양제 (7): 앞에 있는 한 칸이 바로 하루만큼 자라요. 밭 전체는 영양제 일꾼을 고용하세요';
+  tb6.className = 'slot tonic' + ((S.tonic || 0) > 0 ? '' : ' empty') + (S.tool === TONIC_TOOL ? ' on' : '');
+  tb6.title = '영양제 (7): 들고 사용(Space)하면 앞에 있는 한 칸이 바로 하루만큼 자라요. 밭 전체는 영양제 일꾼을 고용하세요';
   tb6.innerHTML = `<span class="k">7</span>${TONIC_ICON}<span class="n">${S.tonic || 0}</span>`;
-  tb6.onclick = () => useTonicSlot();
+  tb6.onclick = () => selectTonic();
   tb.append(tb6);
   // 8번: 관리기
   const tb8 = document.createElement('button');
@@ -1448,7 +1456,7 @@ function openMarket(tab = marketTab) {
         <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
         <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
     }).join('')}
-    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 5병 <small class="muted">성장 +1일 · 한 칸씩</small></div><div class="d">7번으로 앞에 있는 <b>한 칸</b>에 주면 그 칸이 바로 하루만큼 자라요 (한 칸에 하루 한 번). 밭 전체에 주려면 '일꾼' 탭의 영양제 일꾼을 고용하세요.</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 6000 ? 'disabled' : ''}>${won(6000)}</button></div></div>
+    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 5병 <small class="muted">성장 +1일 · 한 칸씩</small></div><div class="d">7번으로 들고 앞에 있는 <b>한 칸</b>에 사용(Space)하면 그 칸이 바로 하루만큼 자라요 (한 칸에 하루 한 번). 밭 전체에 주려면 '일꾼' 탭의 영양제 일꾼을 고용하세요.</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 6000 ? 'disabled' : ''}>${won(6000)}</button></div></div>
     <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +2속 · 한 칸씩</small></div><div class="d">4번 도구로 <b>한 칸</b>에 뿌리면 그 칸을 수확할 때 1속 더. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'tools') {
     const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
@@ -3581,7 +3589,7 @@ function openBag() {
   openPanel(
     `<h2>🎒 가방</h2><h3>씨앗</h3><p>${PLANTABLE.map((k) => `${FLOWERS[k].icon} ${FLOWERS[k].name} ${S.seeds[k] || 0}`).join(' · ')}</p>
      <p>🧪 비료 ${S.fert} · 💧 물 ${S.water}/${maxWater()} · 💐 꽃다발 ${S.bouquets.length}</p>
-     <div class="skill"><div class="ic">${TONIC_ICON}</div><div><b>영양제 ${S.tonic || 0}개</b><div class="muted">밭 앞에서 7번을 누르면 그 한 칸이 바로 하루만큼 자라요. 밭 전체는 꽃 시장 '일꾼' 탭의 영양제 일꾼이 매일 아침 줘요.</div></div></div>
+     <div class="skill"><div class="ic">${TONIC_ICON}</div><div><b>영양제 ${S.tonic || 0}개</b><div class="muted">7번으로 들고 밭 앞에서 사용(Space)하면 그 한 칸이 바로 하루만큼 자라요. 밭 전체는 꽃 시장 '일꾼' 탭의 영양제 일꾼이 매일 아침 줘요.</div></div></div>
      <h3>광고</h3><p><label><input type="checkbox" id="removeAds" ${ads.removeAds ? 'checked' : ''}> 광고 제거 구매 (데모 토글: 전면·배너 광고가 사라지고, 보상형 광고는 원할 때만 계속 볼 수 있어요)</label></p>
      <h3>수확한 꽃</h3>${rows.length ? `<table class="inv"><tr><th>꽃</th><th>수량</th><th>선도</th><th>예상가</th></tr>${rows.map(({ sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}</td><td>${Math.round(it.fresh)}%</td><td>${won(stemPrice(sp, q, it.fresh))}</td></tr>`).join('')}</table>` : '<p class="muted">없음</p>'}
      <h3>기록</h3><p class="muted">수확 ${S.stats.harvested}속 · 판매 ${S.stats.sold}속 · 총수입 ${won(S.stats.earned || 0)}</p>
@@ -3633,7 +3641,7 @@ function openHelp() {
     <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
     <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요. <b>항목을 누르면</b> 해당 칸에 노란 고리가 뜨고 카메라가 비춘 뒤 농부가 가장 가까운 칸 앞까지 걸어가 알맞은 도구를 들어요(물 줄 밭 → 물뿌리개, 봉오리 → 가위, 잡초 → 호미). 시장·저장고·집·우물·물탱크로도 걸어가고, 스킬·시설·일꾼·선물은 바로 창이 열려요. 조이스틱이나 방향키를 움직이면 멈춰요.</li>
-    <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +2속</b> (흙 위 주황 알갱이). 영양제는 7번으로 <b>한 칸</b>에 줘서 그 칸 성장 +1일 (밭 둘레 연두 빛 고리, 그날 하루). 밭 전체는 영양제 일꾼을 고용하세요.</li>
+    <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번 도구로 한 칸에 뿌려 그 칸 <b>수확량 +2속</b> (흙 위 주황 알갱이). 영양제는 7번으로 들고 사용(Space)해서 <b>한 칸</b>에 줘서 그 칸 성장 +1일 (밭 둘레 연두 빛 고리, 그날 하루). 밭 전체는 영양제 일꾼을 고용하세요.</li>
     <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
