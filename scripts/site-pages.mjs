@@ -7,6 +7,7 @@ const STEAM_PAGES = argv.includes('--steam');
 const OUT_DIR = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'public';
 import { FLOWERS, SEASONS } from '../src/data.js';
 import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
+import { NEWS, FAQ } from './site-news.mjs';
 
 const cfg = existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {};
 const SITE = cfg.siteUrl || 'https://sketchkim-hub.github.io/flower-farm-game/';
@@ -15,7 +16,7 @@ const ISSUES = 'https://github.com/sketchkim-hub/flower-farm-game/issues';
 const UPDATED = cfg.updated || new Date().toISOString().slice(0, 10);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 
-const NAV = [['index.html', '🎮 게임하기'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['flowers.html', '절화 도감'], ['contact.html', '문의']];
+const NAV = [['index.html', '🎮 게임하기'], ['news.html', '📢 공지사항'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['flowers.html', '절화 도감'], ['faq.html', '자주 묻는 질문'], ['community.html', '커뮤니티']];
 function page(file, title, desc, body) {
   const html = `<!doctype html>
 <html lang="ko">
@@ -40,7 +41,7 @@ function page(file, title, desc, body) {
 ${body}
 </main>
 <footer>
-<nav><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="faq.html">자주 묻는 질문</a><a href="community.html">커뮤니티</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
 <p>© ${new Date().getFullYear()} 꽃길농장 · 3D 화훼 절화 농장 게임. 게임 속 경매 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 추정치이며 실제 시세와 다를 수 있습니다.</p>
 </footer>
 </body>
@@ -123,7 +124,7 @@ if (STEAM_PAGES) {
 <p>The Game is provided as is. To the extent permitted by law, we are not liable for indirect damages arising from its use.</p>
 `);
   // 웹 전용 파일 빼기 (게임 소개·가이드·도감은 웹사이트용 한국어 페이지, 사이트맵·광고 파일)
-  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'img']) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
+  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`)]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
   console.log('steam pages written to', OUT_DIR);
   process.exit(0);
 }
@@ -313,8 +314,60 @@ ${CONTACT ? `<li>이메일: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : '
 <p>게임 안의 도움말(H)에도 조작법과 요령이 정리되어 있습니다. <a href="guide.html">플레이 가이드</a>도 참고해 주세요.</p>
 `);
 
+// ── 공지사항 (목록 + 글마다 한 페이지) ──
+const fmtDate = (d) => { const [y, m, dd] = d.split('-'); return `${y}년 ${+m}월 ${+dd}일`; };
+page('news.html', '공지사항', '꽃길농장 공지사항과 업데이트 소식: 새 기능, 바뀐 점, 고친 문제를 날짜별로 알려 드립니다.', `
+<h1>📢 공지사항</h1>
+<p class="lead">꽃길농장의 새 기능과 바뀐 점, 고친 문제를 알려 드려요. 게임은 접속할 때마다 최신 버전으로 열립니다.</p>
+<div class="news-list">
+${NEWS.map((n) => `<article class="news-card"><a href="news-${n.id}.html">${n.img ? `<img src="img/${n.img}" alt="" loading="lazy">` : ''}<div><time datetime="${n.date}">${fmtDate(n.date)}</time><h2>${n.title}</h2><p>${n.summary}</p></div></a></article>`).join('\n')}
+</div>
+`);
+NEWS.forEach((n, i) => {
+  const prev = NEWS[i + 1], next = NEWS[i - 1];
+  page(`news-${n.id}.html`, n.title, n.summary, `
+<p><a href="news.html">← 공지사항</a></p>
+<article class="post"><time datetime="${n.date}">${fmtDate(n.date)}</time>
+<h1>${n.title}</h1>
+<p class="lead">${n.summary}</p>
+${n.img ? `<figure><img src="img/${n.img}" alt="${n.title}" loading="lazy" width="1200"></figure>` : ''}
+${n.body}
+</article>
+<nav class="post-nav">${prev ? `<a href="news-${prev.id}.html">← 이전 글: ${prev.title}</a>` : '<span></span>'}${next ? `<a href="news-${next.id}.html">다음 글: ${next.title} →</a>` : ''}</nav>
+<p><a class="btn" href="index.html">🌷 게임하러 가기</a></p>
+`);
+});
+
+// ── 자주 묻는 질문 ──
+page('faq.html', '자주 묻는 질문', '꽃길농장 자주 묻는 질문: 저장과 이어하기, 꽃이 자라지 않을 때, 수확 시기, 겨울 서리, 일꾼, 조작법.', `
+<h1>❓ 자주 묻는 질문</h1>
+<p class="lead">게임하다 막히는 부분을 모았어요. 여기에 없는 내용은 <a href="community.html">커뮤니티</a>나 <a href="contact.html">문의</a>로 알려 주세요.</p>
+${FAQ.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+`);
+
+// ── 커뮤니티 (의견·버그 제보 안내) ──
+page('community.html', '커뮤니티', '꽃길농장 커뮤니티: 버그 제보, 기능 제안, 농장 자랑을 남기는 방법과 이용 규칙.', `
+<h1>💬 커뮤니티</h1>
+<p class="lead">꽃길농장을 하면서 생긴 궁금한 점, 버그, 바라는 기능을 들려주세요. 남겨 주신 의견은 공지사항의 업데이트로 이어집니다.</p>
+<h2>의견을 남기는 곳</h2>
+<ul>
+<li><b>버그 제보 · 기능 제안</b>: <a href="${ISSUES}">GitHub 이슈 게시판</a> (GitHub 계정 필요). 같은 내용이 이미 있으면 거기에 댓글을 달아 주세요.</li>
+${CONTACT ? `<li><b>이메일</b>: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : ''}
+<li><b>자주 묻는 질문</b>: 먼저 <a href="faq.html">FAQ</a>를 확인해 보세요.</li>
+</ul>
+<h2>버그를 알려 주실 때</h2>
+<ol><li>쓰고 있는 기기와 브라우저 (예: 아이폰 사파리, 안드로이드 앱, PC 크롬)</li><li>어느 화면에서 무엇을 했는지, 어떻게 되길 바랐는지</li><li>가능하면 화면 캡처</li><li>난이도와 게임 속 날짜 (도움말 H 맨 위에 버전도 있어요)</li></ol>
+<h2>이용 규칙</h2>
+<ul><li>다른 사람을 존중해 주세요. 욕설, 비방, 차별 표현은 지워요.</li>
+<li>광고, 홍보, 도배, 불법·성인 콘텐츠는 올릴 수 없어요.</li>
+<li>개인정보(전화번호, 주소, 이메일 등)를 공개 게시판에 적지 마세요.</li>
+<li>규칙을 어긴 글은 예고 없이 지울 수 있어요.</li></ul>
+<h2>최근 공지</h2>
+<ul>${NEWS.slice(0, 3).map((n) => `<li><a href="news-${n.id}.html">${n.title}</a> <span class="muted">${fmtDate(n.date)}</span></li>`).join('')}</ul>
+`);
+
 // 사이트맵
-const pages = ['', 'about.html', 'guide.html', 'flowers.html', 'privacy.html', 'terms.html', 'contact.html'];
+const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'flowers.html', 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
 writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
