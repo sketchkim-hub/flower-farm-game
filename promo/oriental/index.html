@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>꽃길농장 홍보 영상 · 동양풍 맑은 3D</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#DDE7EE}
+canvas{display:block;width:100vw;height:100vh}
+#ov{position:fixed;inset:0;pointer-events:none;font-family:'Noto Sans KR',sans-serif;color:#4A5866}
+.cap{position:absolute;left:0;right:0;text-align:center;opacity:0;transition:none}
+#title{top:11%}
+#title .ko{font-size:7.4vw;font-weight:700;letter-spacing:.12em;color:#5E6E7E;text-shadow:0 .3vw 1.2vw #fff}
+#title .en{font-size:1.9vw;letter-spacing:.5em;color:#8A99A8;margin-top:.4vw}
+#sub{bottom:9%;font-size:2.3vw;letter-spacing:.18em;color:#5E6E7E;text-shadow:0 0 1vw #fff}
+#sub small{display:block;font-size:1.4vw;letter-spacing:.3em;color:#94A2B0;margin-top:.5vw}
+#end{top:7%}
+#end .ko{font-size:5.4vw;font-weight:700;letter-spacing:.14em;color:#5E6E7E}
+#end .en{font-size:1.8vw;letter-spacing:.45em;color:#8A99A8;margin:.4vw 0 2.2vw}
+#end .url{font-size:1.5vw;letter-spacing:.08em;color:#6F7F8E}
+#end .plat{font-size:1.25vw;letter-spacing:.35em;color:#A3AFBB;margin-top:.8vw}
+#fade{position:absolute;inset:0;background:#F2F6F9;opacity:0}
+</style></head>
+<body><canvas id="c"></canvas>
+<div id="ov">
+ <div id="title" class="cap"><div class="ko">꽃 길 농 장</div><div class="en">FLOWER PATH FARM</div></div>
+ <div id="sub" class="cap"></div>
+ <div id="end" class="cap"><div class="ko">꽃 길 농 장</div><div class="en">FLOWER PATH FARM</div><div class="url">sketchkim-hub.github.io/flower-farm-game</div><div class="plat">WEB · ANDROID · STEAM</div></div>
+ <div id="fade"></div>
+</div>
+<script type="module" src="./scene.js"></script>
+</body></html>
