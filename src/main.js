@@ -103,7 +103,7 @@ let cursor, realData = null, shownSeason = -1;
 async function init() {
   if (STEAM) steamTexts();
   try {
-    [assets.farmer, assets.flowers, assets.env] = await Promise.all([load('farmer'), load('flowers'), load('environment')]);
+    [assets.farmer, assets.flowers, assets.env, assets.plants] = await Promise.all([load('farmer'), load('flowers'), load('environment'), load('plants').catch(() => null)]);   // plants: ProcThreeTree 나무·꽃 (없으면 예전 나무)
   } catch (e) {
     $('loadmsg').textContent = '모델을 불러오지 못했습니다: ' + e.message;
     return;
