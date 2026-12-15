@@ -6,9 +6,9 @@ const fs = require('fs');
   const logs = []; p.on('pageerror', (e) => logs.push('ERR ' + e.message));
   await p.goto('http://localhost:5190/index.html');
   await p.waitForFunction(() => window.__ready, null, { timeout: 120000 });
-  const T = 0.012, F = 0.2;   // 나무 단순화 비율, 꽃 단순화 비율
-  const R = 256;
-  const N = 0.03;   // 낙엽수: 가까이 보이니 조금 더 촘촘하게
+  const T = 0.012, F = 0.1;   // 나무 단순화 비율, 꽃 단순화 비율
+  const R = 128;
+  const N = 0.016;   // 낙엽수: 가까이 보이니 조금 더 촘촘하게
   const list = [
     ['PTT_Zelkova', { species: 'Japanese Zelkova', seed: 11, height: 7, leaf: '#5E8F3A', resolution: R }, N],
     ['PTT_Zelkova_autumn', { species: 'Japanese Zelkova', seed: 11, height: 7, leaf: '#C9792A', resolution: R }, N],

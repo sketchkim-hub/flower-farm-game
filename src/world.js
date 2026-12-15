@@ -187,6 +187,7 @@ export function buildWorld(scene, assets) {
   const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
   // ── ProcThreeTree(MIT) 로 만든 나무·꽃 (public/models/plants.glb). 계절마다 모습(변형)을 바꿈 ──
   // 낙엽수: 봄·여름 초록 → 가을 단풍 → 겨울 앙상한 가지(잎 숨김). 벚나무는 봄 꽃, 여름·가을엔 느티나무 잎으로
+  const LIGHT = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700);   // 폰·태블릿
   const PTT_NEAR = ['zelkova', 'zelkova', 'cherry', 'cherry', 'maple', 'ginkgo'];
   const PTT_KINDS = {
     zelkova: { v: ['PTT_Zelkova', 'PTT_Zelkova', 'PTT_Zelkova_autumn', 'PTT_Zelkova!bare'], scale: 0.7 },
@@ -232,7 +233,8 @@ export function buildWorld(scene, assets) {
     if (!free(x, z)) continue;
     const kind = r > 34 ? (rand() < 0.65 ? 'Pine' : 'Tree') : rand() < 0.55 ? 'Tree' : rand() < 0.6 ? 'Bush' : 'Rock';
     const s = 0.8 + rand() * 0.6;
-    if ((kind === 'Tree' || kind === 'Pine') && assets.plants) placePTT(kind === 'Pine' ? 'pine' : PTT_NEAR[Math.floor(rand() * PTT_NEAR.length)], x, z, rand() * 6.28, s);
+    // 새 나무는 무거우니 폰에서는 농장 가까운 나무(r ≤ 34)만, 먼 언덕은 예전 가벼운 나무로
+    if ((kind === 'Tree' || kind === 'Pine') && assets.plants && (!LIGHT || r <= 34)) placePTT(kind === 'Pine' ? 'pine' : PTT_NEAR[Math.floor(rand() * PTT_NEAR.length)], x, z, rand() * 6.28, s);
     else add(kind, x, z, rand() * 6.28, s);
     if (kind === 'Tree' || kind === 'Pine') colliders.push({ x, z, r: 0.35 * s });
     else if (kind === 'Rock') colliders.push({ x, z, r: 0.6 * s });
@@ -262,7 +264,7 @@ export function buildWorld(scene, assets) {
     const ring = (n, r0, r1, fn) => { for (let i = 0, tries = 0; i < n && tries < n * 40; tries++) { const a = fr() * 6.28, r = r0 + fr() * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z)) continue; fn(x, z); i++; } };
     const SPRING = [1, 0, 0, 0], SUMMER = [0, 1, 0, 0], AUTUMN = [0, 0, 1, 0], WARM = [1, 1, 1, 0], LATE = [0, 1, 1, 0], COLD = [0, 0, 1, 1], ALL = [1, 1, 1, 1];
     ring(10, 9, 18, (x, z) => patch('tulip', x, z, 1, 0, SPRING, 1.4));
-    ring(6, 9, 22, (x, z) => patch('dandelion', x, z, 1, 0, SPRING, 1.6));
+    ring(LIGHT ? 3 : 6, 9, 22, (x, z) => patch('dandelion', x, z, 1, 0, SPRING, 1.6));
     for (let k = 0; k < 7; k++) placePTT('sunflower', 4 + k * 1.1, -15.2 + (k % 2) * 0.5, k, 1.0, LATE);            // 집 뒤 해바라기 줄
     for (let k = 0; k < 9; k++) { const t = k / 8, x = 0.8 + t * 7.4, z = 7.5 + t * 1.2; placePTT('cosmos', x, z + 1.3, k, 0.9, AUTUMN); }   // 시장 가는 길가 코스모스
     for (const [x, z] of [[7.2, 6.8], [10.8, 6.8]]) placePTT('gerbera', x, z, 0, 1.1, SUMMER);                     // 시장 앞 거베라 화분 자리
