@@ -10,7 +10,7 @@ import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
 import { NEWS, FAQ } from './site-news.mjs';
 
 const cfg = existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {};
-const SITE = cfg.siteUrl || 'https://sketchkim-hub.github.io/flower-farm-game/';
+const SITE = cfg.siteUrl || 'https://flowerpathfarm.com/';
 const CONTACT = cfg.contactEmail || '';
 const ISSUES = 'https://github.com/sketchkim-hub/flower-farm-game/issues';
 const UPDATED = cfg.updated || new Date().toISOString().slice(0, 10);
