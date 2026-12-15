@@ -124,7 +124,7 @@ if (STEAM_PAGES) {
 <p>The Game is provided as is. To the extent permitted by law, we are not liable for indirect damages arising from its use.</p>
 `);
   // 웹 전용 파일 빼기 (게임 소개·가이드·도감은 웹사이트용 한국어 페이지, 사이트맵·광고 파일)
-  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`)]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
+  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'app-ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`)]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
   console.log('steam pages written to', OUT_DIR);
   process.exit(0);
 }
@@ -372,4 +372,6 @@ writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\
 writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
 if (cfg.adsenseClient) writeFileSync(`${OUT_DIR}/ads.txt`, `google.com, ${cfg.adsenseClient.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
+// app-ads.txt: 애드몹(같은 게시자 ID) 앱 인증용. 플레이스토어 '개발자 웹사이트' 도메인 루트에 있어야 함
+if (cfg.adsenseClient) writeFileSync(`${OUT_DIR}/app-ads.txt`, `google.com, ${cfg.adsenseClient.replace('ca-', '')}, DIRECT, f08c47fec0942fa0\n`);
 console.log('pages written:', pages.length - 1);
