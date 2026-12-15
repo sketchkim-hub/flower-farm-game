@@ -48,7 +48,7 @@ ${body}
 </html>
 `;
   // 애드센스 게시자 ID가 있으면 자동 광고 코드를 넣음 (없으면 광고 없음)
-  const head = cfg.adsenseClient ? `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${cfg.adsenseClient}" crossorigin="anonymous"></script>` : '';
+  const head = cfg.adsenseClient ? `<meta name="google-adsense-account" content="${cfg.adsenseClient}">\n<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${cfg.adsenseClient}" crossorigin="anonymous"></script>` : '';
   writeFileSync(`${OUT_DIR}/${file}`, html.replace('<!--ADSENSE_HEAD-->', head));
 }
 
