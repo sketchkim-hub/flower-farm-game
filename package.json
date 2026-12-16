@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "pages": "node scripts/site-pages.mjs",
     "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
+    "build:crazygames": "vite build --mode crazygames && node scripts/crazygames-pack.mjs",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
     "steam:linux": "npm run build:steam && electron-builder --linux dir --x64 --publish never"
   },

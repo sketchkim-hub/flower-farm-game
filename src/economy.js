@@ -150,6 +150,7 @@ export function change(mk, sp) {
 
 // 실측 데이터 (있을 때만)
 export async function loadRealPrices() {
+  if (typeof __CRAZYGAMES__ !== 'undefined' && __CRAZYGAMES__) return null;   // CrazyGames 판: 묶지 않는 선택 파일이라 요청하지 않음 (404 콘솔 오류 방지)
   try {
     const r = await fetch('./data/yangjae_prices.json');
     if (!r.ok) return null;

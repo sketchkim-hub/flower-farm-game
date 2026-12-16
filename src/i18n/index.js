@@ -6,6 +6,7 @@ const DICT = { en };
 const KEY = 'flowerfarm-lang';
 export const lang = (() => {
   try { const v = localStorage.getItem(KEY); if (v && LANGS[v]) return v; } catch { /* 저장소 없음 */ }
+  if (typeof __CRAZYGAMES__ !== 'undefined' && __CRAZYGAMES__) return 'en';   // CrazyGames 판: 영어 기본 (🌐 로 한국어 선택 가능)
   const nav = typeof navigator === 'undefined' ? 'ko' : (navigator.languages && navigator.languages[0]) || navigator.language || 'ko';   // 빌드 스크립트(Node)에서는 한국어
   return nav.toLowerCase().startsWith('ko') ? 'ko' : 'en';
 })();

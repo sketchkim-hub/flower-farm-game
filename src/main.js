@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lang, LANGS, setLang, translateDom } from './i18n/index.js';
 const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;   // Steam(PC 앱) 판: 광고 없음
+import { CG, cg } from './crazygames.js';   // CrazyGames 판 (npm run build:crazygames)
+import { store } from './storage.js';   // 저장: localStorage (CrazyGames 판은 SDK 데이터 모듈)
 translateDom();   // index.html 에 박힌 글자를 고른 언어로
-if (lang !== 'ko') document.title = __t('꽃길농장 · 봉오리일 때 잘라 파는 3D 화훼 농장 게임');
+if (lang !== 'ko' && !CG) document.title = __t('꽃길농장 · 봉오리일 때 잘라 파는 3D 화훼 농장 게임');
 import {
   SEASONS, DAYS_PER_SEASON, WEEKDAYS, FLOWERS, FLOWER_KEYS, QUALITY, TOOLS, PASSIVES, ACTIVES, ORDER_CLIENTS, xpForLevel,
   PLANTABLE, KIND_LABEL, WILD_BY_SEASON, EXPANSIONS, CARRIERS, TANK_CAP, TONIC_ICON, TONIC_TXT, VINYL, TILLER, TILLER_ICON,
@@ -102,6 +104,7 @@ let cursor, realData = null, shownSeason = -1;
 
 async function init() {
   if (STEAM) steamTexts();
+  if (CG) crazyTexts();
   try {
     [assets.farmer, assets.flowers, assets.env, assets.plants] = await Promise.all([load('farmer'), load('flowers'), load('environment'), load('plants').catch(() => null)]);   // plants: ProcThreeTree 나무·꽃 (없으면 예전 나무)
   } catch (e) {
@@ -147,6 +150,8 @@ async function init() {
   buildToolbar();
   updateHud();
   $('loading').remove();
+  cg.loadingStop();
+  if (CG) { applyMute(); cg.onSettings(applyMute); }
   $('hud').hidden = false;
   setupNameTags();
   if (boot === 'new') openNameDialog(true);
@@ -416,7 +421,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') openSaveMenu();
   if (e.code === 'KeyJ') openCoop();
   if (e.code === 'KeyM') $('btnMusic').click();
-  if (e.code === 'KeyR' && !STEAM) openRewards();
+  if (e.code === 'KeyR' && ads.enabled()) openRewards();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 // ───── 키보드만으로 창 다루기 ─────
@@ -1236,10 +1241,24 @@ const bagRows = (store) =>
 
 // ───────────── 광고 (보상형 · 전면) ─────────────
 // 보상형 광고를 볼 때마다 작목반 공동 목표에 '응원' +20 → 혼자 보는 광고가 모두의 보상이 됨
-const ads = createAds({ getDay: () => S.day, onReward: () => coopAdd(20, true) });
+// 광고 재생 중(CrazyGames SDK): 게임을 멈추고 소리를 끔 → 끝나면 다시
+let adPause = false;
+function applyMute() { sfx.setForceMute((CG && cg.muted) || adPause); }
+// 광고를 요청한 뒤 끝날 때까지 화면 전체를 막아 버튼을 못 누르게 함
+function adBlocker(on) {
+  let el = document.getElementById('adBlock');
+  if (on && !el) { el = document.createElement('div'); el.id = 'adBlock'; el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.35)'; document.body.append(el); }
+  if (!on && el) el.remove();
+}
+const ads = createAds({
+  getDay: () => S.day,
+  onReward: () => coopAdd(20, true),
+  onAdStart: () => { adPause = true; keys.clear(); applyMute(); adBlocker(true); },
+  onAdEnd: () => { adPause = false; clock.getDelta(); applyMute(); adBlocker(false); },
+});
 
 const adBtn = (id, text) => {
-  if (STEAM) return '';
+  if (!ads.enabled()) return '';   // Steam 판·광고를 못 쓰는 CrazyGames 판: 광고 버튼 없음
   const left = ads.remaining(id);
   return `<button class="btn ad" data-ad="${id}" ${left > 0 ? '' : 'disabled'}>📺 ${text || REWARDED[id].label} <small>(오늘 ${Math.max(0, left)}회)</small></button>`;
 };
@@ -3590,16 +3609,17 @@ function openBag() {
     `<h2>🎒 가방</h2><h3>씨앗</h3><p>${PLANTABLE.map((k) => `${FLOWERS[k].icon} ${FLOWERS[k].name} ${S.seeds[k] || 0}`).join(' · ')}</p>
      <p>🧪 비료 ${S.fert} · 💧 물 ${S.water}/${maxWater()} · 💐 꽃다발 ${S.bouquets.length}</p>
      <div class="skill"><div class="ic">${TONIC_ICON}</div><div><b>영양제 ${S.tonic || 0}개</b><div class="muted">7번으로 들고 밭 앞에서 사용(Space)하면 그 한 칸이 바로 하루만큼 자라요. 밭 전체는 꽃 시장 '일꾼' 탭의 영양제 일꾼이 매일 아침 줘요.</div></div></div>
-     <h3>광고</h3><p><label><input type="checkbox" id="removeAds" ${ads.removeAds ? 'checked' : ''}> 광고 제거 구매 (데모 토글: 전면·배너 광고가 사라지고, 보상형 광고는 원할 때만 계속 볼 수 있어요)</label></p>
+     ${CG ? '' : `<h3>광고</h3><p><label><input type="checkbox" id="removeAds" ${ads.removeAds ? 'checked' : ''}> 광고 제거 구매 (데모 토글: 전면·배너 광고가 사라지고, 보상형 광고는 원할 때만 계속 볼 수 있어요)</label></p>`}
      <h3>수확한 꽃</h3>${rows.length ? `<table class="inv"><tr><th>꽃</th><th>수량</th><th>선도</th><th>예상가</th></tr>${rows.map(({ sp, q, it }) => `<tr><td>${FLOWERS[sp].icon} ${FLOWERS[sp].name} ${qBadge(q)}</td><td>${it.n}</td><td>${Math.round(it.fresh)}%</td><td>${won(stemPrice(sp, q, it.fresh))}</td></tr>`).join('')}</table>` : '<p class="muted">없음</p>'}
      <h3>기록</h3><p class="muted">수확 ${S.stats.harvested}속 · 판매 ${S.stats.sold}속 · 총수입 ${won(S.stats.earned || 0)}</p>
      <p><button class="btn alt" id="resetBtn">처음부터 다시 하기</button></p>`,
     (el) => {
-      el.querySelector('#removeAds').onchange = (e) => { ads.removeAds = e.target.checked; toast(e.target.checked ? '광고 제거가 적용됐어요' : '광고 제거를 해제했어요'); };
+      const ra = el.querySelector('#removeAds');
+      if (ra) ra.onchange = (e) => { ads.removeAds = e.target.checked; toast(e.target.checked ? '광고 제거가 적용됐어요' : '광고 제거를 해제했어요'); };
       const rb = el.querySelector('#resetBtn');
       rb.onclick = () => {
         if (!rb.dataset.armed) { rb.dataset.armed = '1'; rb.textContent = '정말 지울까요? 한 번 더 누르면 새로 시작'; return; }
-        try { localStorage.removeItem(SAVE_KEY); } catch { /* 저장소 없음 */ }
+        try { store.removeItem(SAVE_KEY); } catch { /* 저장소 없음 */ }
         location.reload();
       };
     },
@@ -3651,7 +3671,7 @@ function openHelp() {
     <li>비 오는 날엔 야외 밭에 물이 저절로. 밤 2시가 넘으면 기절해서 체력이 절반만 회복돼요.</li>
   </ul>
   <p class="muted" style="text-align:center">📖 <a href="guide.html" target="_blank">플레이 가이드</a> · <a href="flowers.html" target="_blank">절화 도감</a> · <a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a> · <a href="terms.html" target="_blank">이용약관</a> · <a href="contact.html" target="_blank">문의</a></p>`);
-  if (STEAM) steamHelpLinks($('panelBody'));
+  if (STEAM || CG) steamHelpLinks($('panelBody'));
 }
 
 // ───────────── 파티클 ─────────────
@@ -3884,7 +3904,13 @@ function steamTexts() {
 }
 function steamHelpLinks(root) {
   const p = [...root.querySelectorAll('p.muted')].pop();
-  if (p && p.querySelector('a[href="guide.html"]')) p.innerHTML = `<a href="privacy.html" target="_blank">${'개인정보처리방침'}</a> · <a href="terms.html" target="_blank">${'이용약관'}</a>`;
+  const base = CG ? 'https://flowerpathfarm.com/' : '';   // CrazyGames 판은 사이트 페이지를 묶지 않아 정책 페이지만 웹사이트로
+  if (p && p.querySelector('a[href="guide.html"]')) p.innerHTML = `<a href="${base}privacy.html" target="_blank" rel="noopener">${'개인정보처리방침'}</a> · <a href="${base}terms.html" target="_blank" rel="noopener">${'이용약관'}</a>`;
+}
+// CrazyGames 판: 광고를 못 쓰면 보상 버튼 숨김 (외부 링크는 vite.config.js 에서 정책 페이지만 남김)
+function crazyTexts() {
+  document.body.classList.add('crazygames');
+  if (!ads.enabled()) $('btnAds').hidden = true;
 }
 
 // ───────────── 홈 화면 · 로그아웃 ─────────────
@@ -3943,7 +3969,7 @@ function showHome(view = 'main') {
   on('hBack', () => showHome('main'));
   on('hNewGo', () => startFresh());
   for (const n of [1, 2, 3]) {
-    on(`hBackup${n}`, () => { try { localStorage.setItem(SLOT_KEY(n), JSON.stringify(cur)); } catch { /* 저장소 막힘 */ } startFresh(); });
+    on(`hBackup${n}`, () => { try { store.setItem(SLOT_KEY(n), JSON.stringify(cur)); } catch { /* 저장소 막힘 */ } startFresh(); });
     on(`hSlot${n}`, () => { const d = readSave(SLOT_KEY(n)); if (d) switchTo(d); });
   }
   on('hCodeGo', () => {
@@ -3976,7 +4002,7 @@ function logout() {
 }
 // 새 농장: 자동 저장을 지우고 새로고침 → 이름·난이도 고르기부터
 function startFresh() {
-  try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(BOOT_KEY, 'new'); } catch { /* 저장소 없음 */ }
+  try { store.removeItem(SAVE_KEY); sessionStorage.setItem(BOOT_KEY, 'new'); } catch { /* 저장소 없음 */ }
   location.reload();
 }
 
@@ -3986,7 +4012,7 @@ const SLOT_KEY = (n) => `flowerfarm-slot-${n}`;
 const snapshot = () => ({ v: 3, S, pos: player.pos.toArray(), savedAt: Date.now() });
 function saveGame(manual = false) {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
+    store.setItem(SAVE_KEY, JSON.stringify(snapshot()));
     if (manual) { toast(`💾 저장했어요 · ${S.farmName} ${SEASONS[season()]} ${(S.day % DAYS_PER_SEASON) + 1}일`); sfx.play('coin'); }
     return true;
   } catch {
@@ -3995,7 +4021,7 @@ function saveGame(manual = false) {
   }
 }
 function readSave(key) {
-  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  try { const raw = store.getItem(key); return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
 function applySave(d) {
   const base = freshState();
@@ -4027,7 +4053,7 @@ function loadGame() {
 }
 // 다른 저장을 불러올 땐 현재 자동 저장 칸에 옮겨 쓰고 새로고침 (3D 장면을 깨끗하게 다시 만듦)
 function switchTo(d) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch { toast('불러오지 못했어요 (저장소 막힘)'); return; }
+  try { store.setItem(SAVE_KEY, JSON.stringify(d)); } catch { toast('불러오지 못했어요 (저장소 막힘)'); return; }
   try { sessionStorage.setItem(BOOT_KEY, 'play'); } catch { /* 없으면 홈 화면에서 이어하기 */ }
   location.reload();
 }
@@ -4060,7 +4086,7 @@ function openSaveMenu() {
     el.querySelectorAll('[data-slotsave]').forEach((b) => (b.onclick = () => {
       const n = b.dataset.slotsave;
       if (readSave(SLOT_KEY(n)) && !b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '덮어쓸까요? 한 번 더'; return; }
-      try { localStorage.setItem(SLOT_KEY(n), JSON.stringify(snapshot())); toast(`💾 슬롯 ${n}에 저장했어요`); sfx.play('coin'); } catch { toast('저장하지 못했어요 (저장소 막힘) · 저장 코드를 쓰세요'); }
+      try { store.setItem(SLOT_KEY(n), JSON.stringify(snapshot())); toast(`💾 슬롯 ${n}에 저장했어요`); sfx.play('coin'); } catch { toast('저장하지 못했어요 (저장소 막힘) · 저장 코드를 쓰세요'); }
       openSaveMenu();
     }));
     el.querySelectorAll('[data-slotload]').forEach((b) => (b.onclick = () => {
@@ -4171,7 +4197,7 @@ function setupNameTags() {
   signTag.position.set(-4.6, heightAt(-4.6, 4.2) + 1.75, 4.2);
   scene.add(signTag);
   $('farmname').textContent = `🌷 ${S.farmName} · ${S.playerName}`;
-  document.title = `${S.farmName} · 꽃길농장`;
+  document.title = CG ? (S.farmName && S.farmName !== 'Flower Path Farm' && S.farmName !== '꽃길농장' ? `${S.farmName} · Flower Path Farm` : 'Flower Path Farm') : `${S.farmName} · 꽃길농장`;
 }
 
 setInterval(() => { if (!homeOpen) saveGame(); }, 20000);   // 홈 화면에 있는 동안엔 저장하지 않음 (첫 화면의 빈 농장이 저장되지 않게)
@@ -4180,6 +4206,8 @@ setInterval(() => { if (!homeOpen) saveGame(); }, 20000);   // 홈 화면에 있
 const clock = new THREE.Clock();
 let hudTimer = 0;
 function loop() {
+  if (adPause) { renderer.render(scene, camera); requestAnimationFrame(loop); return; }   // 광고 중: 시간·조작 멈춤
+  if (CG) cg.setPlaying(!homeOpen && !panelOpen && !document.hidden);   // CrazyGames: 실제로 노는 중인지 알림
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!panelOpen) {
     const m0 = S.minutes;
