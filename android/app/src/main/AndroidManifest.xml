@@ -9,10 +9,10 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- AdMob 앱 ID: 지금은 Google 테스트 ID. 출시 전 AdMob 콘솔의 본인 앱 ID(ca-app-pub-...~...)로 바꾸세요 -->
+        <!-- AdMob 앱 ID: 꽃길농장 실제 앱 ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-5486420039490477~3095288691" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
