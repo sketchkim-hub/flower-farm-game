@@ -17,6 +17,9 @@ import {
   loadRealPrices, won, sparkline, ensureMarket,
 } from './economy.js';
 import { createAds, REWARDED } from './ads.js';
+import { createIAP } from './iap.js';
+import { shopHtml, bindShop, SHOP_CSS } from './shopUI.js';
+import { createDecorView } from './decor.js';
 import { createAudio } from './audio.js';
 
 const sfx = createAudio();
@@ -140,6 +143,7 @@ async function init() {
   refreshWild();
   setupCarrier();
   refreshFences();
+  refreshShopDecor();
   refreshWorkers();
   refreshCoolers();
   syncDiff();
@@ -1224,6 +1228,7 @@ $('btnSfx').onclick = () => { sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx
 soundLabels();
 $('btnCoop').onclick = () => openCoop();
 $('btnAds').onclick = () => openRewards();
+$('btnShop').onclick = () => openShop();
 $('gift').onclick = () => openRewards();
 $('stamAd').onclick = async () => { if (await watch('stamina')) REWARD_HANDLERS.stamina(); updateHud(); };
 
@@ -4268,3 +4273,36 @@ function loop() {
 window.__farm = { scene, refreshGhDamage, prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool, giveSnack, repairFacility, facilitiesNight, refreshFacVis, computeAlerts, diff, refreshLand };
 
 init();
+
+// ───────────── 인앱 상점 (구글 플레이 결제 · 안드로이드 앱에서만 구매) ─────────────
+const decorView = createDecorView(scene, heightAt);
+let shopOpen = false;
+const iap = createIAP({
+  // 스타터 팩의 씨앗·영양제는 지금 농장에 지급하고 바로 저장
+  grantGoods: ({ seeds, tonic }) => {
+    for (const [k, n] of Object.entries(seeds)) S.seeds[k] = (S.seeds[k] || 0) + n;
+    if (tonic) S.tonic = (S.tonic || 0) + tonic;
+    try { buildToolbar(); } catch { /* 아직 준비 전 */ }
+    saveGame();
+  },
+  onChange: () => {
+    refreshShopDecor();
+    if (shopOpen && !$('panel').hidden && $('panelBody').querySelector('.shop')) renderShop();
+  },
+  notify: (m) => toast(m),
+});
+function refreshShopDecor() {
+  try { decorView.refresh(iap.decorList(), (id) => iap.isActive(id)); } catch (e) { console.warn('decor', e); }
+}
+function renderShop() {
+  openPanel(shopHtml(iap), (el) => bindShop(el, iap, { reopen: renderShop, notify: (m) => toast(m) }));
+  shopOpen = true;
+}
+function openShop() { renderShop(); }
+$('panelClose').addEventListener('click', () => { shopOpen = false; });
+{
+  const st = document.createElement('style');
+  st.textContent = SHOP_CSS;
+  document.head.appendChild(st);
+}
+iap.init();

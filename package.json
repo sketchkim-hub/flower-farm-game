@@ -1,7 +1,7 @@
 {
   "name": "flower-farm-game",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@capacitor-community/admob": "^8.3.0",
     "@capacitor/android": "^8.6.2",
     "@capacitor/core": "^8.6.2",
+    "cordova-plugin-purchase": "^13.20.1",
     "three": "0.170.0"
   },
   "devDependencies": {
