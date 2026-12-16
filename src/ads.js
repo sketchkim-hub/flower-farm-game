@@ -1,14 +1,15 @@
 // 광고 수익화 계층
 //
 // - 웹(GitHub Pages)에서는 '데모 광고'(5초 오버레이)로 흐름만 보여 줍니다.
-// - Capacitor 로 앱을 감싸고 @capacitor-community/admob 플러그인을 넣으면 같은 호출이 AdMob 광고로 바뀝니다.
-//   (아래 광고 단위 ID 는 Google 공식 테스트 ID. 출시 전 본인 ID 로 교체)
+// - Capacitor 안드로이드 앱에서는 @capacitor-community/admob 플러그인으로 AdMob 보상형 광고를 보여 줍니다.
+//   안드로이드 앱은 보상형만 사용합니다(전면·배너 없음). 광고 ID 는 src/adConfig.js.
 //
-// 원칙: 보상형은 언제나 '선택'(opt-in). 전면 광고는 하루가 바뀔 때만, 첫 이틀은 없음, 빈도 제한.
+// 원칙: 보상형은 언제나 '선택'(opt-in). 보상은 광고를 끝까지 봤을 때(onRewardedVideoAdReward)만.
+//       광고를 불러오지 못하면 보상 없이 '지금은 볼 수 없음'만 알리고, 앱은 계속 동작.
 //       '광고 제거' 구매자는 전면·배너가 사라지지만 보상형은 계속 고를 수 있음.
 
 import { Capacitor } from '@capacitor/core';
-import { AdMob, BannerAdPosition } from '@capacitor-community/admob';
+import { AdMob, RewardAdPluginEvents } from '@capacitor-community/admob';
 import { TONIC_ICON } from './data.js';
 import { AD_CONFIG, ADSENSE } from './adConfig.js';
 
@@ -30,6 +31,11 @@ export const REWARDED = {
 
 const KEY = 'flowerfarm-ads-v1';
 
+const withTimeout = (p, ms, label) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error(`${label} timeout`)), ms);
+  p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+});
+
 export function createAds({ getDay, onReward }) {
   let st = { counts: {}, day: -1, removeAds: false, lastInterstitialDay: -99, interstitialCount: 0, totalRewarded: 0 };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
@@ -38,13 +44,77 @@ export function createAds({ getDay, onReward }) {
 
   // 안드로이드 앱(Capacitor)에서만 AdMob, 웹에서는 데모 광고
   const admob = () => (Capacitor.isNativePlatform() ? AdMob : null);
-  let admobReady = false;
-  async function initAdmob() {
+
+  // ── 네이티브: UMP 동의 → AdMob 초기화 ──
+  let admobReady = false;     // 동의 확인 + SDK 초기화 완료
+  let canRequestAds = false;  // UMP 가 광고 요청을 허용했는지
+  let preparing = null;
+  async function prepareAdmob() {
     const A = admob();
-    if (!A || admobReady) return;
-    try { await A.initialize({ initializeForTesting: AD_CONFIG.testing }); admobReady = true; } catch (e) { console.warn('AdMob init', e); }
+    if (!A) return false;
+    if (admobReady) return canRequestAds;
+    if (preparing) return preparing;
+    preparing = (async () => {
+      try {
+        // 1) 동의 정보 요청 (매 실행마다)
+        let info = null;
+        try { info = await withTimeout(A.requestConsentInfo(), 15000, 'consent'); } catch (e) { console.warn('UMP consent info', e); }
+        // 2) 동의가 필요하면 Google 동의 양식 표시 (필요한 경우에만 뜸)
+        if (info && (info.isConsentFormAvailable || info.status === 'REQUIRED')) {
+          try { info = { ...info, ...(await A.showConsentForm()) }; } catch (e) { console.warn('UMP consent form', e); }
+        }
+        // 동의 정보를 못 받았으면(네트워크 등) 이전 실행에서 저장된 동의로 광고를 요청해 봄.
+        // 동의가 꼭 필요한데 받지 못했다면 SDK 가 광고를 돌려주지 않으므로 '볼 수 없음'으로 처리됨.
+        canRequestAds = info ? info.canRequestAds !== false : true;
+        // 3) 동의 절차 뒤에 SDK 초기화
+        await withTimeout(A.initialize({ initializeForTesting: AD_CONFIG.testing }), 20000, 'init');
+        admobReady = true;
+        return canRequestAds;
+      } catch (e) {
+        console.warn('AdMob init', e);
+        return false;
+      } finally {
+        preparing = null;
+      }
+    })();
+    return preparing;
   }
-  initAdmob();
+  if (admob()) prepareAdmob();
+
+  // 네이티브 보상형: 끝까지 봤을 때(Rewarded 이벤트)만 true
+  // 결과: 'rewarded' | 'skipped'(중간에 닫음) | 'unavailable'(불러오기·표시 실패, 동의 없음)
+  async function nativeRewarded(A) {
+    const ready = await prepareAdmob();
+    if (!ready) return 'unavailable';
+    let earned = false;
+    const handles = [];
+    let resolveEnd;
+    const end = new Promise((r) => { resolveEnd = r; });
+    let ended = false;
+    const finish = (why) => { if (!ended) { ended = true; resolveEnd(why); } };
+    try {
+      handles.push(await A.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; }));
+      // 닫힌 뒤 보상 이벤트가 조금 늦게 올 수 있어 잠깐 기다렸다가 판단
+      handles.push(await A.addListener(RewardAdPluginEvents.Dismissed, () => { setTimeout(() => finish('dismissed'), 400); }));
+      handles.push(await A.addListener(RewardAdPluginEvents.FailedToShow, () => finish('failed')));
+      try {
+        await withTimeout(A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: AD_CONFIG.testing }), 30000, 'load');
+      } catch (e) {
+        console.warn('rewarded load', e);
+        return 'unavailable';
+      }
+      // showRewardVideoAd 는 보상을 받을 때 resolve 되고, 중간에 닫으면 끝나지 않으므로 기다리지 않음
+      A.showRewardVideoAd().then(() => { earned = true; }, (e) => { console.warn('rewarded show', e); finish('failed'); });
+      const why = await end;
+      if (why === 'failed' && !earned) return 'unavailable';
+      return earned ? 'rewarded' : 'skipped';
+    } catch (e) {
+      console.warn('rewarded', e);
+      return earned ? 'rewarded' : 'unavailable';
+    } finally {
+      for (const h of handles) { try { await h.remove(); } catch { /* 무시 */ } }
+    }
+  }
 
   // 웹: 애드센스 (게시자 ID가 있을 때만 불러옴). H5 게임 광고는 adBreak() 로 전면·보상형을 요청
   const webAds = !STEAM && !Capacitor.isNativePlatform() && !!ADSENSE.client;
@@ -114,22 +184,36 @@ export function createAds({ getDay, onReward }) {
     });
   }
 
+  let busy = false;
+  let lastResult = null;   // 마지막 보상형 결과: 'rewarded' | 'skipped' | 'unavailable'
+
   async function showRewarded(id) {
-    if (remaining(id) <= 0) return false;
-    let ok = false;
-    const A = admob();
-    if (A && admobReady) {
-      try {
-        await A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: AD_CONFIG.testing });
-        const r = await A.showRewardVideoAd();
-        ok = !!r;
-      } catch (e) { console.warn('rewarded', e); ok = false; }
-    } else if (h5) {
-      ok = await h5Break('reward', id);
-      if (!ok) noFill();
-    } else {
-      ok = await demoAd('rewarded', REWARDED[id].label);
+    lastResult = null;
+    if (remaining(id) <= 0) { lastResult = 'skipped'; return false; }
+    if (busy) { lastResult = 'unavailable'; return false; }
+    busy = true;
+    let result = 'skipped';
+    try {
+      const A = admob();
+      if (A) {
+        // 안드로이드 앱: 실제 AdMob 보상형만. 준비 전이거나 실패해도 데모 광고로 넘어가지 않음
+        result = await nativeRewarded(A);
+        if (result === 'unavailable') noFill();
+      } else if (h5) {
+        const ok = await h5Break('reward', id);
+        if (!ok) noFill();
+        result = ok ? 'rewarded' : 'unavailable';
+      } else {
+        result = (await demoAd('rewarded', REWARDED[id].label)) ? 'rewarded' : 'skipped';
+      }
+    } catch (e) {
+      console.warn('showRewarded', e);
+      result = 'unavailable';
+    } finally {
+      busy = false;
     }
+    const ok = result === 'rewarded';
+    lastResult = result;
     if (ok) {
       st.counts[id] = (st.counts[id] || 0) + 1;
       st.totalRewarded++;
@@ -139,21 +223,17 @@ export function createAds({ getDay, onReward }) {
     return ok;
   }
 
-  // 전면 광고: 잠자기(하루 전환)에서만. 3일차부터, 이틀에 한 번
+  // 전면 광고: 잠자기(하루 전환)에서만. 3일차부터, 이틀에 한 번 — 웹(데모/애드센스)에서만.
+  // 안드로이드 앱은 보상형만 쓰기로 해서 전면 광고를 띄우지 않음.
   async function maybeInterstitial() {
     if (STEAM) return;
+    if (admob()) return;
     const day = getDay();
     if (st.removeAds || day < 3 || day - st.lastInterstitialDay < 2) return;
     st.lastInterstitialDay = day;
     st.interstitialCount++;
     save();
-    const A = admob();
-    if (A && admobReady) {
-      try {
-        await A.prepareInterstitial({ adId: AD_UNITS.interstitial, isTesting: AD_CONFIG.testing });
-        await A.showInterstitial();
-      } catch (e) { console.warn('interstitial', e); }
-    } else if (h5) {
+    if (h5) {
       await h5Break('next', 'day-change');
     } else if (!webAds) {
       await demoAd('interstitial');
@@ -168,7 +248,7 @@ export function createAds({ getDay, onReward }) {
     document.getElementById('toasts')?.append(el);
     setTimeout(() => el.remove(), 2600);
   }
-  // 웹 배너 (시장 창 아래): 애드센스 광고 단위가 있으면 실제 배너, 없으면 자리 표시 (앱은 AdMob 배너를 따로 띄움)
+  // 웹 배너 (시장 창 아래): 애드센스 광고 단위가 있으면 실제 배너, 없으면 자리 표시 (안드로이드 앱은 배너 없음)
   function bannerHtml() {
     if (st.removeAds || STEAM) return '';
     if (admob()) return '';
@@ -180,18 +260,12 @@ export function createAds({ getDay, onReward }) {
     if (ins) try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { /* 광고 차단 등 */ }
   }
 
-  // 배너: 시장 창 아래쪽에만 (플레이 화면은 가리지 않음)
-  async function banner(show) {
-    const A = admob();
-    if (!A || !admobReady) return;
-    try {
-      if (show && !st.removeAds) await A.showBanner({ adId: AD_UNITS.banner, position: BannerAdPosition.BOTTOM_CENTER, isTesting: AD_CONFIG.testing });
-      else await A.hideBanner();
-    } catch (e) { console.warn('banner', e); }
-  }
+  // 배너: 안드로이드 앱에서는 쓰지 않음 (보상형만)
+  async function banner() {}
 
   return {
     showRewarded, maybeInterstitial, banner, remaining, bannerHtml, fillBanner,
+    get lastResult() { return lastResult; },
     get removeAds() { return st.removeAds; },
     set removeAds(v) { st.removeAds = v; save(); },
     get stats() { return { ...st }; },

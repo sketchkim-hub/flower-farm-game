@@ -1247,7 +1247,8 @@ const adBtn = (id, text) => {
 async function watch(id) {
   const ok = await ads.showRewarded(id);
   if (ok) sfx.play('reward');
-  if (!ok) toast('광고를 끝까지 보지 않아 보상이 없어요');
+  // 광고를 불러오지 못한 경우는 ads.js 가 '지금은 볼 수 없어요' 안내를 따로 띄움
+  else if (ads.lastResult !== 'unavailable') toast('광고를 끝까지 보지 않아 보상이 없어요');
   return ok;
 }
 
@@ -1330,6 +1331,7 @@ function bindAds(el, handlers) {
     const id = b.dataset.ad;
     b.disabled = true;
     if (await watch(id)) handlers[id]?.();
+    else if (b.isConnected && ads.remaining(id) > 0) b.disabled = false;   // 못 봤거나 광고가 없으면 다시 누를 수 있게
     updateHud();
   }));
 }
