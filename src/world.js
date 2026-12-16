@@ -103,7 +103,7 @@ function pathStrip(points, width, color) {
 
 export function buildWorld(scene, assets) {
   const colliders = []; // {x, z, hw, hd} 축정렬 상자 또는 {x, z, r} 원
-  const animated = { blades: null, clouds: [], water: null, lamps: [], terrain: null, pads: [], wildDecor: [], ptt: [] };
+  const animated = { blades: null, clouds: [], water: null, lamps: [], terrain: null, pads: [], wildDecor: [] };
   const add = (name, x, z, rotY = 0, scale = 1) => {
     const src = assets.env.getObjectByName(name);
     if (!src) console.warn('모델 없음:', name);
@@ -185,47 +185,6 @@ export function buildWorld(scene, assets) {
     ...Object.values(LAND).map((l) => [l.x + ((l.cols - 1) * 1.3) / 2, l.z + ((l.rows - 1) * 1.3) / 2, Math.max(l.cols, l.rows) * 0.95 + 1.5]),
   ];
   const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);
-  // ── ProcThreeTree(MIT) 로 만든 나무·꽃 (public/models/plants.glb). 계절마다 모습(변형)을 바꿈 ──
-  // 낙엽수: 봄·여름 초록 → 가을 단풍 → 겨울 앙상한 가지(잎 숨김). 벚나무는 봄 꽃, 여름·가을엔 느티나무 잎으로
-  const LIGHT = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700);   // 폰·태블릿
-  const PTT_NEAR = ['zelkova', 'zelkova', 'cherry', 'cherry', 'maple', 'ginkgo'];
-  const PTT_KINDS = {
-    zelkova: { v: ['PTT_Zelkova', 'PTT_Zelkova', 'PTT_Zelkova_autumn', 'PTT_Zelkova!bare'], scale: 0.7 },
-    cherry: { v: ['PTT_Cherry', 'PTT_Zelkova', 'PTT_Zelkova_autumn', 'PTT_Cherry!bare'], scale: 0.72 },
-    maple: { v: ['PTT_Maple', 'PTT_Maple', 'PTT_Maple_autumn', 'PTT_Maple!bare'], scale: 0.8 },
-    ginkgo: { v: ['PTT_Ginkgo', 'PTT_Ginkgo', 'PTT_Ginkgo_autumn', 'PTT_Ginkgo!bare'], scale: 0.75 },
-    pine: { v: ['PTT_Pine', 'PTT_Pine', 'PTT_Pine', 'PTT_Pine'], scale: 0.8 },
-    tulip: { v: ['PTT_Tulip'] }, dandelion: { v: ['PTT_Dandelion'] }, sunflower: { v: ['PTT_Sunflower'] }, cosmos: { v: ['PTT_Cosmos'] },
-    gerbera: { v: ['PTT_Gerbera'] }, rose: { v: ['PTT_Rose'] }, reed: { v: ['PTT_Reed'] }, silvergrass: { v: ['PTT_SilverGrass'] },
-  };
-  const isLeaf = (m) => m.isMesh && /^ptt_leaf_/.test(m.material.name || '');
-  function pttClone(spec) {
-    const [name, flag] = spec.split('!');
-    const src = assets.plants.getObjectByName(name);
-    if (!src) return new THREE.Group();
-    const o = src.clone(true);
-    o.traverse((m) => {
-      if (!m.isMesh) return;
-      m.receiveShadow = true;
-      m.castShadow = !isLeaf(m);           // 잎 카드는 그림자를 네모로 만들어서 줄기만 그림자
-      if (flag === 'bare' && isLeaf(m)) m.visible = false;
-    });
-    return o;
-  }
-  function placePTT(kind, x, z, rot, s, seasons = null) {
-    const k = PTT_KINDS[kind];
-    const g = new THREE.Group();
-    const cache = {};
-    const variants = [0, 1, 2, 3].map((i) => { const spec = k.v[Math.min(i, k.v.length - 1)]; return (cache[spec] ||= g.add(pttClone(spec)).children.at(-1)); });
-    for (const o of new Set(variants)) o.visible = false;
-    variants[0].visible = !seasons || !!seasons[0];
-    g.position.set(x, heightAt(x, z), z);
-    g.rotation.y = rot;
-    g.scale.setScalar(s * (k.scale || 1));
-    scene.add(g);
-    animated.ptt.push({ g, variants, seasons });
-    return g;
-  }
   for (let i = 0; i < 140; i++) {
     const a = rand() * Math.PI * 2;
     const r = 14 + rand() * 70;
@@ -233,9 +192,7 @@ export function buildWorld(scene, assets) {
     if (!free(x, z)) continue;
     const kind = r > 34 ? (rand() < 0.65 ? 'Pine' : 'Tree') : rand() < 0.55 ? 'Tree' : rand() < 0.6 ? 'Bush' : 'Rock';
     const s = 0.8 + rand() * 0.6;
-    // 새 나무는 무거우니 폰에서는 농장 가까운 나무(r ≤ 34)만, 먼 언덕은 예전 가벼운 나무로
-    if ((kind === 'Tree' || kind === 'Pine') && assets.plants && (!LIGHT || r <= 34)) placePTT(kind === 'Pine' ? 'pine' : PTT_NEAR[Math.floor(rand() * PTT_NEAR.length)], x, z, rand() * 6.28, s);
-    else add(kind, x, z, rand() * 6.28, s);
+    add(kind, x, z, rand() * 6.28, s);
     if (kind === 'Tree' || kind === 'Pine') colliders.push({ x, z, r: 0.35 * s });
     else if (kind === 'Rock') colliders.push({ x, z, r: 0.6 * s });
   }
@@ -250,27 +207,6 @@ export function buildWorld(scene, assets) {
     animated.wildDecor.push(m);
     m.position.set(x, heightAt(x, z) + 0.08, z);
     scene.add(m);
-  }
-
-  // ProcThreeTree 꽃 무리 (계절마다 피는 꽃이 다름): [이름, 개수, 퍼짐, 봄·여름·가을·겨울]
-  if (assets.plants) {
-    const fr = mulberry(77);
-    const patch = (name, x, z, n, spread, seasons, scale = 1) => {
-      for (let k = 0; k < n; k++) {
-        const px = x + (fr() - 0.5) * spread, pz = z + (fr() - 0.5) * spread;
-        placePTT(name, px, pz, fr() * 6.28, scale * (0.85 + fr() * 0.3), seasons);
-      }
-    };
-    const ring = (n, r0, r1, fn) => { for (let i = 0, tries = 0; i < n && tries < n * 40; tries++) { const a = fr() * 6.28, r = r0 + fr() * (r1 - r0), x = Math.cos(a) * r, z = Math.sin(a) * r; if (!free(x, z)) continue; fn(x, z); i++; } };
-    const SPRING = [1, 0, 0, 0], SUMMER = [0, 1, 0, 0], AUTUMN = [0, 0, 1, 0], WARM = [1, 1, 1, 0], LATE = [0, 1, 1, 0], COLD = [0, 0, 1, 1], ALL = [1, 1, 1, 1];
-    ring(10, 9, 18, (x, z) => patch('tulip', x, z, 1, 0, SPRING, 1.4));
-    ring(LIGHT ? 3 : 6, 9, 22, (x, z) => patch('dandelion', x, z, 1, 0, SPRING, 1.6));
-    for (let k = 0; k < 7; k++) placePTT('sunflower', 4 + k * 1.1, -15.2 + (k % 2) * 0.5, k, 1.0, LATE);            // 집 뒤 해바라기 줄
-    for (let k = 0; k < 9; k++) { const t = k / 8, x = 0.8 + t * 7.4, z = 7.5 + t * 1.2; placePTT('cosmos', x, z + 1.3, k, 0.9, AUTUMN); }   // 시장 가는 길가 코스모스
-    for (const [x, z] of [[7.2, 6.8], [10.8, 6.8]]) placePTT('gerbera', x, z, 0, 1.1, SUMMER);                     // 시장 앞 거베라 화분 자리
-    for (const [x, z] of [[9.6, -9.2], [15.2, -9.2], [10.2, -8.4]]) placePTT('rose', x, z, x, 1.3, WARM);          // 집 앞 장미
-    for (let k = 0; k < 7; k++) { const a = 0.3 + k * 0.85, r = SPOTS.pond.r + 0.6; placePTT('reed', SPOTS.pond.x + Math.cos(a) * r, SPOTS.pond.z + Math.sin(a) * r, k, 0.9, ALL); }
-    ring(9, 26, 34, (x, z) => patch('silvergrass', x, z, 2, 1.6, COLD, 0.9));
   }
 
   // 들꽃 채취 자리: 농장 둘레 풀밭에 고정 배치 (계절마다 다른 꽃이 핌)
@@ -397,9 +333,4 @@ export function applySeason(scene, assets, animated, season) {
   }
   for (const p of animated.pads) p.visible = season !== 3;
   for (const w of animated.wildDecor) w.visible = season !== 3;
-  // ProcThreeTree 나무·꽃: 계절 모습으로 바꾸기
-  for (const t of animated.ptt) {
-    for (const o of new Set(t.variants)) o.visible = false;
-    t.variants[season].visible = !t.seasons || !!t.seasons[season];
-  }
 }
