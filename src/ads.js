@@ -11,9 +11,12 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob, BannerAdPosition } from '@capacitor-community/admob';
 import { TONIC_ICON } from './data.js';
 import { AD_CONFIG, ADSENSE } from './adConfig.js';
+import { CG, cg } from './crazygames.js';
+import { store } from './storage.js';
 
 const AD_UNITS = AD_CONFIG;
 const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;
+// CrazyGames 판: SDK 광고만 (애드센스·AdMob·데모 광고 없음). 광고를 못 쓰면 보상형 버튼 자체를 숨김
 
 // 보상형 광고 배치: 하루 상한
 export const REWARDED = {
@@ -30,14 +33,14 @@ export const REWARDED = {
 
 const KEY = 'flowerfarm-ads-v1';
 
-export function createAds({ getDay, onReward }) {
+export function createAds({ getDay, onReward, onAdStart, onAdEnd }) {
   let st = { counts: {}, day: -1, removeAds: false, lastInterstitialDay: -99, interstitialCount: 0, totalRewarded: 0 };
-  try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 불가 */ } };
+  try { Object.assign(st, JSON.parse(store.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
+  const save = () => { try { store.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 불가 */ } };
   const roll = () => { if (st.day !== getDay()) { st.day = getDay(); st.counts = {}; save(); } };
 
   // 안드로이드 앱(Capacitor)에서만 AdMob, 웹에서는 데모 광고
-  const admob = () => (Capacitor.isNativePlatform() ? AdMob : null);
+  const admob = () => (!CG && Capacitor.isNativePlatform() ? AdMob : null);
   let admobReady = false;
   async function initAdmob() {
     const A = admob();
@@ -47,7 +50,7 @@ export function createAds({ getDay, onReward }) {
   initAdmob();
 
   // 웹: 애드센스 (게시자 ID가 있을 때만 불러옴). H5 게임 광고는 adBreak() 로 전면·보상형을 요청
-  const webAds = !STEAM && !Capacitor.isNativePlatform() && !!ADSENSE.client;
+  const webAds = !STEAM && !CG && !Capacitor.isNativePlatform() && !!ADSENSE.client;
   const h5 = webAds && ADSENSE.h5Games;
   if (webAds) {
     window.adsbygoogle = window.adsbygoogle || [];
@@ -77,6 +80,7 @@ export function createAds({ getDay, onReward }) {
 
   function remaining(id) {
     if (STEAM) return 0;   // Steam 판: 광고 없음
+    if (CG && !cg.adsEnabled) return 0;   // CrazyGames 판: SDK 광고를 못 쓰면(Basic Launch 등) 없음
     roll();
     return REWARDED[id].cap - (st.counts[id] || 0);
   }
@@ -118,7 +122,10 @@ export function createAds({ getDay, onReward }) {
     if (remaining(id) <= 0) return false;
     let ok = false;
     const A = admob();
-    if (A && admobReady) {
+    if (CG) {
+      ok = await cg.requestAd('rewarded', { onStart: onAdStart, onEnd: onAdEnd });
+      if (!ok) noFill();
+    } else if (A && admobReady) {
       try {
         await A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: AD_CONFIG.testing });
         const r = await A.showRewardVideoAd();
@@ -141,14 +148,16 @@ export function createAds({ getDay, onReward }) {
 
   // 전면 광고: 잠자기(하루 전환)에서만. 3일차부터, 이틀에 한 번
   async function maybeInterstitial() {
-    if (STEAM) return;
+    if (STEAM || (CG && !cg.adsEnabled)) return;
     const day = getDay();
     if (st.removeAds || day < 3 || day - st.lastInterstitialDay < 2) return;
     st.lastInterstitialDay = day;
     st.interstitialCount++;
     save();
     const A = admob();
-    if (A && admobReady) {
+    if (CG) {
+      await cg.requestAd('midgame', { onStart: onAdStart, onEnd: onAdEnd });
+    } else if (A && admobReady) {
       try {
         await A.prepareInterstitial({ adId: AD_UNITS.interstitial, isTesting: AD_CONFIG.testing });
         await A.showInterstitial();
@@ -170,7 +179,7 @@ export function createAds({ getDay, onReward }) {
   }
   // 웹 배너 (시장 창 아래): 애드센스 광고 단위가 있으면 실제 배너, 없으면 자리 표시 (앱은 AdMob 배너를 따로 띄움)
   function bannerHtml() {
-    if (st.removeAds || STEAM) return '';
+    if (st.removeAds || STEAM || CG) return '';
     if (admob()) return '';
     if (webAds && ADSENSE.bannerSlot) return `<div class="ad-banner real"><span class="ad-label">광고</span><ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px" data-ad-client="${ADSENSE.client}" data-ad-slot="${ADSENSE.bannerSlot}"${ADSENSE.test ? ' data-adtest="on"' : ''}></ins></div>`;
     return webAds ? '' : '<div class="ad-banner">광고 배너 자리 (320×50) · 시장 창에서만 표시</div>';
@@ -196,5 +205,7 @@ export function createAds({ getDay, onReward }) {
     set removeAds(v) { st.removeAds = v; save(); },
     get stats() { return { ...st }; },
     isNative: () => !!admob(),
+    // 보상형 광고 버튼을 보여 줄지 (Steam: 없음, CrazyGames: SDK 광고를 쓸 수 있을 때만)
+    enabled: () => !STEAM && (!CG || cg.adsEnabled),
   };
 }

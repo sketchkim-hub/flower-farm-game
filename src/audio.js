@@ -4,6 +4,8 @@
 //          낮엔 84BPM 밝게, 밤엔 느리고 낮은 음역으로 조용히. 비 오는 날엔 빗소리.
 // 브라우저 정책상 첫 클릭/키 입력 뒤에 소리가 시작됩니다.
 
+import { store } from './storage.js';
+
 const KEY = 'flowerfarm-audio-v1';
 const MUSIC_GAIN = 2.0;
 const SFX_GAIN = 1.6;
@@ -53,11 +55,12 @@ const SEASON_THEME = ['spring', 'summer', 'autumn', 'winter'];
 
 export function createAudio() {
   let settings = { music: true, sfx: true, volume: 1.0 };
-  try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장 불가 */ } };
+  try { Object.assign(settings, JSON.parse(store.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
+  const save = () => { try { store.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장 불가 */ } };
 
   let ctx = null, master, musicBus, sfxBus, reverb, rainGain, rainSrc;
   let mood = 'day', raining = false, theme = 'spring';
+  let forceMute = false;   // CrazyGames muteAudio 설정·광고 재생 중: 게임 안 소리 버튼보다 우선
   let nextBar = 0, bar = 0, melodyIdx = 2, schedTimer = null;
 
   function init(offline = null) {
@@ -66,7 +69,7 @@ export function createAudio() {
     if (!AC && !offline) return;
     ctx = offline || new AC();
     master = ctx.createGain();
-    master.gain.value = settings.volume;
+    master.gain.value = forceMute ? 0 : settings.volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 3;
     master.connect(comp).connect(ctx.destination);
@@ -392,6 +395,10 @@ export function createAudio() {
     settings.music = on; save();
     if (ctx) musicBus.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, ctx.currentTime, 0.3);
   }
+  function setForceMute(on) {
+    forceMute = !!on;
+    if (ctx) master.gain.setTargetAtTime(forceMute ? 0 : settings.volume, ctx.currentTime, 0.05);
+  }
   function setSfx(on) {
     settings.sfx = on; save();
     if (ctx) { sfxBus.gain.setTargetAtTime(on ? SFX_GAIN : 0, ctx.currentTime, 0.1); setRain(raining); }
@@ -416,7 +423,7 @@ export function createAudio() {
 
   return {
     renderPreview,
-    play, setMood, setSeason, setGround, setRain, setMusic, setSfx,
+    play, setMood, setSeason, setGround, setRain, setMusic, setSfx, setForceMute,
     get themeName() { return THEMES[theme].name; },
     get music() { return settings.music; },
     get sfx() { return settings.sfx; },
