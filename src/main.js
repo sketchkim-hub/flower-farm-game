@@ -15,6 +15,10 @@ import {
 import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, PATHS, greenhouseColliders } from './world.js';
 import { careShape, careFootprint, careApplyPlan } from './care.js';
 import {
+  pestWage, pestProtected, pestRole, pickPestTarget, applyWorkerSpray, migrateWorkers,
+  PEST_WALK_SPEED, PEST_WORK_SECONDS,
+} from './pest.js';
+import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline, ensureMarket,
 } from './economy.js';
@@ -1579,11 +1583,12 @@ function openMarket(tab = marketTab) {
           <div class="row"><span class="d">${has ? '설치됨' : ownedLand ? won(v.cost) : '땅을 먼저 사세요'}</span><button data-vinyl="${land}" ${can ? '' : 'disabled'}>${has ? '✔ 설치됨' : '설치'}</button></div></div>`;
       }).join('')}</div>`;
   } else if (tab === 'workers') {
-    body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제 일꾼은 내 영양제를 한 칸에 1병씩 써요.</p>${moraleHtml()}
+    body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제·비료·방제 일꾼은 내 아이템을 한 칸에 1개씩 써요.</p>${moraleHtml()}
       <div class="grid">${Object.entries(WAGES).filter(([id]) => id !== 'repair' || diff().wear || S.workers.repair).map(([id, w]) => `<div class="item" style="${S.workers[id] ? 'border-color:#5e8c61' : ''}"><div class="t">${w.icon} ${w.name} ${WORKER_NAMES[id]}</div>
         <div class="d">${w.desc}</div><div class="d">하루 품값 <b>${won(id === 'harvest' ? harvestWage() : w.wage)}</b></div>
         ${id === 'harvest' ? `<div class="d"><b>저장고로 옮기는 방법</b></div><div style="display:grid;gap:4px">${Object.entries(HARVEST_MODES).map(([m, h]) => `<label style="font-size:12px"><input type="radio" name="hmode" value="${m}" ${(S.harvestMode || 'bag') === m ? 'checked' : ''}> ${h.icon} ${h.name} · ${h.cap}속씩 · ${won(h.wage)}/일<br><span class="muted">${h.desc}</span></label>`).join('')}</div>` : ''}
-        ${S.workers[id] && diff().morale ? moraleBar(id) : ''}<div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span><button data-worker="${id}" class="${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= (id === 'harvest' ? harvestWage() : w.wage) ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button></div></div>`).join('')}</div>
+        ${id === 'pest' ? `<div class="d">보유 농약 <b>${S.pesticide || 0}</b>병 · 한 칸에 1병 (숙련 범위 없음)</div>` : ''}
+        ${S.workers[id] && diff().morale ? moraleBar(id) : ''}<div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span><button data-worker="${id}" class="hire ${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= (id === 'harvest' ? harvestWage() : w.wage) ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button></div></div>`).join('')}</div>
       <p class="muted">하루 품값 합계: ${won(Object.entries(WAGES).filter(([id]) => S.workers[id]).reduce((a, [id, w]) => a + (id === 'harvest' ? harvestWage() : w.wage), 0))}</p>`;
   } else if (tab === 'facility') {
     body = facilityHtml();
@@ -1902,16 +1907,17 @@ const fenceBlocks = (area, kind) => {
   const f = S.fences[area];
   return !!f && FENCE[f].blocks.includes(kind);
 };
-const sprayed = (p) => p.sprayDay !== undefined && S.day - p.sprayDay <= 2;   // 농약 효과 3일
+const sprayed = (p) => pestProtected(p, S.day);   // 농약 효과 3일 (방제 일꾼과 같은 기준)
 const WAGES = {
   water: { name: '물주기 일꾼', icon: '🚿', get wage() { return wage$(100000); }, desc: '낮 동안 물이 필요한 밭을 돌며 물을 줘요' },
   weed: { name: '김매기 일꾼', icon: '🌿', get wage() { return wage$(90000); }, desc: '낮 동안 잡초 난 칸을 찾아 호미로 뽑아요' },
   harvest: { name: '수확 일꾼', icon: '✂️', get wage() { return harvestWage(); }, desc: '낮 동안 봉오리 꽃을 잘라 직접 저온 저장고까지 옮겨요' },
   fert: { name: '비료 일꾼', icon: '🧪', get wage() { return wage$(90000); }, desc: '낮 동안 비료를 안 준 자라는 칸마다 비료를 뿌려요 (수확 +2속, 내 비료를 한 칸에 1포씩 써요)' },
   tonic: { name: '영양제 일꾼', icon: '💚', get wage() { return wage$(90000); }, desc: '낮 동안 자라는 중인 밭마다 영양제를 줘요 (각 칸 +1일, 내 영양제를 한 칸에 1병씩 써요)' },
+  pest: { name: '방제 일꾼', icon: '🧴', get wage() { return pestWage(diff().wage); }, desc: '낮 동안 병충해 칸을 먼저 치료하고, 이어서 예방이 없는 작물에 농약을 뿌려요 (3일 예방 · 메뚜기도 막음). 내 농약 1병으로 한 칸만 덮어요' },
   repair: { name: '시설 수리 일꾼', icon: '🔧', get wage() { return wage$(150000); }, desc: '낮 동안 가장 낡은 시설(온실·물탱크·저장고·관리기·운반차)을 찾아가 손봐요. 하루 상태 +15, 고장은 부품값만 내고 고쳐요 (업체 수리보다 싸요)' },
 };
-const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수', fert: '보람', repair: '대성' };
+const WORKER_NAMES = { water: '철수', weed: '영희', harvest: '민수', tonic: '지수', fert: '보람', pest: '하늘', repair: '대성' };
 // 수확 일꾼이 꽃을 저온 저장고로 옮기는 방법
 const HARVEST_MODES = {
   hand: { name: '직접 들고 가기', icon: '🤲', cap: 12, get wage() { return wage$(110000); }, desc: '한 칸 수확할 때마다 품에 안고 저장고까지 걸어가요 (느림)' },
@@ -2466,14 +2472,15 @@ function refreshWorkers() {
   for (const id of Object.keys(WAGES)) {
     if (S.workers[id] && !workerVis[id]) {
       // 일꾼마다 따로 디자인한 모델 (farmer.glb 의 Worker_<id>), 없으면(예전 파일) 농부를 복제해 앞치마 색만 바꿈
-      const proto = assets.farmer.getObjectByName(`Worker_${id}`);
-      const o = proto ? proto.clone(true) : farmer.clone(true);
-      if (!proto) {
+      // 방제 일꾼은 비료 일꾼 몸을 바탕으로 방제복·등짐 분무기를 코드로 입힌다
+      const proto = id === 'pest' ? null : assets.farmer.getObjectByName(`Worker_${id}`);
+      const o = id === 'pest' ? makePestWorker() : proto ? proto.clone(true) : farmer.clone(true);
+      if (!proto && id !== 'pest') {
         o.traverse((m) => {
           if (!m.isMesh) return;
           m.material = m.material.clone();
           const n = m.material.name || '';
-          if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66' }[id]);
+          if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66', pest: '#4FA3C7' }[id]);
           if (n.startsWith('band')) m.material.color.set('#ffffff');
         });
         o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
@@ -2487,10 +2494,11 @@ function refreshWorkers() {
       o.add(tag);
       o.position.set(FIELD.x + Math.random() * 6, 0, FIELD.z + 5.5);
       scene.add(o);
-      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, carry: [], j: { L: joint('LegL'), R: joint('LegR'), AL: joint('ArmL'), AR: joint('ArmR'), B: joint('Body') } };
+      workerVis[id] = { o, target: null, t: 0, walk: 0, task: null, phase: 'idle', work: 0, carry: [], tip: o.userData.sprayTip || null, mist: o.userData.sprayMist || null, note: null, noteText: '', toldNoPest: false, mistT: 0, mists: [], j: { L: joint('LegL'), R: joint('LegR'), AL: joint('ArmL'), AR: joint('ArmR'), B: joint('Body') } };
       o.rotation.set(0, 0, 0);
       if (id === 'harvest') setupHarvestProp(workerVis[id]);
     } else if (!S.workers[id] && workerVis[id]) {
+      (workerVis[id].mists || []).forEach((m) => scene.remove(m));
       scene.remove(workerVis[id].o);
       if (workerVis[id].barrow) scene.remove(workerVis[id].barrow);
       delete workerVis[id];
@@ -2583,8 +2591,208 @@ function workerDo(id, p, i, w) {
     if (near) sfx.play('bloom');
     if (S.tonic <= 0) toast(`${TONIC_TXT} 영양제가 떨어져서 ${WORKER_NAMES.tonic} 씨가 일을 멈췄어요 · 상점에서 사 두세요`);
     buildToolbar();
+  } else if (id === 'pest') {
+    const r = applyWorkerSpray(p, S.day, S.pesticide || 0, { risk: isNormal() });
+    if (!r.ok) return;
+    S.pesticide = r.stock;
+    for (let k = 0; k < 4; k++) burst({ x: p.x, y: (p.y || 0) + 0.4, z: p.z }, '#CDEFD2', 2);
+    floatText(p, r.cured ? '🧴 치료' : '🧴 예방', '#3E8C8C', 0.8);
+    if (near) sfx.play('spray');
+    buildToolbar();
   }
   refreshPlot(i);
+}
+const PEST_SUIT = {
+  w_fert_shirt: '#F4FBFC', w_fert_pants: '#D5EEF4', w_fert_svest: '#F2C94C', w_fert_reflect: '#FFFFFF',
+  w_fert_hat: '#F7FCFE', w_fert_fhband: '#2F6F8F', w_fert_boots: '#F2C94C',
+};
+const MIST_GEO = new THREE.SphereGeometry(0.045, 6, 5);
+const MIST_MAT = new THREE.MeshBasicMaterial({ color: '#D7F6FF', transparent: true, opacity: 0.85, depthWrite: false });
+function makePestWorker() {
+  const named = assets.farmer.getObjectByName('Worker_pest');
+  const proto = named || assets.farmer.getObjectByName('Worker_fert') || farmer;
+  const o = proto.clone(true);
+  const drop = [];
+  o.traverse((c) => { if (c.isSprite || c.isLight) drop.push(c); });
+  drop.forEach((c) => c.parent && c.parent.remove(c));
+  o.traverse((m) => {
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    if (named) return;
+    const list = Array.isArray(m.material) ? m.material : [m.material];
+    const cloned = list.map((mat) => {
+      const c = mat.clone();
+      if (c.name && PEST_SUIT[c.name]) c.color.set(PEST_SUIT[c.name]);
+      return c;
+    });
+    m.material = Array.isArray(m.material) ? cloned : cloned[0];
+  });
+  if (!named) attachSprayer(o);
+  return o;
+}
+function attachSprayer(o) {
+  const find = (suffix) => {
+    let f = null;
+    o.traverse((c) => { if (!f && (c.name === suffix || c.name.endsWith('_' + suffix))) f = c; });
+    return f;
+  };
+  const body = find('Body');
+  const arm = find('ArmR');
+  const head = find('Head');
+  const suit = new THREE.MeshLambertMaterial({ color: '#F4FBFC', flatShading: true });
+  const tankMat = new THREE.MeshLambertMaterial({ color: '#4FA3C7', flatShading: true });
+  const yellow = new THREE.MeshLambertMaterial({ color: '#F2C94C', flatShading: true });
+  const dark = new THREE.MeshLambertMaterial({ color: '#2F6F8F', flatShading: true });
+  if (body) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.38, 8), tankMat);
+    tank.position.set(0, 0.02, -0.22);
+    tank.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 6), dark);
+    cap.position.set(0, 0.24, -0.22);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 0.06), yellow);
+    strap.position.set(0, 0.18, -0.02);
+    body.add(tank, cap, strap);
+  }
+  if (head) {
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.62), suit);
+    hood.position.set(0, 0.16, -0.02);
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.06), new THREE.MeshLambertMaterial({ color: '#E7F6FB', flatShading: true }));
+    mask.position.set(0, 0.02, 0.16);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.02), new THREE.MeshLambertMaterial({ color: '#9BE0F0', flatShading: true }));
+    lens.position.set(0, 0.03, 0.19);
+    head.add(hood, mask, lens);
+  }
+  if (arm) {
+    const wand = new THREE.Group();
+    const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.46, 6), dark);
+    hose.position.set(0.02, -0.48, 0.08);
+    const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 6), yellow);
+    nozzle.position.set(0.02, -0.74, 0.16);
+    nozzle.rotation.x = 1.15;
+    const tip = new THREE.Object3D();
+    const mist = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 7), new THREE.MeshBasicMaterial({ color: '#B7ECF8', transparent: true, opacity: 0.45, depthWrite: false }));
+    mist.position.set(0, 0.02, 0.16);
+    mist.rotation.x = Math.PI / 2;
+    mist.visible = false;
+    tip.add(mist);
+    wand.add(hose, nozzle, tip);
+    arm.add(wand);
+    o.userData.sprayTip = tip;
+    o.userData.sprayMist = mist;
+  }
+}
+function setWorkerNote(w, text) {
+  if (w.noteText === text) return;
+  w.noteText = text;
+  if (w.note) { w.o.remove(w.note); w.note = null; }
+  if (!text) return;
+  w.note = textSprite(text, { color: '#fff', bg: 'rgba(47,111,143,.95)', w: 1.85, font: 46 });
+  w.note.position.set(0, 2.72, 0);
+  w.o.add(w.note);
+}
+function emitPestMist(w, plot) {
+  const from = new THREE.Vector3();
+  if (w.tip) w.tip.getWorldPosition(from);
+  else from.set(w.o.position.x, w.o.position.y + 1.1, w.o.position.z);
+  const m = new THREE.Mesh(MIST_GEO, MIST_MAT);
+  m.position.copy(from);
+  const dest = new THREE.Vector3(plot ? plot.x : from.x, (plot ? (plot.y || 0) : 0) + 0.45, plot ? plot.z : from.z);
+  const v = dest.sub(from);
+  if (v.lengthSq() < 0.01) v.set(0, 0.2, 1);
+  v.normalize().multiplyScalar(2.4);
+  m.userData.v = v;
+  m.userData.life = 0.42;
+  scene.add(m);
+  w.mists.push(m);
+  if (w.mists.length > 24) scene.remove(w.mists.shift());
+}
+function stepPestMists(w, dt) {
+  for (let i = w.mists.length - 1; i >= 0; i--) {
+    const m = w.mists[i];
+    m.userData.life -= dt;
+    m.position.addScaledVector(m.userData.v, dt);
+    m.scale.setScalar(1 + (0.42 - Math.max(0, m.userData.life)) * 3);
+    if (m.userData.life <= 0) { scene.remove(m); w.mists.splice(i, 1); }
+  }
+}
+function pestTick(w, dt, daytime, claimed) {
+  const spd = moraleSpeed('pest');
+  const opts = { locked: plotLocked, risk: isNormal() };
+  if ((w.task === null || w.task === undefined) && w.phase !== 'work' && daytime) {
+    const pick = pickPestTarget(S.plots, { x: w.o.position.x, z: w.o.position.z }, claimed, S.day, S.pesticide || 0, opts);
+    if (pick.stop === 'no-pesticide') {
+      w.phase = 'stuck';
+      w.target = null;
+      w.task = null;
+      setWorkerNote(w, '🧴 농약 없음');
+      if (!w.toldNoPest) {
+        w.toldNoPest = true;
+        toast(`🧴 농약이 떨어져서 ${WORKER_NAMES.pest} 씨가 일을 멈췄어요 · 꽃 시장 농자재에서 사 두세요`);
+      }
+    } else if (pick.index !== null) {
+      w.toldNoPest = false;
+      setWorkerNote(w, '');
+      w.task = pick.index;
+      w.phase = 'walk';
+      claimed.add(pick.index);
+      const p = S.plots[pick.index];
+      w.target = new THREE.Vector3(p.x, 0, p.z + 0.75);
+    } else {
+      w.toldNoPest = false;
+      setWorkerNote(w, '');
+      if (w.phase === 'stuck') { w.phase = 'idle'; w.target = null; }
+      if (!w.target || w.t <= 0) {
+        const ps = S.plots.filter((p) => !plotLocked(p) && !p.gh && (p.sp || p.tilled));
+        const p = ps[Math.floor(Math.random() * ps.length)] || { x: 0, z: 3 };
+        w.target = new THREE.Vector3(p.x + 0.7, 0, p.z + 0.8);
+        w.t = 5 + Math.random() * 5;
+        w.phase = 'idle';
+      }
+    }
+  }
+  w.t -= dt;
+  let moving = false;
+  if (w.phase === 'work') {
+    w.work -= dt;
+    const p = S.plots[w.task];
+    if (p) w.o.rotation.set(0, Math.atan2(p.x - w.o.position.x, p.z - w.o.position.z), 0);
+    if (w.mist) w.mist.visible = true;
+    w.mistT -= dt;
+    if (w.mistT <= 0 && p) { w.mistT = 0.07; emitPestMist(w, p); }
+    if (w.work <= 0) {
+      if (p && pestRole(p, S.day, opts) && (S.pesticide || 0) > 0 && !plotLocked(p)) workerDo('pest', p, w.task, w);
+      w.task = null;
+      w.phase = 'idle';
+      w.t = 0;
+      if (w.mist) w.mist.visible = false;
+    }
+  } else if (w.phase !== 'stuck' && w.target) {
+    if (w.mist) w.mist.visible = false;
+    const to = w.target.clone().sub(w.o.position).setY(0);
+    const d = to.length();
+    if (d > 0.12) {
+      moving = true;
+      const step = to.normalize();
+      w.o.position.addScaledVector(step, Math.min(d, dt * (w.phase === 'walk' ? PEST_WALK_SPEED * spd : 1.6)));
+      let dy = Math.atan2(step.x, step.z) - w.o.rotation.y;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      w.o.rotation.set(0, w.o.rotation.y + dy * Math.min(1, dt * 10), 0);
+      w.walk += dt * 9;
+    } else if (w.phase === 'walk') {
+      const p = w.task !== null && w.task !== undefined ? S.plots[w.task] : null;
+      if (p && pestRole(p, S.day, opts) && (S.pesticide || 0) > 0 && !plotLocked(p)) { w.phase = 'work'; w.work = PEST_WORK_SECONDS / spd; }
+      else { w.task = null; w.phase = 'idle'; }
+    }
+  } else if (w.mist) w.mist.visible = false;
+  stepPestMists(w, dt);
+  const onBed = (S.plots[w.task] || {}).gh && w.phase !== 'idle' && w.phase !== 'stuck';
+  w.o.position.y = heightAt(w.o.position.x, w.o.position.z) + (onBed ? 0.25 : 0);
+  const sw = moving ? Math.sin(w.walk) * 0.6 : 0;
+  if (w.j.L) {
+    w.j.L.rotation.x = sw; w.j.R.rotation.x = -sw; w.j.AL.rotation.x = -sw;
+    w.j.AR.rotation.x = w.phase === 'work' ? -1.15 * Math.abs(Math.sin(performance.now() / 90)) - 0.35 : sw;
+    if (w.j.B) w.j.B.rotation.x = w.phase === 'work' ? 0.28 : w.phase === 'stuck' ? Math.sin(performance.now() / 380) * 0.06 : 0;
+  }
 }
 function updateWorkers(dt) {
   if (panelOpen || window.__freezeWorkers) return;   // __freezeWorkers: 스냅샷 촬영용
@@ -2592,6 +2800,7 @@ function updateWorkers(dt) {
   const claimed = new Set(Object.entries(workerVis).filter(([id]) => id !== 'repair').map(([, w]) => w.task).filter((t) => t !== null && t !== undefined));
   for (const [id, w] of Object.entries(workerVis)) {
     if (id === 'repair') { repairTick(w, dt, daytime); continue; }
+    if (id === 'pest') { pestTick(w, dt, daytime, claimed); continue; }
     const spd = moraleSpeed(id);
     // 할 일 고르기: 가장 가까운, 다른 일꾼이 맡지 않은 칸
     // 수확 일꾼: 짐이 차거나 더 딸 꽃이 없으면 저온 저장고로 옮기러 감
@@ -3100,7 +3309,8 @@ function computeAlerts() {
       if (sad.length) out.push({ lv: 2, icon: '😒', text: `기분 나쁜 일꾼 ${sad.map((id) => WORKER_NAMES[id]).join('·')} · 새참을 내 주세요 (일꾼 탭)`, go: { panel: () => openMarket('workers') } });
     }
     const sickN = mine.filter((p) => p.sick && !p.wilted).length;
-    if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)'}`, go: { plots: (p) => p.sick && !p.wilted } });
+    const pestNote = S.workers.pest ? ((S.pesticide || 0) > 0 ? '방제 일꾼이 치료 중' : '방제 일꾼이 농약을 기다려요') : (S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)');
+    if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${pestNote}`, go: { plots: (p) => p.sick && !p.wilted } });
     if (S.gold < 0) out.push({ lv: 3, icon: '💸', text: `빚 ${won(-S.gold)} · 꽃을 팔아 갚으세요`, go: { spot: () => SPOTS.stall.front } });
     if ((S.day + 1) % DAYS_PER_SEASON === 0) {
       const income = Math.max(0, (S.stats.earned || 0) - (S.taxBase || 0));
@@ -4159,6 +4369,7 @@ function applySave(d) {
   S.market = S.market || {};
   ensureMarket(S.market, FLOWER_KEYS, S.day);
   S.fac = S.fac || {}; S.morale = S.morale || {};
+  S.workers = migrateWorkers(S.workers);   // 방제 일꾼이 없던 옛 저장은 고용되지 않은 채로 이어짐
   if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
