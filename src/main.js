@@ -1145,6 +1145,7 @@ function buildToolbar() {
 }
 
 function updateHud() {
+  updateDiffBtn();
   const sea = season();
   if (shownSeason !== season()) { shownSeason = season(); applySeason(scene, assets, world.animated, shownSeason); rebuildAllPlots(); refreshWild(); }
   const cal = calendar(S.day);
@@ -1217,6 +1218,7 @@ $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
 $('btnSave').onclick = () => openSaveMenu();
+$('btnDiff').onclick = () => openDifficultyMenu();
 $('btnLogout').onclick = () => logout();
 const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
 $('btnMusic').onclick = () => { sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
@@ -3078,7 +3080,7 @@ function goToAlert(a) {
   if (go.panel && !go.spot && !go.plots) { go.panel(); return; }
   let dest = null, face = null, label = '';
   if (go.plots) {
-    const list = S.plots.filter((p) => p.sp !== undefined && !plotLocked(p) && (p.sp || p.wilted || p.weeds) && go.plots(p));
+    const list = S.plots.filter((p) => p.sp !== undefined && !plotLocked(p) && (go.any || p.sp || p.wilted || p.weeds) && go.plots(p));
     if (!list.length) { toast('이미 다 했어요 👍'); return; }
     hlGroup.clear();
     for (const p of list) { const m = new THREE.Mesh(hlGeo, hlMat); m.position.set(p.x, (p.y || 0) + 0.16, p.z); hlGroup.add(m); }
@@ -4007,6 +4009,7 @@ function applySave(d) {
   S.market = S.market || {};
   ensureMarket(S.market, FLOWER_KEYS, S.day);
   S.fac = S.fac || {}; S.morale = S.morale || {};
+  if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
     for (const st of [S.bag, S.cooler]) for (const k of Object.keys(st)) { st[k].n = Math.max(1, Math.round(st[k].n / 2)); }
@@ -4181,6 +4184,156 @@ setInterval(() => { if (!homeOpen) saveGame(); }, 20000);   // 홈 화면에 있
 // ───────────── 메인 루프 ─────────────
 const clock = new THREE.Clock();
 let hudTimer = 0;
+
+// ───────────── 난이도 바꾸기 (언제든 · 올리거나 내리기) ─────────────
+// 진행(돈·꽃·아이템·구매 내역)은 그대로 두고 난이도만 바꿔요. 시작 자금은 새로 시작할 때만 적용돼요.
+const DIFF_SHORT = { easy: '쉬움', normal: '중급', hard: '현실' };
+const diffName = (k) => (DIFF[k] || DIFF.easy).name;
+function updateDiffBtn() {
+  const b = $('btnDiff');
+  if (b) b.textContent = `${diffName(S.mode).split(' ')[0]} ${DIFF_SHORT[S.mode] || '쉬움'}`;
+}
+function changeLines(from, to) {
+  const up = ['easy', 'normal', 'hard'].indexOf(to) > ['easy', 'normal', 'hard'].indexOf(from);
+  const f = DIFF[from], t = DIFF[to];
+  const out = [];
+  out.push(`🏗️ 시설·장비 가격: 현실가의 ${Math.round(f.price * 100)}% → <b>${Math.round(t.price * 100)}%</b>`);
+  out.push(`🧑‍🌾 일꾼 품값: 현실 품값의 ${Math.round(f.wage * 100)}% → <b>${Math.round(t.wage * 100)}%</b>`);
+  if (to === 'easy') out.push('🕊️ 세금·기름값·야생동물 습격·메뚜기·병충해·태풍·시설 고장·일꾼 기분이 <b>없어져요</b>');
+  else if (from === 'easy') out.push(`⚠️ 세금(계절마다 ${Math.round(t.tax * 100)}%)·기름값·야생동물 습격·병충해·태풍·시설 노후·일꾼 기분이 <b>생겨요</b>`);
+  else out.push(`⚠️ 세금 ${Math.round(f.tax * 100)}% → <b>${Math.round(t.tax * 100)}%</b> · 시설 노후 ×${f.wear} → <b>×${t.wear}</b> · 재해 확률 ×${f.risk} → <b>×${t.risk}</b>`);
+  if (from === 'easy' && to !== 'easy') out.push('🥀 수확 시기를 놓친 꽃은 하루 더 빨리 시들어요');
+  if (to === 'easy' && from !== 'easy') out.push('🥀 수확 시기를 놓친 꽃은 하루 더 늦게 시들어요');
+  out.push('💰 지금 가진 돈·꽃·씨앗·아이템·산 장식은 <b>그대로</b> 남아요');
+  out.push(guideDefaultOn(to) ? '🧭 다음 할 일 안내가 켜져요' : '🧭 다음 할 일 안내는 꺼져요 (원하면 켤 수 있어요)');
+  return { up, out };
+}
+function applyDifficulty(to) {
+  if (!DIFF[to] || to === S.mode) return;
+  const from = S.mode;
+  S.mode = to;
+  syncDiff();
+  if (isNormal() && !S.taxBase) S.taxBase = S.stats.earned || 0;   // 바꾼 뒤 번 돈부터 세금 계산
+  updateDiffBtn();
+  saveGame();
+  updateHud();
+  buildToolbar();
+  lastAlertKey = ''; renderAlerts();
+  updateGuide(true);
+  sfx.play('levelup');
+  toast(`🎚️ 난이도를 ${diffName(to)}(으)로 바꿨어요`);
+  void from;
+}
+function openDifficultyMenu() {
+  const cur = S.mode in DIFF ? S.mode : 'easy';
+  openPanel(`<h2>🎚️ 난이도 바꾸기</h2>
+    <p>지금 난이도: <b>${diffName(cur)}</b> <span class="muted">${DIFF[cur].desc}</span></p>
+    <p class="muted">언제든 더 어려운 쪽이나 쉬운 쪽으로 바꿀 수 있어요. 바꾸기 전에 무엇이 달라지는지 한 번 더 보여 드려요.</p>
+    <div class="diff-list">${Object.entries(DIFF).map(([k, d]) => `<button class="diff-opt${k === cur ? ' on' : ''}" data-diff="${k}" ${k === cur ? 'disabled' : ''}>
+        <b>${d.name}${k === cur ? ' <span class="muted">(지금)</span>' : ''}</b><small>${d.desc}</small></button>`).join('')}</div>
+    <h3>🧭 다음 할 일 안내</h3>
+    <p class="muted">화면 위에 지금 하면 좋은 일을 알려 줘요. 쉬움·중급에선 기본으로 켜져 있고, 현실에선 꺼져 있어요.</p>
+    <p><button class="btn ${guideOn() ? '' : 'alt'}" id="guideToggle">안내 ${guideOn() ? '끄기' : '켜기'} (지금 ${guideOn() ? '켜짐' : '꺼짐'})</button></p>`, (el) => {
+    el.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => confirmDifficulty(b.dataset.diff)));
+    el.querySelector('#guideToggle').onclick = () => { setGuidePref(!guideOn()); openDifficultyMenu(); updateGuide(true); };
+  });
+}
+function confirmDifficulty(to) {
+  if (!DIFF[to]) return;
+  const from = S.mode in DIFF ? S.mode : 'easy';
+  const { up, out } = changeLines(from, to);
+  openPanel(`<h2>${up ? '⬆️' : '⬇️'} ${diffName(from)} → ${diffName(to)}</h2>
+    <ul class="diff-changes">${out.map((l) => `<li>${l}</li>`).join('')}</ul>
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="diffYes">이 난이도로 바꾸기</button><button class="btn alt" id="diffNo">그만두기</button></p>`, (el) => {
+    el.querySelector('#diffYes').onclick = () => { applyDifficulty(to); closePanel(); };
+    el.querySelector('#diffNo').onclick = () => openDifficultyMenu();
+  });
+}
+
+// ───────────── 다음 할 일 안내 (쉬움·중급 기본 켜짐, 현실은 선택) ─────────────
+// 지금 농장 상태를 보고 다음에 할 일 하나를 알려 줘요. 쉬움은 자세히, 중급은 짧게.
+const GUIDE_KEY = 'flowerfarm-guide-v1';
+const guidePref = (() => { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || {}; } catch { return {}; } })();
+const saveGuidePref = () => { try { localStorage.setItem(GUIDE_KEY, JSON.stringify(guidePref)); } catch { /* 저장소 없음 */ } };
+const guideDefaultOn = (mode) => mode !== 'hard';
+const guideOn = () => (guidePref.on && S.mode in guidePref.on ? !!guidePref.on[S.mode] : guideDefaultOn(S.mode));
+function setGuidePref(v) {
+  guidePref.on = { ...(guidePref.on || {}), [S.mode]: !!v };
+  saveGuidePref();
+}
+const gTool = (i) => (touchUI() ? `아래 <b>${i + 1}번 ${TOOLS[i].icon} ${TOOLS[i].name}</b>` : `<b>${i + 1}번 ${TOOLS[i].icon} ${TOOLS[i].name}</b>`);
+const gUse = () => (touchUI() ? '오른쪽 아래 <b>사용</b> 버튼을' : '<b>Space</b>를');
+const gAct = () => (touchUI() ? '오른쪽 아래 <b>E</b>' : '<b>E</b>');
+function computeGuide() {
+  const open = S.plots.filter((p) => !plotLocked(p));
+  const mine = open.filter((p) => p.sp);
+  const valveOpen = (p) => p.gh && S.tanks[p.land] && S.tanks[p.land].open && tankWorks(p.land) && S.tanks[p.land].water >= 1;
+  const isBud = (p) => !p.wilted && (p.stage === 2 || (FLOWERS[p.sp].regrow && p.stage >= 2));
+  const buds = mine.filter(isBud);
+  const bloom = mine.filter((p) => !p.wilted && p.stage === 3 && !FLOWERS[p.sp].regrow);
+  const wilted = open.filter((p) => p.wilted);
+  const weeds = mine.filter((p) => p.weeds);
+  const thirsty = mine.filter((p) => !p.wilted && p.stage < 2 && !p.watered && !valveOpen(p));
+  const emptyTilled = open.filter((p) => p.tilled && !p.sp && !p.rough);
+  const grass = open.filter((p) => !p.tilled && !p.sp && !p.rough);
+  const rough = open.filter((p) => p.rough && !p.sp);
+  const seeds = Object.values(S.seeds || {}).reduce((a, b) => a + (b || 0), 0);
+  const bag = bagCount(), cooler = storeCount(S.cooler);
+  const stall = { spot: () => SPOTS.stall.front };
+  if (bag >= bagCap()) return { icon: '🧺', tool: null, go: stall, easy: `가방이 가득 찼어요. <b>꽃 시장</b>(줄무늬 지붕) 앞으로 가서 ${gAct()}를 누르고 '판매' 탭에서 꽃을 파세요.`, normal: '가방 가득 · 시장에서 판매' };
+  if (buds.length) return { icon: '✂️', tool: 4, go: { plots: isBud }, easy: `봉오리가 된 꽃이 <b>${buds.length}칸</b> 있어요. ${gTool(4)}를 들고 꽃 앞에 서서 ${gUse()}을 누르면 잘라요. 봉오리일 때가 가장 비싸요 (★★★).`, normal: `봉오리 ${buds.length}칸 · 전정가위(5)로 수확` };
+  if (bloom.length) return { icon: '🌸', tool: 4, go: { plots: (p) => !p.wilted && p.stage === 3 && !FLOWERS[p.sp].regrow }, easy: `만개한 꽃이 <b>${bloom.length}칸</b> 있어요. 값이 떨어지기 전에 ${gTool(4)}로 빨리 잘라 주세요.`, normal: `만개 ${bloom.length}칸 · 빨리 수확` };
+  if (bag > 0) return { icon: '🌸', tool: null, go: stall, easy: `가방에 수확한 꽃이 <b>${bag}속</b> 있어요. <b>꽃 시장</b>(줄무늬 지붕) 앞에서 ${gAct()}를 누르고 '판매' 탭에서 파세요. 시장 앞에서 ${touchUI() ? '' : '<b>F</b>를 누르면 '}한 번에 팔 수도 있어요.`, normal: `가방 꽃 ${bag} · 시장에서 판매` };
+  if (weeds.length) return { icon: '🌿', tool: 5, go: { plots: (p) => p.weeds }, easy: `꽃 사이에 잡초가 <b>${weeds.length}칸</b> 났어요. 잡초가 있으면 꽃이 자라지 않아요. ${gTool(5)}로 뽑아 주세요.`, normal: `잡초 ${weeds.length}칸 · 호미(6)로 뽑기` };
+  if (thirsty.length) {
+    if (S.water <= 0) return { icon: '🚿', tool: 2, go: { spot: () => ({ x: SPOTS.well.x + 1.4, z: SPOTS.well.z + 1.2 }) }, easy: `물뿌리개가 비었어요. <b>우물</b>이나 연못 앞에서 ${gAct()}를 눌러 물을 채우세요.`, normal: '물통 빔 · 우물에서 채우기' };
+    return { icon: '💧', tool: 2, go: { plots: (p) => !p.wilted && p.stage < 2 && !p.watered && !valveOpen(p) }, easy: `물을 안 준 꽃이 <b>${thirsty.length}칸</b> 있어요. ${gTool(2)}로 물을 주세요. 꽃은 물을 준 날 밤에만 자라요.`, normal: `물 줄 꽃 ${thirsty.length}칸 · 물뿌리개(3)` };
+  }
+  if (wilted.length) return { icon: '🥀', tool: 0, go: { plots: (p) => p.wilted }, easy: `시든 꽃이 <b>${wilted.length}칸</b> 있어요. ${gTool(0)}로 정리하면 다시 심을 수 있어요.`, normal: `시든 꽃 ${wilted.length}칸 · 괭이(1)로 정리` };
+  if (emptyTilled.length && seeds <= 0) return { icon: '🌰', tool: null, go: stall, easy: `빈 밭이 있는데 씨앗이 없어요. <b>꽃 시장</b> 앞에서 ${gAct()}를 누르고 '씨앗' 탭에서 씨앗을 사세요.`, normal: '씨앗 없음 · 시장에서 씨앗 사기' };
+  if (emptyTilled.length) return { icon: '🌰', tool: 1, go: { plots: (p) => p.tilled && !p.sp && !p.rough, any: true }, easy: `갈아 둔 빈 밭이 <b>${emptyTilled.length}칸</b> 있어요. ${gTool(1)}을 들고 빈 밭에 ${gUse()} 눌러 심으세요. 씨앗을 든 채 2번을 다시 누르면 다른 씨앗으로 바뀌어요.`, normal: `빈 밭 ${emptyTilled.length}칸 · 씨앗(2) 심기` };
+  if (cooler > 0) return { icon: '❄️', tool: null, go: { spot: () => nearestCooler(player.pos).front }, easy: `저온 저장고에 꽃이 <b>${cooler}속</b> 있어요. 시세가 좋을 때 꺼내서 시장에 팔아 보세요.`, normal: `저장고 꽃 ${cooler} · 시세 보고 판매` };
+  if (!mine.length && seeds <= 0) return { icon: '🌰', tool: null, go: stall, easy: `심을 씨앗이 없어요. <b>꽃 시장</b> 앞에서 ${gAct()}를 누르고 '씨앗' 탭에서 씨앗을 사세요.`, normal: '씨앗 없음 · 시장에서 씨앗 사기' };
+  if (!mine.length && grass.length) return { icon: '⛏️', tool: 0, go: { plots: (p) => !p.tilled && !p.sp && !p.rough, any: true }, easy: `먼저 밭을 만들어요. ${gTool(0)}를 들고 잔디 칸 앞에 서서 ${gUse()}을 누르면 흙으로 갈려요.`, normal: '잔디 · 괭이(1)로 밭 갈기' };
+  if (!mine.length && rough.length) return { icon: '🪓', tool: 0, go: { plots: (p) => p.rough && !p.sp, any: true }, easy: `돌·잡초가 있는 칸은 ${gTool(0)}로 먼저 치워야 밭이 돼요.`, normal: '돌·잡초 · 괭이(1)로 개간' };
+  if (S.minutes >= 20 * 60) return { icon: '🌙', tool: null, go: { spot: () => SPOTS.house.door }, easy: `오늘 할 일은 끝났어요. <b>집 문 앞</b>에서 ${gAct()}를 눌러 자면 물 준 꽃이 자라요.`, normal: '할 일 끝 · 집에서 잠자기' };
+  return { icon: '🌱', tool: null, go: null, easy: '오늘 돌볼 꽃은 다 챙겼어요. 꽃이 자랄 때까지 기다리거나, 시장 시세를 보고 농장을 둘러보세요. 밤이 되면 집에서 자면 다음 날이 돼요.', normal: '할 일 끝 · 기다리거나 농장 둘러보기' };
+}
+let lastGuideKey = '';
+function updateGuide(force = false) {
+  const el = $('guide');
+  if (!el) return;
+  const show = !homeOpen && !tut.on && guideOn();
+  if (!show) { if (!el.hidden) el.hidden = true; lastGuideKey = ''; clearGuideHl(); return; }
+  const g = computeGuide();
+  const mini = !!guidePref.min;
+  const text = S.mode === 'easy' ? g.easy : g.normal;
+  const key = [mini, S.mode, text, g.tool, touchUI()].join('|');
+  if (!force && key === lastGuideKey && !el.hidden) { applyGuideHl(mini ? null : g.tool); return; }
+  lastGuideKey = key;
+  el.hidden = false;
+  el.classList.toggle('mini', mini);
+  if (mini) {
+    el.innerHTML = `<button class="guide-mini" id="guideOpen" aria-label="다음 할 일 안내 펼치기">🧭 ${g.icon} 다음 할 일 ▸</button>`;
+    el.querySelector('#guideOpen').onclick = () => { guidePref.min = false; saveGuidePref(); updateGuide(true); };
+    clearGuideHl();
+    return;
+  }
+  const canGo = !!g.go;
+  el.innerHTML = `<div class="guide-top"><b>🧭 다음 할 일</b><span class="guide-btns">${canGo ? '<button class="pill" id="guideGo">🚶 가기</button>' : ''}<button class="pill" id="guideMin" aria-label="안내 접기">－</button></span></div>
+    <div class="guide-text"><span class="guide-ic">${g.icon}</span> ${text}</div>`;
+  el.querySelector('#guideMin').onclick = () => { guidePref.min = true; saveGuidePref(); updateGuide(true); };
+  const go = el.querySelector('#guideGo');
+  if (go) go.onclick = () => { goToAlert({ icon: g.icon, go: { ...g.go, tool: g.tool ?? undefined } }); go.blur(); };
+  applyGuideHl(g.tool);
+}
+function clearGuideHl() { document.querySelectorAll('#toolbar .guide-hl').forEach((b) => b.classList.remove('guide-hl')); }
+function applyGuideHl(tool) {
+  const tb = $('toolbar');
+  if (!tb) return;
+  [...tb.children].forEach((b, i) => b.classList.toggle('guide-hl', tool !== null && tool !== undefined && i === tool));
+}
+
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!panelOpen) {
@@ -4259,7 +4412,7 @@ function loop() {
   });
 
   hudTimer -= dt;
-  if (hudTimer <= 0) { updateHud(); renderAlerts(); hudTimer = 0.25; }
+  if (hudTimer <= 0) { updateHud(); renderAlerts(); updateGuide(); hudTimer = 0.25; }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
