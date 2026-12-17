@@ -18,6 +18,7 @@ import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline, ensureMarket,
 } from './economy.js';
+import { bouquetMix, bouquetBatchPlan, bouquetFits } from './bouquet.js';
 import { createAds, REWARDED } from './ads.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
@@ -1590,11 +1591,19 @@ function openMarket(tab = marketTab) {
     const kinds = FLOWER_KEYS.filter((sp) => countSp(sp) >= 3);
     const mult = 1.3 + P('floristry') * 0.2;
     const plan = bouquetPlan();
+    const batch = bouquetsCraftable();
+    const mixLine = batch.groups.map((g) => `${g.kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(' + ')} ×${g.n}`).join(' · ');
     body = `<p>서로 다른 꽃 <b>3종 × 1속</b>을 골라 한 다발로 묶어요. 가치 = 꽃값 합계 × ${mult.toFixed(1)} (플로리스트 스킬로 상승), 실제 꽃다발 값처럼 <b>1만~5만원</b> 사이예요.</p>
       <p>구성 보너스: 소재(안개꽃·들꽃) <b>+15%</b>, 절엽(유칼립투스) <b>+15%</b>. 주인공 꽃 + 채움꽃 + 잎 소재가 가장 비싸요.</p>
       ${plan ? `<p>이번 꽃다발: ${plan.kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(' + ')} ${plan.bonus ? `(보너스 +${Math.round(plan.bonus * 100)}%)` : ''}</p>` : ''}
       <p class="muted">재료로 쓸 수 있는 꽃: ${kinds.map((k) => FLOWERS[k].icon + FLOWERS[k].name).join(', ') || '없음'}</p>
-      <button class="btn" data-mkbq ${plan ? '' : 'disabled'}>💐 꽃다발 만들기</button>
+      <p class="bq-actions">
+        <button class="btn" data-mkbq ${plan ? '' : 'disabled'}>💐 꽃다발 만들기</button>
+        <button class="btn alt" data-mkbqall data-hk="1" ${batch.count ? '' : 'disabled'}><kbd>1</kbd> 일괄 만들기 (${batch.count}개)</button>
+      </p>
+      ${mixLine ? `<p class="muted">만드는 순서 (기준가 높은 구성부터): ${mixLine}</p>` : ''}
+      ${batch.capped ? `<p class="muted">가방이 가득 차서 ${batch.count}개까지만 만들 수 있어요.</p>` : ''}
+      <p class="muted">일괄 만들기는 꽃다발 만들기를 그대로 반복해요. 기준가가 높은 절엽·채움꽃·꽃 순서로 묶어요. 꽃 3속이 꽃다발 1개가 되어 가방 자리는 2칸 줄고, 자리가 더 필요해지면 그 전에 멈춰요. 저장고의 꽃은 꺼낸 뒤에 쓸 수 있어요.</p>
       <p class="muted">보유 꽃다발: ${S.bouquets.length ? S.bouquets.map((v) => won(v)).join(', ') : '없음'}</p>`;
   } else {
     body = `<div class="grid">${S.orders.map((o) => {
@@ -1710,15 +1719,28 @@ function openMarket(tab = marketTab) {
       el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 35000) { S.gold -= 35000; S.tonic = (S.tonic || 0) + 5; toast(`${TONIC_TXT} 영양제 5병을 샀어요. 7번으로 들고 사용하세요`); buildToolbar(); openMarket(); } });
       el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 25000) { S.gold -= 25000; S.fert += 5; openMarket(); } });
       el.querySelector('[data-mkbq]')?.addEventListener('click', () => {
-        const plan = bouquetPlan();
-        if (!plan) return;
-        let v = 0;
-        for (const sp of plan.kinds) v += takeStems(sp, 1, 1);
-        v = bouquetValue(v * (1.3 + P('floristry') * 0.2 + plan.bonus));
-        S.bouquets.push(v);
+        const v = craftBouquet();
+        if (v == null) return;
         addXp(15);
         sfx.play('bouquet');
         toast(`💐 꽃다발 완성! 가치 ${won(v)}`);
+        updateHud();
+        openMarket();
+      });
+      el.querySelector('[data-mkbqall]')?.addEventListener('click', () => {
+        const want = bouquetsCraftable().count;
+        if (!want) return;
+        let n = 0, sum = 0;
+        for (let i = 0; i < want; i++) {
+          const v = craftBouquet();
+          if (v == null) break;
+          n++; sum += v;
+        }
+        if (!n) return;
+        addXp(15 * n);
+        sfx.play('bouquet');
+        toast(`💐 꽃다발 ${n}개 만듦 · ${won(sum)}`);
+        updateHud();
         openMarket();
       });
       el.querySelectorAll('[data-order]').forEach((b) => (b.onclick = () => {
@@ -3561,19 +3583,39 @@ function pickWild(i) {
 const bouquetValue = (v) => Math.max(10000, Math.min(50000, Math.round(v / 1000) * 1000));
 // 꽃다발 주문(예약·배달): 레벨이 오를수록 조금 더 비싼 주문, 최대 6만원
 const bouquetOrderReward = () => Math.min(60000, 35000 + S.level * 2500);
+function speciesCounts() {
+  const counts = {};
+  for (const { sp, it } of bagRows(S.bag)) counts[sp] = (counts[sp] || 0) + it.n;
+  return counts;
+}
 function bouquetPlan() {
-  const avail = FLOWER_KEYS.filter((sp) => countSp(sp) >= 1);
-  const byVal = (a, b) => MARKET_REF[b] - MARKET_REF[a];
-  const flowers = avail.filter((k) => FLOWERS[k].kind === 'flower').sort(byVal);
-  const fillers = avail.filter((k) => ['filler', 'wild'].includes(FLOWERS[k].kind)).sort(byVal);
-  const foliage = avail.filter((k) => FLOWERS[k].kind === 'foliage').sort(byVal);
-  const kinds = [];
-  if (foliage[0]) kinds.push(foliage[0]);
-  if (fillers[0]) kinds.push(fillers[0]);
-  for (const k of [...flowers, ...fillers.slice(1), ...foliage.slice(1)]) if (kinds.length < 3 && !kinds.includes(k)) kinds.push(k);
-  if (kinds.length < 3) return null;
-  const bonus = (kinds.some((k) => ['filler', 'wild'].includes(FLOWERS[k].kind)) ? 0.15 : 0) + (kinds.some((k) => FLOWERS[k].kind === 'foliage') ? 0.15 : 0);
-  return { kinds, bonus };
+  return bouquetMix(speciesCounts(), FLOWERS, MARKET_REF);
+}
+// 일괄 만들기 미리보기. 꽃다발 만들기를 재료·가방 자리가 될 때까지 반복한 개수.
+function bouquetsCraftable() {
+  const counts = speciesCounts();
+  const batch = bouquetBatchPlan({
+    counts, flowers: FLOWERS, marketRef: MARKET_REF, carried: bagCount(), cap: bagCap(),
+  });
+  const materials = bouquetBatchPlan({
+    counts, flowers: FLOWERS, marketRef: MARKET_REF, carried: 0, cap: Infinity,
+  }).count;
+  return { ...batch, capped: batch.count < materials };
+}
+// 꽃다발 하나. 경험치·효과음·알림은 호출하는 쪽이 낸다. 못 만들면 null.
+function craftBouquet() {
+  const plan = bouquetPlan();
+  if (!plan) return null;
+  const before = bagCount();
+  if (!bouquetFits(before, bagCap(), plan.kinds.length)) {
+    bagFullToast(0);
+    return null;
+  }
+  let v = 0;
+  for (const sp of plan.kinds) v += takeStems(sp, 1, 1);
+  v = bouquetValue(v * (1.3 + P('floristry') * 0.2 + plan.bonus));
+  S.bouquets.push(v);
+  return v;
 }
 
 function countSp(sp, minQ = 1) {
