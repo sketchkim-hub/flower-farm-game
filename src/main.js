@@ -18,6 +18,7 @@ import {
 } from './economy.js';
 import { createAds, REWARDED } from './ads.js';
 import { createAudio } from './audio.js';
+import { setupSnapshot } from './snapshot.js';
 
 const sfx = createAudio();
 
@@ -4268,3 +4269,18 @@ function loop() {
 window.__farm = { scene, refreshGhDamage, prowl: () => { prowlT = 0; }, sfx, world, afterMorning, refreshFences, refreshWorkers, workerVis, farmerObj: () => farmer, get S() { return S; }, sleep, player, cam, openMarket, openSkills, castActive, rebuildAllPlots, refreshPlot, useTool, selectTool, giveSnack, repairFacility, facilitiesNight, refreshFacVis, computeAlerts, diff, refreshLand };
 
 init();
+
+// 📸 농장 자랑하기: 💾 저장 창에 버튼을 넣고 스냅샷 카드를 만듦 (src/snapshot.js)
+setupSnapshot({
+  renderer, scene, camera,
+  toast,
+  getInfo: () => ({
+    farmName: S.farmName,
+    date: `${SEASONS[season()]} ${(S.day % DAYS_PER_SEASON) + 1}일`,
+    difficulty: diff().name,
+    level: S.level,
+    money: won(S.gold),
+    harvested: `${(S.stats.harvested || 0).toLocaleString('ko-KR')}속`,
+    fields: `${S.plots.filter((p) => landOwned(p.land) && !p.rough && !(p.land === 'gh1' && p.ghIndex >= gh1Beds())).length}칸`,
+  }),
+});
