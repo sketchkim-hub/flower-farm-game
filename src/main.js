@@ -773,10 +773,10 @@ function careReject(kind, p) {
 }
 function careAim(kind) {
   const level = careLevelOf(kind);
-  const shape = careShape(level);
+  const shape = careShape(level, kind);
   const i = targetPlot();
   if (i < 0) return { i, level, shape, foot: [], plan: { apply: [], cost: 0 } };
-  const foot = careFootprint(S.plots, i, player.yaw, level, player.pos);
+  const foot = careFootprint(S.plots, i, player.yaw, level, player.pos, kind);
   const eligible = foot.filter((j) => careEligible(kind, S.plots[j]));
   return { i, level, shape, foot, plan: careApplyPlan(foot, eligible, careStock(kind)) };
 }
@@ -789,7 +789,7 @@ function selectTonic() {
 function selectSpray() {
   if (reclaim.on) toggleReclaim();
   selectTool(SPRAY_TOOL);
-  const a = careShape(careLevelOf('spray'));
+  const a = careShape(careLevelOf('spray'), 'spray');
   toast((S.pesticide || 0) > 0 ? `🧴 농약을 들었어요 · 한 번에 ${a.cols}×${a.rows}칸 · 밭 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : '🧴 농약이 없어요 · 꽃 시장 농자재에서 사세요');
 }
 function useTool() {
@@ -1186,7 +1186,7 @@ function buildToolbar() {
   // 9번: 농약 분무기
   const tb9 = document.createElement('button');
   tb9.className = 'slot spray' + (S.pesticide > 0 ? '' : ' empty') + (S.tool === SPRAY_TOOL ? ' on' : '');
-  const sprayArea = careShape(careLevelOf('spray'));
+  const sprayArea = careShape(careLevelOf('spray'), 'spray');
   tb9.title = `농약 (9): 들고 사용(Space)하면 한 번에 ${sprayArea.cols}×${sprayArea.rows}칸 치료 + 3일 예방 (메뚜기도 막음). 농약 1병`;
   tb9.innerHTML = `<span class="k">9</span>${SPRAY_ICON}<span class="n">${S.pesticide || 0}</span>`;
   tb9.onclick = () => selectSpray();
@@ -1552,7 +1552,7 @@ function openMarket(tab = marketTab) {
         <div class="row"><span></span><button data-buildcooler ${(S.coolers || []).length < COOLER_MAX && S.level >= 3 && S.gold >= coolerCost() ? '' : 'disabled'}>${(S.coolers || []).length >= COOLER_MAX ? '최대' : S.level < 3 ? 'Lv.3 필요' : S.gold < coolerCost() ? '돈 부족' : '지을 곳 고르기'}</button></div></div></div>
       <h3>🧴 농약</h3>
       <div class="grid"><div class="item"><div class="t">${SPRAY_ICON} 농약 5병 <small class="muted">9번 분무기</small></div>
-        <div class="d">9번으로 들고 사용(Space)하면 병충해를 치료하고 3일 동안 예방해요. 면적은 스킬 '농약 숙련'(K)을 따라 1×1부터 3×3까지이고, 농약 1병으로 그 면적을 덮어요. 뿌려 둔 칸은 메뚜기 떼도 막아요.</div>
+        <div class="d">9번으로 들고 사용(Space)하면 병충해를 치료하고 3일 동안 예방해요. 면적은 스킬 '농약 숙련'(K)을 따라 <b>2×2 → 3×2 → 3×3 → 4×4</b>이고, 농약 1병으로 그 면적을 덮어요. 뿌려 둔 칸은 메뚜기 떼도 막아요.</div>
         <div class="row"><span>보유 ${S.pesticide || 0}</span><button data-pest ${S.gold >= 45000 ? '' : 'disabled'}>${won(45000)}</button></div></div></div>
       <h3>🌀 태풍 대비 (중급 여름)</h3>
       <p class="muted">여름엔 태풍이 올 수 있어요 (전날 예보). 보강하지 않은 온실은 75% 확률로 부서지고 안의 꽃 절반이 죽어요. 보강하면 12%로 줄어요. 노지 키 큰 꽃은 쓰러지고 비닐 터널이 찢어질 수 있어요.</p>
@@ -3751,7 +3751,7 @@ function openHelp() {
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
     <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요. <b>항목을 누르면</b> 해당 칸에 노란 고리가 뜨고 카메라가 비춘 뒤 농부가 가장 가까운 칸 앞까지 걸어가 알맞은 도구를 들어요(물 줄 밭 → 물뿌리개, 봉오리 → 가위, 잡초 → 호미). 시장·저장고·집·우물·물탱크로도 걸어가고, 스킬·시설·일꾼·선물은 바로 창이 열려요. 조이스틱이나 방향키를 움직이면 멈춰요.</li>
     <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번, 영양제는 7번으로 들고 사용(Space). 비료는 <b>수확량 +2속</b> (흙 위 주황 알갱이), 영양제는 <b>성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루). 한 번에 덮는 칸은 스킬을 따라요.</li>
-    <li><b>영양제·비료·농약 숙련</b>: 스킬 창(K)에서 올리면 한 번에 덮는 칸이 <b>1×1 → 1×2 → 2×2 → 3×3</b>으로 넓어져요. 도구를 들면 덮일 칸에 색 고리가 보여요. 직접 줄 때는 아이템 <b>1개</b>로 그 면적을 덮고, 일꾼은 칸마다 1개씩 써요. 농약(9)도 같은 방식으로 들고 사용해요.</li>
+    <li><b>영양제·비료·농약 숙련</b>: 스킬 창(K)에서 올리면 영양제·비료는 <b>1×1 → 1×2 → 2×2 → 3×3</b>, 농약은 <b>2×2 → 3×2 → 3×3 → 4×4</b>로 넓어져요. 도구를 들면 덮일 칸에 색 고리가 보여요. 직접 줄 때는 아이템 <b>1개</b>로 그 면적을 덮고, 일꾼은 칸마다 1개씩 써요. 농약(9)도 들고 사용해요.</li>
     <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>

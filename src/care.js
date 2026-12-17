@@ -1,14 +1,24 @@
-// 영양제 · 비료 · 농약 숙련: 한 번에 덮는 밭 면적
-// 단계(저장값) 0 = 1×1, 1 = 1×2, 2 = 2×2, 3 = 3×3
-// 직접 사용할 때 아이템 1개가 그 면적의 적용 가능한 칸을 모두 덮음 (careApplyPlan)
+// 영양제·비료(grow): 0=1×1, 1=1×2, 2=2×2, 3=3×3
+// 농약(spray): 0=2×2, 1=3×2, 2=3×3, 3=4×4  (옛 플레이가 1칸으로 줄지 않게 시작이 2×2)
+// cols = 좌우, rows = 앞뒤. 직접 사용할 때 아이템 1개가 그 면적을 덮음 (careApplyPlan)
 
-export function careShape(level) {
-  const shapes = [
+const LADDERS = {
+  grow: [
     { cols: 1, rows: 1 },
     { cols: 1, rows: 2 },
     { cols: 2, rows: 2 },
     { cols: 3, rows: 3 },
-  ];
+  ],
+  spray: [
+    { cols: 2, rows: 2 },
+    { cols: 3, rows: 2 },
+    { cols: 3, rows: 3 },
+    { cols: 4, rows: 4 },
+  ],
+};
+
+export function careShape(level, kind = 'grow') {
+  const shapes = LADDERS[kind] || LADDERS.grow;
   const i = Math.max(0, Math.min(shapes.length - 1, level | 0));
   return shapes[i];
 }
@@ -36,46 +46,50 @@ function inferSteps(plots, originIndex) {
   return { stepX: stepX || 1.3, stepZ: stepZ || 1.3 };
 }
 
-function bestWindow(level, map, side) {
-  const lv = Math.max(0, Math.min(3, level | 0));
+function windowCells(shape, u0, v0) {
+  const cells = [];
+  for (let du = 0; du < shape.rows; du++) {
+    for (let dv = 0; dv < shape.cols; dv++) cells.push([u0 + du, v0 + dv]);
+  }
+  return cells;
+}
+
+// 조준 칸(0,0)을 포함한 직사각형 중, 실제 밭이 가장 많은 것을 고름 (밭 끝이면 안으로 붙음).
+// 같으면 조준 칸이 가운데에 가까운 창, 그다음 앞쪽이 더 긴 창.
+function bestWindow(shape, map, side) {
   const has = (u, v) => map.has(`${u},${v}`);
   const score = (cells) => cells.reduce((n, [u, v]) => n + (has(u, v) ? 1 : 0), 0);
-  let candidates;
-  if (lv <= 0) candidates = [[[0, 0]]];
-  else if (lv === 1) candidates = [[[0, 0], [1, 0]], [[0, 0], [-1, 0]]];
-  else if (lv === 2) {
-    candidates = [];
-    for (const s of [1, -1]) {
-      for (const du of [0, -1]) candidates.push([[du, 0], [du + 1, 0], [du, s], [du + 1, s]]);
-    }
-  } else {
-    const cells = [];
-    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) cells.push([u, v]);
-    candidates = [cells];
+  const candidates = [];
+  for (let u0 = 1 - shape.rows; u0 <= 0; u0++) {
+    for (let v0 = 1 - shape.cols; v0 <= 0; v0++) candidates.push(windowCells(shape, u0, v0));
   }
-  const prefer = side > 0 ? 1 : side < 0 ? -1 : 0;
-  const sideOf = (cells) => {
-    const hit = cells.find((c) => c[1] !== 0);
-    return hit ? Math.sign(hit[1]) : 0;
+  const centerDist = (cells) => {
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const [u, v] of cells) {
+      if (u < minU) minU = u;
+      if (u > maxU) maxU = u;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    return Math.abs((minU + maxU) / 2) + Math.abs((minV + maxV) / 2);
   };
+  const ahead = (cells) => cells.reduce((n, [u]) => n + (u > 0 ? 1 : u < 0 ? -1 : 0), 0);
+  const rightness = (cells) => cells.reduce((n, [, v]) => n + (v > 0 ? 1 : v < 0 ? -1 : 0), 0);
   candidates.sort((a, b) => {
     const ds = score(b) - score(a);
     if (ds) return ds;
-    if (prefer) {
-      const pa = sideOf(a) === prefer || sideOf(a) === 0 ? 0 : 1;
-      const pb = sideOf(b) === prefer || sideOf(b) === 0 ? 0 : 1;
-      if (pa !== pb) return pa - pb;
-    }
-    const back = (cells) => (cells.some((c) => c[0] < 0) ? 1 : 0);
-    const db = back(a) - back(b);
-    if (db) return db;
-    return sideOf(b) - sideOf(a);
+    const dc = centerDist(a) - centerDist(b);
+    if (dc) return dc;
+    const df = ahead(b) - ahead(a);
+    if (df) return df;
+    return (side < 0 ? -1 : 1) * (rightness(b) - rightness(a));
   });
   return candidates[0];
 }
 
-// 조준한 칸을 기준으로, 바라보는 방향의 직사각형(3×3은 조준 칸이 한가운데)에 들어오는 밭 인덱스
-export function careFootprint(plots, originIndex, yaw, level, player = null) {
+// 조준한 칸을 포함한 직사각형. 짝수 변(2×2, 4×4)은 가운데에 가장 가깝게 두고, 밭 끝이면 안으로 당긴다.
+export function careFootprint(plots, originIndex, yaw, level, player = null, kind = 'grow') {
+  const shape = careShape(level, kind);
   const origin = plots[originIndex];
   if (!origin) return [];
   const basis = facingBasis(yaw);
@@ -98,13 +112,13 @@ export function careFootprint(plots, originIndex, yaw, level, player = null) {
     const prev = map.get(key);
     if (!prev || err < prev.err) map.set(key, { i, err });
   }
-  let side = 0;
-  if (player && careShape(level).cols === 2) {
+  let side = 1;
+  if (player && shape.cols % 2 === 0) {
     const dot = (player.x - origin.x) * basis.rx + (player.z - origin.z) * basis.rz;
-    // 칸 한가운데에 서 있으면 흔들리지 않게, 분명히 한쪽으로 치우쳤을 때만 2×2의 옆을 바꿈
-    side = dot > 0.2 ? 1 : dot < -0.2 ? -1 : 1;
+    // 칸 한가운데에 서 있으면 흔들리지 않게, 분명히 한쪽으로 치우쳤을 때만 짝수 폭의 옆을 바꿈
+    side = dot < -0.2 ? -1 : 1;
   }
-  const cells = bestWindow(level, map, side);
+  const cells = bestWindow(shape, map, side);
   const idxs = [];
   for (const [u, v] of cells) {
     const hit = map.get(`${u},${v}`);
