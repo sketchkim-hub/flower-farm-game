@@ -3,6 +3,7 @@ import './fonts.css';   // 내장 글꼴 (Noto Sans KR · Jua)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lang, LANGS, setLang, translateDom } from './i18n/index.js';
+import { createIdle, idleMuted } from './idle.js';   // 방치 농장 (하루에 하루씩 자동 농사)
 const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;   // Steam(PC 앱) 판: 광고 없음
 translateDom();   // index.html 에 박힌 글자를 고른 언어로
 if (lang !== 'ko') document.title = __t('꽃길농장 · 봉오리일 때 잘라 파는 3D 화훼 농장 게임');
@@ -18,7 +19,6 @@ import {
 } from './economy.js';
 import { createAds, REWARDED } from './ads.js';
 import { createAudio } from './audio.js';
-import { createIdle, idleMuted } from './idle.js';   // 방치 농장 (하루에 하루씩 자동 농사)
 
 const sfx = createAudio();
 
