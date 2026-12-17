@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
+    "test": "node --test src/care.test.js",
     "pages": "node scripts/site-pages.mjs",
     "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
