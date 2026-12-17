@@ -139,7 +139,7 @@ export const PASSIVES = {
   // 직접 줄 때 1개로 면적 전체를 덮음. 저장에 키가 없으면 0단계. 일꾼은 이 스킬을 쓰지 않고 칸마다 1개
   tonicCare: { name: '영양제 숙련', icon: TONIC_ICON, max: 3, area: true, desc: (l) => careAreaText(l, 'grow', '직접 주면 영양제 1병으로 그 칸을 모두 덮어요. 일꾼은 칸마다 1병') },
   fertCare: { name: '비료 숙련', icon: '🧪', max: 3, area: true, desc: (l) => careAreaText(l, 'grow', '직접 뿌리면 비료 1포로 그 칸을 모두 덮어요. 일꾼은 칸마다 1포') },
-  sprayCare: { name: '농약 숙련', icon: SPRAY_ICON, max: 3, area: true, desc: (l) => careAreaText(l, 'spray', '직접 뿌리면 농약 1병으로 그 칸을 치료하고 3일 예방해요. 체력 2') },
+  sprayCare: { name: '농약 숙련', icon: SPRAY_ICON, max: 3, area: true, desc: (l) => careAreaText(l, 'spray', '직접 뿌리면 농약 1병으로 그 칸을 치료하고 3일 예방해요. 방제 일꾼은 칸마다 1병. 체력 2') },
 };
 
 function careAreaText(level, kind, tail) {
