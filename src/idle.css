@@ -1,0 +1,22 @@
+/* 방치 농장 (idle.js) */
+#btnIdle.on { background: #2f4a7a; color: #fff; border-color: #22385e; }
+.idle-lead { margin: 4px 0 8px; }
+.idle-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 10px; }
+.idle-sum > div { background: var(--paper2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; text-align: center; }
+.idle-sum small { display: block; font-size: 11px; opacity: .75; }
+.idle-sum b { font-size: 15px; }
+.up { color: #2f7d3b; } .down { color: #c0392b; }
+.idle-days { max-height: 42vh; overflow-y: auto; display: grid; gap: 6px; -webkit-overflow-scrolling: touch; }
+.idle-day { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; font-size: 13px; line-height: 1.5; background: #fffdf7; }
+.idle-dh { display: flex; justify-content: space-between; margin-bottom: 2px; }
+.idle-ev { color: #8a4b12; }
+.idle-note { font-size: 12px; margin: 8px 0 4px; }
+.idle-btns, .idle-toggle { display: flex; gap: 8px; flex-wrap: wrap; }
+.idle-btns .btn, .idle-toggle .btn { min-height: 44px; flex: 1; }
+.idle-strats { display: grid; gap: 6px; }
+.idle-strat { display: flex; gap: 10px; align-items: center; text-align: left; min-height: 56px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--paper2); font: inherit; cursor: pointer; }
+.idle-strat .ic { font-size: 26px; }
+.idle-strat small { display: block; font-size: 12px; opacity: .8; margin-top: 2px; }
+.idle-strat.on { border-color: #5e8c61; background: #e9f5e4; box-shadow: 0 0 0 2px #5e8c6155; }
+.idle-rules { font-size: 12px; padding-left: 18px; margin: 8px 0; }
+.idle-inv { font-size: 12px; margin: -4px 0 8px; color: #2f4a7a; }

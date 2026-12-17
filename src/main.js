@@ -3,6 +3,7 @@ import './fonts.css';   // 내장 글꼴 (Noto Sans KR · Jua)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lang, LANGS, setLang, translateDom } from './i18n/index.js';
+import { createIdle, idleMuted } from './idle.js';   // 방치 농장 (하루에 하루씩 자동 농사)
 const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;   // Steam(PC 앱) 판: 광고 없음
 translateDom();   // index.html 에 박힌 글자를 고른 언어로
 if (lang !== 'ko') document.title = __t('꽃길농장 · 봉오리일 때 잘라 파는 3D 화훼 농장 게임');
@@ -100,6 +101,17 @@ let farmer, lantern, joints = {};
 const plotVis = []; // 인덱스별 { soil, plant, key }
 let cursor, realData = null, shownSeason = -1;
 
+// ───────────── 방치 농장 (src/idle.js) ─────────────
+const idle = createIdle({
+  S: () => S, season: () => season(), SEASONS, DAYS_PER_SEASON, FLOWERS, PLANTABLE, EXPANSIONS,
+  P: (k) => P(k), harvestCount: (p) => harvestCount(p), bundlePrice: (k) => bundlePrice(S.market, k, S.day),
+  addStems: (...a) => addStems(...a), coopAdd: (n) => coopAdd(n, false), addXp: (n) => addXp(n), sellBagItem: (k) => sellBagItem(k),
+  plotLocked: (p) => plotLocked(p), won, weatherIcon: () => weatherIcon(), isNormal: () => isNormal(),
+  sleep: () => sleep(false), save: () => saveGame(), openPanel: (h, a) => openPanel(h, a), closePanel: () => closePanel(), toast: (m) => toast(m),
+  busy: () => panelOpen || homeOpen || transitioning || sleeping || nameLock || tut.on,
+  refreshAll: () => { rebuildAllPlots(); refreshLand(); refreshTanks(); refreshWild(); refreshFences(); refreshWorkers(); refreshCoolers(); refreshGhDamage(); refreshFacVis(); buildToolbar(); updateHud(); },
+});
+
 async function init() {
   if (STEAM) steamTexts();
   try {
@@ -134,6 +146,7 @@ async function init() {
   const boot = (() => { try { const v = sessionStorage.getItem(BOOT_KEY); sessionStorage.removeItem(BOOT_KEY); return v; } catch { return null; } })();
   const resumed = boot === 'new' ? false : loadGame();
   if (!resumed) newGame();
+  else idle.catchUp();   // 방치 농장: 지난 날짜만큼 자동 농사
   rebuildAllPlots();
   refreshLand();
   refreshTanks();
@@ -1065,6 +1078,7 @@ const stemPrice = (sp, q, fresh) =>
 // 알림 글: PC는 화면 위 가운데에 최대 4개, 폰은 캐릭터를 가리지 않게 왼쪽 옆에 1~2개만 짧게
 const isPhone = () => innerWidth <= 640;
 function toast(msg) {
+  if (idleMuted()) return;   // 방치 농장 계산 중에는 알림을 띄우지 않음
   const box = $('toasts');
   const phone = isPhone();
   const life = phone ? 1900 : 2700;
@@ -3967,6 +3981,7 @@ function hideHome() {
   updateHud();
 }
 function welcomeBack() {
+  idle.showPending();   // 방치 농장 보고서
   setTimeout(() => toast(`💾 ${S.farmName} · ${S.playerName} 님, 이어서 플레이합니다`), 300);
 }
 // 로그아웃: 지금 농장을 저장하고 홈 화면으로 (다른 농장을 불러오거나 새로 시작할 수 있음)
