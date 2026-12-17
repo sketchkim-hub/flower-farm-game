@@ -1,8 +1,10 @@
 // 게임 데이터: 절화 품종, 계절, 스킬, 주문
+import { careShape } from './care.js';
 
 // 영양제 아이콘 (이모지 🧴 는 기기에 따라 안 보여서 직접 그린 SVG 사용)
 export const TONIC_ICON = '<svg class="ico-tonic" viewBox="0 0 32 32" width="1em" height="1em" aria-label="영양제"><rect x="12" y="2" width="8" height="5" rx="1.5" fill="#2f7d3b"/><rect x="13.5" y="6" width="5" height="4" fill="#cfe8c2"/><path d="M10 12c0-1.7 1.3-3 3-3h6c1.7 0 3 1.3 3 3v15c0 1.7-1.3 3-3 3h-6c-1.7 0-3-1.3-3-3z" fill="#5fcf5a" stroke="#2f7d3b" stroke-width="1.5"/><path d="M16 15c3 0 4.5 2.5 4 5.5-3 0-4.5-2.5-4-5.5z" fill="#ffffff"/><path d="M16 15c-3 0-4.5 2.5-4 5.5 3 0 4.5-2.5 4-5.5z" fill="#e9ffd9"/><path d="M16 17v8" stroke="#2f7d3b" stroke-width="1.3"/><path d="M12 24h8" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.2"/></svg>';
 export const TONIC_TXT = '💚';
+export const SPRAY_ICON = '<svg class="ico-tool" viewBox="0 0 32 32" width="1em" height="1em" aria-label="농약"><rect x="9" y="12" width="12" height="16" rx="3" fill="#4FA3C7" stroke="#2f6f8f" stroke-width="1.3"/><rect x="11" y="8" width="8" height="5" rx="1" fill="#2f6f8f"/><path d="M19 9 h7 v3" stroke="#555" stroke-width="2" fill="none"/><circle cx="27" cy="15" r="1.2" fill="#9be0f0"/><circle cx="29" cy="18" r="1" fill="#9be0f0"/><circle cx="26" cy="19" r="1" fill="#9be0f0"/><path d="M12 20 h6" stroke="#fff" stroke-width="1.5"/></svg>';
 // 호미 아이콘 (이모지가 없어서 SVG)
 export const WEEDER_ICON = '<svg class="ico-tool" viewBox="0 0 32 32" width="1em" height="1em" aria-label="호미"><path d="M6 27 L17 14" stroke="#8a5a32" stroke-width="3.2" stroke-linecap="round"/><path d="M15 16 C17 9 23 5 28 6 C26 10 22 14 15 16z" fill="#9aa3ab" stroke="#5f666d" stroke-width="1.4" stroke-linejoin="round"/><circle cx="7" cy="26" r="2.2" fill="#6b4425"/></svg>'; // 글자만 쓰는 곳(알림·안내 문구·떠오르는 글자)
 
@@ -116,7 +118,7 @@ export const TOOLS = [
   { id: 'hoe', name: '괭이', icon: '⛏️', key: '1', desc: '잔디를 갈아 밭을 만들고, 새로 산 땅의 돌·잡초를 개간합니다' },
   { id: 'seed', name: '씨앗', icon: '🌰', key: '2', desc: '갈아 둔 밭에 씨앗을 심습니다 ([ ] 로 품종 변경)' },
   { id: 'can', name: '물뿌리개', icon: '🚿', key: '3', desc: '물을 줍니다 (우물에서 채우기)' },
-  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '한 칸에 뿌리면 그 칸 수확량 +2속 (주황 알갱이 표시). 영양제(6번, 모든 밭 성장 +1일)와 달라요' },
+  { id: 'fert', name: '비료', icon: '🧪', key: '4', desc: '뿌린 칸은 수확량 +2속 (주황 알갱이). 한 번에 덮는 칸 수는 비료 숙련 스킬(K). 영양제(7번, 성장 +1일)와 달라요' },
   { id: 'shears', name: '전정가위', icon: '✂️', key: '5', desc: '꽃을 잘라 수확합니다' },
   { id: 'weeder', name: '호미', icon: WEEDER_ICON, key: '6', desc: '꽃 사이에 자란 잡초를 뽑습니다. 잡초가 있으면 그 칸은 자라지 않아요' },
 ];
@@ -134,7 +136,16 @@ export const PASSIVES = {
   machinery: { name: '기계 조작', icon: '🚜', max: 3, desc: (l) => ['관리기를 살 수 없음', '관리기: 시든·언 꽃 일괄 정리 + 다시 갈기', '관리기: + 잡초까지 정리, 체력 소모 절반', '관리기: + 잔디·돌·잡초 땅 개간까지 한 번에'][l] },
   foraging: { name: '들꽃 채집', icon: '🧺', max: 3, desc: (l) => `들꽃 채취 +${l}속 · 다시 피는 데 ${[3, 3, 2, 2][l]}일${l >= 3 ? ' · 들꽃 ★★★' : ''}` },
   stamina: { name: '체력 단련', icon: '💪', max: 3, desc: (l) => `최대 체력 ${100 + l * 25}` },
+  // 직접 줄 때 1개로 면적 전체를 덮음. 저장에 키가 없으면 0단계. 일꾼은 이 스킬을 쓰지 않고 칸마다 1개
+  tonicCare: { name: '영양제 숙련', icon: TONIC_ICON, max: 3, area: true, desc: (l) => careAreaText(l, 'grow', '직접 주면 영양제 1병으로 그 칸을 모두 덮어요. 일꾼은 칸마다 1병') },
+  fertCare: { name: '비료 숙련', icon: '🧪', max: 3, area: true, desc: (l) => careAreaText(l, 'grow', '직접 뿌리면 비료 1포로 그 칸을 모두 덮어요. 일꾼은 칸마다 1포') },
+  sprayCare: { name: '농약 숙련', icon: SPRAY_ICON, max: 3, area: true, desc: (l) => careAreaText(l, 'spray', '직접 뿌리면 농약 1병으로 그 칸을 치료하고 3일 예방해요. 체력 2') },
 };
+
+function careAreaText(level, kind, tail) {
+  const { cols, rows } = careShape(level, kind);
+  return `<b>한 번에 ${cols}×${rows}칸</b> · ${tail}`;
+}
 
 // 액티브 스킬: 스킬 포인트 2로 배움, 하루 1번
 export const ACTIVES = {
