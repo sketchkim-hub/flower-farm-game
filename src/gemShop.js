@@ -1,27 +1,21 @@
-// 보석으로 사는 물건. 현금으로 이미 살 수 있는 씨앗·농자재·시설만 두고,
+// 보석으로 사는 물건. 씨앗은 현금으로 쉽게 사므로 빼고,
+// 꾸미기 장식·농자재·현실 현금가 100만 원 이상의 시설만 둡니다.
 // 보석으로만 사는 능력 아이템은 없습니다. 장식은 개당 40보석 그대로입니다.
-import { FLOWERS, PLANTABLE, EXPANSIONS, CARRIERS, TILLER, VINYL } from './data.js';
+import { EXPANSIONS, CARRIERS, TILLER, VINYL } from './data.js';
 
-export const SEED_PACK = 5;
-
-// 5개들이 씨앗 묶음. 싼 품종 5보석 → 가장 비싼 품종 10보석.
-export function seedPackGems(seedWon) {
-  if (seedWon <= 8000) return 5;
-  if (seedWon <= 12000) return 7;
-  if (seedWon <= 20000) return 9;
-  return 10;
-}
-
-// 현금 상점과 같은 수량(5개). 비료가 가장 싸고 농약이 가장 비쌈.
+// 현금 상점과 같은 수량(5개). 실제 결제액은 비료 2.5만·영양제 3.5만·농약 4.5만 원.
+// 5개 묶음이라 보석 10·12·15로 두었습니다.
 export const SUPPLIES = [
   { id: 'fert', icon: '🧪', name: '비료 5포', desc: '수확 +2속 · 꽃 시장과 같은 5포', qty: 5, gems: 10 },
   { id: 'tonic', icon: '💚', name: '영양제 5병', desc: '성장 +1일 · 꽃 시장과 같은 5병', qty: 5, gems: 12 },
   { id: 'spray', icon: '🧴', name: '농약 5병', desc: '치료와 3일 예방 · 꽃 시장과 같은 5병', qty: 5, gems: 15 },
 ];
 
-// 시설 보석가: 현실 기준 현금가(3만 원~5,000만 원)를 20~60보석으로 나눔.
+// 시설 보석가: 현실 기준 현금가를 20~60보석으로 나눔.
+// 보석 상점에는 100만 원 이상만 올립니다 (큰 꽃바구니 3만·손수레 15만·꽃 카트 60만 원은 제외).
 const COST_LO = 30000;
 const COST_HI = 50000000;
+export const FACILITY_GEM_MIN_WON = 1000000;
 export function gemsForFacilityCost(won) {
   const t = (Math.log10(won) - Math.log10(COST_LO)) / (Math.log10(COST_HI) - Math.log10(COST_LO));
   const clamped = Math.min(1, Math.max(0, t));
@@ -56,20 +50,6 @@ export function shortfallText(have, need) {
   return `💎 보석이 모자라요 · ${need - have}개가 더 필요해요`;
 }
 
-export function seedOffers(ctx = freshGemContext()) {
-  return PLANTABLE.map((id) => {
-    const f = FLOWERS[id];
-    const gems = seedPackGems(f.seed);
-    return {
-      spec: `seed:${id}`, kind: 'seed', id, icon: f.icon,
-      name: `${f.name} 씨앗 ${SEED_PACK}개`,
-      desc: `보유 ${ctx.seeds[id] || 0}개 · 현금으로도 살 수 있는 같은 씨앗`,
-      qty: SEED_PACK, gems, status: 'buy', reason: '',
-      bought: `${f.icon} ${f.name} 씨앗 ${SEED_PACK}개 구입`,
-    };
-  });
-}
-
 export function supplyOffers(ctx = freshGemContext()) {
   const have = { fert: ctx.fert || 0, tonic: ctx.tonic || 0, spray: ctx.pesticide || 0 };
   return SUPPLIES.map((s) => ({
@@ -81,7 +61,8 @@ export function supplyOffers(ctx = freshGemContext()) {
 }
 
 function offer(base, status, reason) {
-  return { ...base, status, reason: status === 'buy' ? '' : reason };
+  if (base.cost < FACILITY_GEM_MIN_WON) return null;
+  return { ...base, gems: gemsForFacilityCost(base.cost), status, reason: status === 'buy' ? '' : reason };
 }
 
 export function facilityOffers(ctx = freshGemContext()) {
@@ -96,7 +77,7 @@ export function facilityOffers(ctx = freshGemContext()) {
     else if (ctx.level < e.level) { status = 'locked'; reason = `Lv.${e.level} 필요`; }
     out.push(offer({
       spec: `land:${e.id}`, kind: 'land', id: e.id, icon: e.icon, name: e.name, desc: e.desc,
-      gems: gemsForFacilityCost(e.cost), bought: `${e.icon} ${e.name} 구입`,
+      cost: e.cost, bought: `${e.icon} ${e.name} 구입`,
     }, status, reason));
   }
   const carrierIdx = Math.max(0, CARRIERS.findIndex((c) => c.id === ctx.carrier));
@@ -108,7 +89,7 @@ export function facilityOffers(ctx = freshGemContext()) {
     else if (ctx.level < c.level) { status = 'locked'; reason = `Lv.${c.level} 필요`; }
     out.push(offer({
       spec: `carrier:${c.id}`, kind: 'carrier', id: c.id, icon: c.icon, name: c.name,
-      desc: `${c.desc} · ${c.cap}속`, gems: gemsForFacilityCost(c.cost),
+      desc: `${c.desc} · ${c.cap}속`, cost: c.cost,
       bought: `${c.icon} ${c.name} 구입`,
     }, status, reason));
   });
@@ -120,7 +101,7 @@ export function facilityOffers(ctx = freshGemContext()) {
     else if ((ctx.machinery || 0) < 1) { status = 'locked'; reason = '기계 조작 1단계 필요'; }
     out.push(offer({
       spec: 'tiller', kind: 'tiller', id: 'tiller', icon: '🚜', name: TILLER.name,
-      desc: '시든 꽃을 한꺼번에 갈아엎는 보행형 경운기', gems: gemsForFacilityCost(TILLER.cost),
+      desc: '시든 꽃을 한꺼번에 갈아엎는 보행형 경운기', cost: TILLER.cost,
       bought: '🚜 관리기 구입',
     }, status, reason));
   }
@@ -135,7 +116,7 @@ export function facilityOffers(ctx = freshGemContext()) {
       spec: 'cooler', kind: 'cooler', id: 'cooler', icon: '🏭',
       name: `저온 저장고 ${n + 2}호`,
       desc: `용량 +250속 · ${n}/${COOLER_MAX}동 · 자리를 고른 뒤에 보석을 써요`,
-      gems: gemsForFacilityCost(cost),
+      cost,
       bought: '🏭 저온 저장고 자리를 고르세요',
     }, status, reason));
   }
@@ -149,7 +130,7 @@ export function facilityOffers(ctx = freshGemContext()) {
     else if (land !== 'base' && land !== 'custom' && !ctx.owned[land]) { status = 'locked'; reason = '땅을 먼저 사세요'; }
     out.push(offer({
       spec: `vinyl:${land}`, kind: 'vinyl', id: land, icon: '🛖', name: `${name} 비닐 터널`,
-      desc: '겨울에 노지 꽃이 얼지 않아요', gems: gemsForFacilityCost(cost),
+      desc: '겨울에 노지 꽃이 얼지 않아요', cost,
       bought: `🛖 ${name} 비닐 터널 구입`,
     }, status, reason));
   }
@@ -167,7 +148,7 @@ export function facilityOffers(ctx = freshGemContext()) {
         spec: `fence:${land}:${kind}`, kind: 'fence', id: land, fence: kind, icon: meta.icon,
         name: `${LAND_NAMES[land]} ${meta.name}`,
         desc: kind === 'electric' ? '고라니와 멧돼지를 막아요' : '고라니를 막아요',
-        gems: gemsForFacilityCost(cost),
+        cost,
         bought: `${meta.icon} ${LAND_NAMES[land]} ${meta.name} 구입`,
       }, status, reason));
     }
@@ -178,15 +159,15 @@ export function facilityOffers(ctx = freshGemContext()) {
     out.push(offer({
       spec: `reinf:${id}`, kind: 'reinf', id, icon: '🛡️',
       name: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 골조 보강`,
-      desc: '태풍에 덜 부서져요', gems: gemsForFacilityCost(REINFORCE_COST),
+      desc: '태풍에 덜 부서져요', cost: REINFORCE_COST,
       bought: `🛡️ ${id === 'gh1' ? '온실 1호' : '온실 2호'} 보강`,
     }, locked ? 'owned' : 'buy', locked ? '보유 중' : ''));
   }
-  return out;
+  return out.filter(Boolean);
 }
 
 export function findOffer(spec, ctx = freshGemContext()) {
-  const all = [...seedOffers(ctx), ...supplyOffers(ctx), ...facilityOffers(ctx)];
+  const all = [...supplyOffers(ctx), ...facilityOffers(ctx)];
   return all.find((o) => o.spec === spec) || null;
 }
 

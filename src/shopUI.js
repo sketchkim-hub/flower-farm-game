@@ -1,13 +1,12 @@
 // 인앱 상점 화면 (한국어 · 모바일 터치 우선)
 import { IAP_PRODUCTS, DECORATIONS, GEM_ICON, seasonActive } from './iapProducts.js';
-import { seedOffers, supplyOffers, facilityOffers, freshGemContext } from './gemShop.js';
+import { supplyOffers, facilityOffers, freshGemContext } from './gemShop.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const TABS = [
   ['pay', '결제'],
   ['decor', '꾸미기'],
-  ['seed', '씨앗'],
   ['supply', '농자재'],
   ['facility', '시설'],
 ];
@@ -61,16 +60,14 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'pay') {
   let body = '';
   if (tab === 'decor') {
     body = `<p class="muted">장식은 보기용이에요. 하나당 ${GEM_ICON} 40. 가진 장식은 놓거나 거둘 수 있어요.</p><div class="shop-list">${decorRows}</div>`;
-  } else if (tab === 'seed') {
-    body = `<p class="muted">꽃 시장과 같은 일반 씨앗 5개 묶음이에요. 레벨 제한은 없어요.</p><div class="shop-list">${gemRows(seedOffers(ctx), iap.gems)}</div>`;
   } else if (tab === 'supply') {
     body = `<p class="muted">꽃 시장의 영양제·비료·농약과 같은 5개 묶음이에요.</p><div class="shop-list">${gemRows(supplyOffers(ctx), iap.gems)}</div>`;
   } else if (tab === 'facility') {
-    body = `<p class="muted">현금으로 짓는 시설과 같아요. 레벨·선행 시설·최대 개수는 그대로예요.</p><div class="shop-list">${gemRows(facilityOffers(ctx), iap.gems)}</div>`;
+    body = `<p class="muted">현실 현금가 100만 원 이상인 시설만 나와요. 레벨·선행 시설·최대 개수는 현금과 같아요.</p><div class="shop-list">${gemRows(facilityOffers(ctx), iap.gems)}</div>`;
   } else {
     body = `${note}
       <h3>🎁 꾸러미</h3><div class="shop-list">${packs.map(card).join('')}</div>
-      <h3>${GEM_ICON} 보석</h3><p class="muted">보석으로 꾸미기, 씨앗, 농자재, 시설을 살 수 있어요.</p><div class="shop-list">${gems.map(card).join('')}</div>`;
+      <h3>${GEM_ICON} 보석</h3><p class="muted">보석으로 꾸미기 장식, 농자재, 고급 시설을 살 수 있어요.</p><div class="shop-list">${gems.map(card).join('')}</div>`;
   }
 
   return `<div class="shop">
@@ -78,7 +75,7 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'pay') {
     ${head}
     ${tabs}
     ${body}
-    <p class="muted shop-foot">보석은 현금으로도 사는 물건에만 써요. 결제하지 않아도 게임은 똑같이 즐길 수 있어요.</p>
+    <p class="muted shop-foot">보석은 꾸미기 장식, 농자재, 고급 시설에만 써요. 결제하지 않아도 게임은 똑같이 즐길 수 있어요.</p>
   </div>`;
 }
 
@@ -116,7 +113,7 @@ export const SHOP_CSS = `
 .shop-row { display: flex; align-items: center; gap: 10px; }
 .shop-ic { font-size: 28px; width: 36px; text-align: center; flex: none; }
 .shop-txt { flex: 1; min-width: 0; }
-.shop-row .pill { flex: none; min-height: 40px; min-width: 84px; }
+.shop-row .pill { flex: none; min-height: 40px; min-width: 84px; max-width: 46%; white-space: normal; line-height: 1.25; padding: 6px 10px; text-align: center; }
 .shop-row .pill.short { opacity: .55; }
 .shop-tag { font-size: 11px; background: #d7263d; color: #fff; border-radius: 6px; padding: 1px 5px; vertical-align: middle; }
 .shop-tag.soft { background: #5e8c61; }

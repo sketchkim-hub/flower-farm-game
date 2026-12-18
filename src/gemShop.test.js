@@ -1,32 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLOWERS, PLANTABLE } from './data.js';
 import { DECORATIONS } from './iapProducts.js';
 import {
-  SEED_PACK, seedPackGems, SUPPLIES, gemsForFacilityCost,
-  seedOffers, supplyOffers, facilityOffers, findOffer, evaluateOffer, freshGemContext,
+  SUPPLIES, gemsForFacilityCost, FACILITY_GEM_MIN_WON,
+  supplyOffers, facilityOffers, findOffer, evaluateOffer, freshGemContext,
   COOLER_MAX,
 } from './gemShop.js';
 
-test('seed packs cost 5 to 10 gems by tier and always contain 5 seeds', () => {
-  assert.equal(SEED_PACK, 5);
-  const prices = Object.fromEntries(seedOffers().map((o) => [o.id, o.gems]));
-  assert.equal(prices.gerbera, 5);
-  assert.equal(prices.sunflower, 5);
-  assert.equal(prices.chrysanthemum, 5);
-  assert.equal(prices.tulip, 7);
-  assert.equal(prices.carnation, 7);
-  assert.equal(prices.gypsophila, 7);
-  assert.equal(prices.lisianthus, 7);
-  assert.equal(prices.rose, 9);
-  assert.equal(prices.lily, 9);
-  assert.equal(prices.eucalyptus, 10);
-  for (const id of PLANTABLE) {
-    const gems = seedPackGems(FLOWERS[id].seed);
-    assert.ok(gems >= 5 && gems <= 10, id);
-    assert.equal(findOffer(`seed:${id}`).qty, 5);
-    assert.equal(findOffer(`seed:${id}`).gems, gems);
-  }
+test('seeds are not sold for gems', () => {
+  assert.equal(findOffer('seed:tulip'), null);
+  assert.equal(findOffer('seed:rose'), null);
 });
 
 test('supplies are the same 5-packs as the cash shop, from 10 to 15 gems', () => {
@@ -42,33 +25,45 @@ test('decorations stay 40 gems and no gem offer grants cash', () => {
   for (const d of Object.values(DECORATIONS)) {
     if (d.gems) assert.equal(d.gems, 40);
   }
-  const offers = [...seedOffers(), ...supplyOffers(), ...facilityOffers()];
-  for (const o of offers) assert.equal(o.gold, undefined);
+  for (const o of [...supplyOffers(), ...facilityOffers()]) assert.equal(o.gold, undefined);
 });
 
-test('a seed or supply purchase is refused when gems are short', () => {
-  const tulip = findOffer('seed:tulip');
-  assert.equal(evaluateOffer(tulip, 7).ok, true);
-  const poor = evaluateOffer(tulip, 6);
+test('a supply purchase is refused when gems are short', () => {
+  const spray = findOffer('supply:spray');
+  assert.equal(evaluateOffer(spray, 15).ok, true);
+  const poor = evaluateOffer(spray, 14);
   assert.equal(poor.ok, false);
   assert.equal(poor.short, true);
   assert.match(poor.reason, /1개가 더 필요해요/);
-  const spray = findOffer('supply:spray');
-  assert.equal(evaluateOffer(spray, 15).ok, true);
-  assert.equal(evaluateOffer(spray, 14).short, true);
   assert.equal(evaluateOffer(findOffer('supply:fert'), 10).ok, true);
   assert.equal(evaluateOffer(findOffer('supply:tonic'), 11).short, true);
 });
 
-test('facilities stay inside 20 to 60 gems and scale with cash cost', () => {
-  assert.equal(gemsForFacilityCost(30000), 20);
+test('only facilities costing at least 1,000,000 won are sold for gems', () => {
+  assert.equal(FACILITY_GEM_MIN_WON, 1000000);
   assert.equal(gemsForFacilityCost(50000000), 60);
-  assert.equal(findOffer('carrier:basket', { ...freshGemContext(), level: 2 }).gems, 20);
-  assert.equal(findOffer('land:gh2', { ...freshGemContext(), level: 8, owned: { gh1b: true } }).gems, 60);
-  const rich = { ...freshGemContext(), level: 8, machinery: 3, owned: { gh1: true, gh1b: true, gh2: true, north: true, south: true, east: true } };
-  for (const o of facilityOffers(rich)) {
+  const rich = { ...freshGemContext(), level: 8, machinery: 3, owned: { gh1: true, gh1b: true, gh2: true, north: true, south: true, east: true }, customCount: 10, customPerimeter: 10 };
+  const specs = facilityOffers(rich).map((o) => o.spec);
+  for (const cheap of ['carrier:basket', 'carrier:barrow', 'carrier:cart']) {
+    assert.equal(specs.includes(cheap), false, cheap);
+    assert.equal(findOffer(cheap, rich), null);
+  }
+  assert.ok(specs.includes('carrier:ecart'));
+  assert.ok(specs.includes('tiller'));
+  assert.ok(specs.includes('land:gh1'));
+  assert.ok(specs.includes('land:gh2'));
+  assert.ok(specs.includes('vinyl:east'));
+  assert.ok(specs.includes('fence:east:wood'));
+  assert.equal(findOffer('vinyl:custom', rich), null);
+  assert.equal(findOffer('fence:custom:wood', rich), null);
+  const big = { ...rich, customCount: 15, customPerimeter: 20 };
+  assert.equal(findOffer('vinyl:custom', big).status, 'buy');
+  assert.equal(findOffer('fence:custom:wood', big).status, 'buy');
+  for (const o of facilityOffers(big)) {
+    assert.ok(o.cost >= FACILITY_GEM_MIN_WON, o.spec);
     assert.ok(o.gems >= 20 && o.gems <= 60, `${o.spec} ${o.gems}`);
   }
+  assert.equal(findOffer('land:gh2', { ...freshGemContext(), level: 8, owned: { gh1b: true } }).gems, 60);
 });
 
 test('facility gates match cash: level, prerequisite, ownership, and max count', () => {
@@ -88,8 +83,8 @@ test('facility gates match cash: level, prerequisite, ownership, and max count',
   assert.equal(findOffer('tiller', { ...ready, tiller: true }).status, 'owned');
 
   const hauled = { ...ready, carrier: 'cart' };
-  assert.equal(findOffer('carrier:cart', hauled).status, 'owned');
-  assert.equal(findOffer('carrier:basket', hauled).status, 'owned');
+  assert.equal(findOffer('carrier:cart', hauled), null);
+  assert.equal(findOffer('carrier:basket', hauled), null);
   assert.equal(findOffer('carrier:ecart', hauled).status, 'buy');
   assert.equal(findOffer('carrier:ecart', { ...fresh, level: 6, carrier: 'cart' }).reason, 'Lv.7 필요');
 
@@ -110,9 +105,11 @@ test('facility gates match cash: level, prerequisite, ownership, and max count',
   assert.equal(findOffer('reinf:gh1', { ...ready, ghReinforced: { gh1: true } }).status, 'owned');
   assert.equal(findOffer('reinf:gh2', ready), null);
 
+  const smallFence = findOffer('fence:custom:wood', { ...fresh, customCount: 4, customPerimeter: 10 });
+  assert.equal(smallFence, null);
   const fenced = findOffer('fence:custom:wood', { ...fresh, customCount: 4, customPerimeter: 20 });
   assert.equal(fenced.status, 'buy');
-  assert.ok(fenced.gems >= 20 && fenced.gems <= 60);
+  assert.ok(fenced.cost >= 1000000);
   assert.equal(findOffer('fence:custom:wood', fresh), null);
 });
 

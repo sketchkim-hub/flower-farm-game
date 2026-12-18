@@ -1528,7 +1528,7 @@ function openMarket(tab = marketTab) {
     body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq data-hk="2"><kbd>2</kbd> 꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
   } else if (tab === 'seeds') {
     const sea = season();
-    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요. 💎 같은 씨앗·영양제·비료는 오른쪽 위 🛍️ 상점에서도 살 수 있어요.</p><div class="grid">${PLANTABLE.map((k) => {
+    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요. 💎 영양제·비료는 오른쪽 위 🛍️ 상점의 농자재 탭에서도 살 수 있어요.</p><div class="grid">${PLANTABLE.map((k) => {
       const f = FLOWERS[k];
       const inS = f.seasons.includes(sea);
       return `<div class="item" style="${inS ? 'border-color:#5e8c61' : ''}"><div class="t">${f.icon} ${f.name} <small class="muted">${KIND_LABEL[f.kind]}</small> ${inS ? '🟢 제철' : ''}</div>
@@ -1541,7 +1541,7 @@ function openMarket(tab = marketTab) {
     <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +2속 · 스킬 면적</small></div><div class="d">4번 도구로 뿌리면 그 칸 수확이 2속 늘어요. 면적은 스킬 '비료 숙련'(K)을 따르고, 비료 1포로 그 면적을 덮어요. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'tools') {
     const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
-    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}속). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요. 💎 운반 도구·관리기·저장고·울타리·비닐은 🛍️ 상점의 시설 탭에서도 살 수 있어요.</p>
+    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}속). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요. 💎 100만 원 이상인 시설(전동 운반차·관리기·저장고·울타리·비닐·온실)은 🛍️ 상점의 시설 탭에서도 살 수 있어요.</p>
       <div class="grid">${CARRIERS.map((c, i) => {
         const owned = i <= curIdx;
         const can = !owned && S.level >= c.level && S.gold >= c.cost;
@@ -4854,11 +4854,7 @@ function gemContext() {
   return ctx;
 }
 function grantGemOffer(offer) {
-  if (offer.kind === 'seed') {
-    S.seeds[offer.id] = (S.seeds[offer.id] || 0) + offer.qty;
-    const idx = FLOWER_KEYS.indexOf(offer.id);
-    if (idx >= 0) S.seedIdx = idx;
-  } else if (offer.kind === 'supply') {
+  if (offer.kind === 'supply') {
     if (offer.id === 'tonic') S.tonic = (S.tonic || 0) + offer.qty;
     else if (offer.id === 'fert') S.fert += offer.qty;
     else if (offer.id === 'spray') S.pesticide = (S.pesticide || 0) + offer.qty;
