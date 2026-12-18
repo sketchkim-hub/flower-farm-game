@@ -170,11 +170,25 @@ export function createIAP({ grantGoods, onChange, notify }) {
       return true;
     },
 
+    refund(cost) {
+      if (!cost) return;
+      L.gems = (L.gems || 0) + cost;
+      save();
+    },
+
     // 보석으로 꾸미기 장식 사기
     spendGems(decorId, cost) {
       if (L.decor[decorId]) return false;
       if ((L.gems || 0) < cost) { notify(`💎 보석이 모자라요 · ${cost - (L.gems || 0)}개가 더 필요해요`); return false; }
       L.gems -= cost;
+      L.decor[decorId] = true;
+      changed();
+      return true;
+    },
+
+    // 이미 결제한 보석이나 게임 머니로 장식을 넣기. 보석 차감은 호출하는 쪽이 한다.
+    addDecor(decorId) {
+      if (L.decor[decorId]) return false;
       L.decor[decorId] = true;
       changed();
       return true;

@@ -28,7 +28,7 @@ import { createIAP } from './iap.js';
 import { isReviewMilestone, maybeRequestReview } from './inAppReview.js';
 import { shopHtml, bindShop, SHOP_CSS } from './shopUI.js';
 import { createDecorView } from './decor.js';
-import { findOffer, evaluateOffer, freshGemContext } from './gemShop.js';
+import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
 
@@ -98,7 +98,7 @@ const coolerCost = () => fac$(12000000 + (S.coolers || []).length * 4000000);
 const allCoolers = () => [{ x: SPOTS.cooler.x, z: SPOTS.cooler.z }, ...(S.coolers || [])].map((c) => ({ ...c, front: new THREE.Vector3(c.x, 0, c.z + 1.6) }));
 const nearestCooler = (pos) => allCoolers().sort((a, b) => a.front.distanceTo(pos) - b.front.distanceTo(pos))[0];
 function bagFullToast(need) {
-  toast(`🧺 ${carrier().name}이(가) 가득 찼어요 (${bagCount()}/${bagCap()})${need ? ` · ${need}속 자리가 더 필요해요` : ''} — 시장에 팔거나 저온 저장고에 넣고, 상점 '운반 도구'에서 업그레이드`);
+  toast(`🧺 ${carrier().name}이(가) 가득 찼어요 (${bagCount()}/${bagCap()})${need ? ` · ${need}속 자리가 더 필요해요` : ''} — 시장에 팔거나 저온 저장고에 넣고, 🛍️ 상점 시설에서 운반 도구를 업그레이드`);
   sfx.play('error');
 }
 
@@ -796,13 +796,13 @@ function selectTonic() {
   if (reclaim.on) toggleReclaim();
   selectTool(TONIC_TOOL);
   const a = careShape(careLevelOf('tonic'));
-  toast((S.tonic || 0) > 0 ? `${TONIC_TXT} 영양제를 들었어요 · 한 번에 ${a.cols}×${a.rows}칸 · 자라는 칸 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : `${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점이나 보상 센터(R)에서 받으세요`);
+  toast((S.tonic || 0) > 0 ? `${TONIC_TXT} 영양제를 들었어요 · 한 번에 ${a.cols}×${a.rows}칸 · 자라는 칸 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : `${TONIC_TXT} 영양제가 없어요 · 🛍️ 상점 농자재나 보상 센터(R)에서 받으세요`);
 }
 function selectSpray() {
   if (reclaim.on) toggleReclaim();
   selectTool(SPRAY_TOOL);
   const a = careShape(careLevelOf('spray'), 'spray');
-  toast((S.pesticide || 0) > 0 ? `🧴 농약을 들었어요 · 한 번에 ${a.cols}×${a.rows}칸 · 밭 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : '🧴 농약이 없어요 · 꽃 시장 농자재에서 사세요');
+  toast((S.pesticide || 0) > 0 ? `🧴 농약을 들었어요 · 한 번에 ${a.cols}×${a.rows}칸 · 밭 앞에서 ${touchUI() ? '사용 버튼' : 'Space(사용)'}` : '🧴 농약이 없어요 · 🛍️ 상점 농자재에서 사세요');
 }
 function useTool() {
   if (panelOpen || player.act > 0) return;
@@ -843,8 +843,8 @@ function useTool() {
     if (p.rough) return toast('🪓 먼저 괭이로 돌과 잡초를 치우세요 (개간)');
     if (!p.tilled) return toast('먼저 괭이로 밭을 가세요');
     if (p.sp) return toast('이미 무언가 자라고 있어요');
-    if (!(S.seeds[k] > 0)) return toast(`${FLOWERS[k].name} 씨앗이 없어요. 판매대에서 사세요`);
-    if (!p.gh && season() === 3 && !S.vinyl[p.land]) return toast(`❄️ 겨울 노지는 얼어요 → 상점 '농자재'에서 비닐 터널을 사거나 온실을 이용하세요`);
+    if (!(S.seeds[k] > 0)) return toast(`${FLOWERS[k].name} 씨앗이 없어요. 오른쪽 위 🛍️ 상점에서 사세요`);
+    if (!p.gh && season() === 3 && !S.vinyl[p.land]) return toast(`❄️ 겨울 노지는 얼어요 → 🛍️ 상점 시설에서 비닐 터널을 사거나 온실을 이용하세요`);
     if (!p.gh && season() !== 3 && !FLOWERS[k].seasons.includes(season())) return toast(`${FLOWERS[k].name}은(는) ${SEASONS[season()]}에 밖에서 못 키워요 → 온실 이용`);
     if (!spend(1)) return;
     S.seeds[k]--;
@@ -1073,7 +1073,7 @@ function firstTips() {
 // ───────────── 상호작용 (E) ─────────────
 function nearestSpot() {
   const p = player.pos;
-  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 씨앗 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
+  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
   if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}속) · F 모두 넣기 · G 모두 꺼내기` };
   for (const [id, t] of Object.entries(TANKS)) {
     if (S.owned['tank' + id.slice(2)] && Math.hypot(p.x - t.x, p.z - t.z) < 2.3) {
@@ -1192,7 +1192,7 @@ function buildToolbar() {
   // 8번: 관리기
   const tb8 = document.createElement('button');
   tb8.className = 'slot machine' + (S.tiller ? '' : ' locked');
-  tb8.title = S.tiller ? '관리기 (8): 이 구역의 시든·언 꽃을 한꺼번에 갈아엎어요' : '관리기 (8): 기계 조작 스킬을 배우고 상점 농자재에서 구입';
+  tb8.title = S.tiller ? '관리기 (8): 이 구역의 시든·언 꽃을 한꺼번에 갈아엎어요' : '관리기 (8): 기계 조작 스킬을 배우고 🛍️ 상점 시설에서 구입';
   tb8.innerHTML = `<span class="k">8</span>${TILLER_ICON}`;
   tb8.onclick = () => runTiller();
   tb.append(tb8);
@@ -1544,8 +1544,10 @@ function openCoop() {
 let marketTab = 'price';
 let lastSale = null; // 방금 판 금액 (광고로 2배)
 function openMarket(tab = marketTab) {
+  if (tab === 'seeds') { openShop('seeds'); return; }
+  if (tab === 'tools') { openShop('facility'); return; }
   marketTab = tab;
-  const tabs = [['price', '경매 시세'], ['sell', '판매'], ['seeds', '씨앗 상점'], ['tools', '농자재'], ['workers', '일꾼'], ...(diff().wear ? [['facility', `시설${facAlertCount() ? ` ⚠️${facAlertCount()}` : ''}`]] : []), ['bouquet', '꽃다발'], ['orders', `주문 (${S.orders.length})`]];
+  const tabs = marketTabs({ wear: diff().wear, orders: S.orders.length, facAlerts: facAlertCount() });
   const cal = calendar(S.day);
   const ev = activeEvents(S.day);
   let body = '';
@@ -1577,68 +1579,6 @@ function openMarket(tab = marketTab) {
       }).join('')}</div>`
       : '<p class="muted">가방에 꽃이 없어요. 봉오리일 때 가위로 수확해 오세요.</p>';
     body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq data-hk="2"><kbd>2</kbd> 꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
-  } else if (tab === 'seeds') {
-    const sea = season();
-    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요. 💎 영양제·비료는 오른쪽 위 🛍️ 상점의 농자재 탭에서도 살 수 있어요.</p><div class="grid">${PLANTABLE.map((k) => {
-      const f = FLOWERS[k];
-      const inS = f.seasons.includes(sea);
-      return `<div class="item" style="${inS ? 'border-color:#5e8c61' : ''}"><div class="t">${f.icon} ${f.name} <small class="muted">${KIND_LABEL[f.kind]}</small> ${inS ? '🟢 제철' : ''}</div>
-        <div class="d">${f.seasons.map((x) => SEASONS[x]).join('·')} · 수확까지 ${f.days}일${f.regrow ? ` (이후 ${f.regrow}일마다)` : ''} · 오늘 ${won(bundlePrice(S.market, k, S.day))}/속</div>
-        <div class="d">${f.tip}</div>
-        <div class="row"><span>보유 ${S.seeds[k] || 0}</span><span><button data-buy="${k}" data-n="1" ${S.gold < f.seed ? 'disabled' : ''}>1개 ${won(f.seed)}</button>
-        <button data-buy="${k}" data-n="5" ${S.gold < f.seed * 5 ? 'disabled' : ''}>5개</button></span></div></div>`;
-    }).join('')}
-    <div class="item" style="border-color:#8CF06A"><div class="t">${TONIC_ICON} 영양제 5병 <small class="muted">성장 +1일 · 스킬 면적</small></div><div class="d">7번으로 들고 사용(Space)하면 덮이는 칸이 바로 하루만큼 자라요 (한 칸에 하루 한 번). 면적은 스킬 '영양제 숙련'(K)을 따라 <b>1×1 → 1×2 → 2×2 → 3×3</b>이고, 영양제 1병으로 그 면적을 덮어요. 밭 전체를 매일 주려면 '일꾼' 탭의 영양제 일꾼(칸마다 1병)을 고용하세요.</div><div class="row"><span>보유 ${S.tonic || 0}</span><button data-tonic ${S.gold < 6000 ? 'disabled' : ''}>${won(6000)}</button></div></div>
-    <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +2속 · 스킬 면적</small></div><div class="d">4번 도구로 뿌리면 그 칸 수확이 2속 늘어요. 면적은 스킬 '비료 숙련'(K)을 따르고, 비료 1포로 그 면적을 덮어요. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
-  } else if (tab === 'tools') {
-    const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
-    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}속). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요. 💎 100만 원 이상인 시설(전동 운반차·관리기·저장고·울타리·비닐·온실)은 🛍️ 상점의 시설 탭에서도 살 수 있어요.</p>
-      <div class="grid">${CARRIERS.map((c, i) => {
-        const owned = i <= curIdx;
-        const can = !owned && S.level >= c.level && S.gold >= c.cost;
-        const why = owned ? (i === curIdx ? '사용 중' : '보유') : S.level < c.level ? `Lv.${c.level} 필요` : S.gold < c.cost ? '돈 부족' : `구입 ${won(c.cost)}`;
-        return `<div class="item" style="${i === curIdx ? 'border-color:#5e8c61' : ''}"><div class="t">${c.icon} ${c.name}</div>
-          <div class="d">${c.desc}</div><div class="d">용량 <b>${c.cap}속</b> · Lv.${c.level}${c.cost ? ` · ${won(c.cost)}` : ''}</div>
-          <div class="row"><span></span><button data-carrier="${c.id}" ${can ? '' : 'disabled'}>${why}</button></div></div>`;
-      }).join('')}</div>
-      <p class="muted">저온 저장고 용량은 ${coolerCap()}속이에요. 스킬 창(K) 농장 확장에서 증설할 수 있어요.</p>
-      <h3>🚜 농기계</h3>
-      <div class="grid"><div class="item" style="${S.tiller ? 'border-color:#5e8c61' : ''}"><div class="t">${TILLER_ICON} 관리기 <small class="muted">보행형 경운기</small></div>
-        <div class="d">8번으로 켜면 지금 서 있는 구역의 시든·언 꽃을 지그재그로 지나가며 한꺼번에 갈아엎고 다시 밭으로 만들어요. 기계 조작 스킬이 오를수록 잡초·개간까지.</div>
-        <div class="d">Lv.${TILLER.level} · 기계 조작 1단계 · ${won(TILLER.cost)}</div>
-        <div class="row"><span></span><button data-tiller ${!S.tiller && S.level >= TILLER.level && P('machinery') >= 1 && S.gold >= TILLER.cost ? '' : 'disabled'}>${S.tiller ? '✔ 보유' : P('machinery') < 1 ? '기계 조작 스킬 필요 (K)' : S.level < TILLER.level ? `Lv.${TILLER.level} 필요` : S.gold < TILLER.cost ? '돈 부족' : `구입 ${won(TILLER.cost)}`}</button></div></div></div>
-      <h3>❄️ 저온 저장고 건설</h3>
-      <div class="grid"><div class="item"><div class="t">🏭 저온 저장고 ${(S.coolers || []).length + 2}호 <small class="muted">${(S.coolers || []).length}/${COOLER_MAX}동 건설</small></div>
-        <div class="d">원하는 빈 땅에 저온 저장고를 지어요. 1동마다 용량 +${COOLER_ADD}속 (모든 저장고가 한 목록을 함께 써요). 밭 가까이 지으면 일꾼이 옮기는 길이 짧아져요. 지금 용량 ${coolerCap()}속.</div>
-        <div class="d">Lv.3 · ${won(coolerCost())}${isNormal() ? ' · 1동마다 월 전기료 8만원' : ''}</div>
-        <div class="row"><span></span><button data-buildcooler ${(S.coolers || []).length < COOLER_MAX && S.level >= 3 && S.gold >= coolerCost() ? '' : 'disabled'}>${(S.coolers || []).length >= COOLER_MAX ? '최대' : S.level < 3 ? 'Lv.3 필요' : S.gold < coolerCost() ? '돈 부족' : '지을 곳 고르기'}</button></div></div></div>
-      <h3>🧴 농약</h3>
-      <div class="grid"><div class="item"><div class="t">${SPRAY_ICON} 농약 5병 <small class="muted">9번 분무기</small></div>
-        <div class="d">9번으로 들고 사용(Space)하면 병충해를 치료하고 3일 동안 예방해요. 면적은 스킬 '농약 숙련'(K)을 따라 <b>2×2 → 3×2 → 3×3 → 4×4</b>이고, 농약 1병으로 그 면적을 덮어요. 뿌려 둔 칸은 메뚜기 떼도 막아요.</div>
-        <div class="row"><span>보유 ${S.pesticide || 0}</span><button data-pest ${S.gold >= 45000 ? '' : 'disabled'}>${won(45000)}</button></div></div></div>
-      <h3>🌀 태풍 대비 (중급 여름)</h3>
-      <p class="muted">여름엔 태풍이 올 수 있어요 (전날 예보). 보강하지 않은 온실은 75% 확률로 부서지고 안의 꽃 절반이 죽어요. 보강하면 12%로 줄어요. 노지 키 큰 꽃은 쓰러지고 비닐 터널이 찢어질 수 있어요.</p>
-      <div class="grid">${['gh1', 'gh2'].filter((g) => S.owned[g]).map((g) => `<div class="item"><div class="t">${g === 'gh1' ? '온실 1호' : '온실 2호'} <small class="muted">${S.ghDamage[g] ? '⚠️ 파손' : S.ghReinforced[g] ? '🛡️ 보강됨' : '보강 안 됨'}</small></div>
-        <div class="row" style="gap:4px;flex-wrap:wrap">${S.ghDamage[g] ? `<button data-ghrepair="${g}" ${S.gold >= ghRepairCost(g) ? '' : 'disabled'}>🔧 수리 ${won(ghRepairCost(g))}</button>` : ''}
-        <button data-ghreinf="${g}" ${!S.ghReinforced[g] && S.gold >= reinforceCost() ? '' : 'disabled'}>${S.ghReinforced[g] ? '✔ 보강 완료' : '🛡️ 골조 보강 · 방풍망 ' + won(reinforceCost())}</button></div></div>`).join('') || '<p class="muted">온실이 없어요</p>'}</div>
-      <h3>🛡️ 울타리 (야생동물 막기)</h3>
-      <p class="muted">${isNormal() ? '중급 모드에선 밤에 고라니(봄~가을)와 멧돼지(여름·가을 많음)가 노지 밭을 습격해요.' : '쉬움 모드에선 야생동물이 오지 않지만 꾸밈으로 설치할 수 있어요.'} 나무 울타리는 고라니를, 전기 울타리는 고라니와 멧돼지를 막아요 (전기료 월 3만원).</p>
-      <div class="grid">${outdoorAreas().map((a) => {
-        const cur = S.fences[a];
-        const btn = (k) => { const c = fenceCost(a, k); const has = cur === k || (k === 'wood' && cur === 'electric'); return `<button data-fence="${a}:${k}" ${!has && S.gold >= c ? '' : 'disabled'}>${has ? '✔ ' + FENCE[k].name : `${FENCE[k].icon} ${won(c)}`}</button>`; };
-        return `<div class="item"><div class="t">${AREA_NAME[a]} <small class="muted">${cur ? FENCE[cur].name : '울타리 없음'}</small></div>${a === 'custom' ? `<div class="d">붙어 있는 칸끼리 둘레에 쳐요 · ${customClusters().length}무리 ${customCount()}칸 (나중에 일군 칸도 이어서 둘러요)</div>` : ''}
-          <div class="row" style="gap:4px;flex-wrap:wrap">${btn('wood')}${btn('electric')}</div></div>`;
-      }).join('')}</div>
-      <h3>❄️ 비닐 터널 (겨울 동해 방지)</h3>
-      <p class="muted">겨울(과 겨울로 넘어가는 밤)에는 노지 꽃이 얼어 버려요. 비닐 터널을 설치한 구역은 겨울에 비닐이 덮여 얼지 않고, 제철이 아닌 꽃도 절반 속도로 자라요.</p>
-      <div class="grid">${vinylLands().map((land) => {
-        const v = vinylInfo(land);
-        const has = S.vinyl[land], ownedLand = landOwned(land);
-        const n = S.plots.filter((q) => q.land === land).length;
-        const can = !has && ownedLand && S.gold >= v.cost;
-        return `<div class="item"><div class="t">🛖 ${v.name} <small class="muted">${n}칸</small></div>
-          <div class="row"><span class="d">${has ? '설치됨' : ownedLand ? won(v.cost) : '땅을 먼저 사세요'}</span><button data-vinyl="${land}" ${can ? '' : 'disabled'}>${has ? '✔ 설치됨' : '설치'}</button></div></div>`;
-      }).join('')}</div>`;
   } else if (tab === 'workers') {
     body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제·비료·방제 일꾼은 내 아이템을 한 칸에 1개씩 써요.</p>${moraleHtml()}
       <div class="grid">${Object.entries(WAGES).filter(([id]) => id !== 'repair' || diff().wear || S.workers.repair).map(([id, w]) => `<div class="item" style="${S.workers[id] ? 'border-color:#5e8c61' : ''}"><div class="t">${w.icon} ${w.name} ${WORKER_NAMES[id]}</div>
@@ -1713,37 +1653,6 @@ function openMarket(tab = marketTab) {
         if (soldBouquet) noteReview({ bouquetSale: true });
         openMarket();
       });
-      el.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => {
-        const k = b.dataset.buy, n = +b.dataset.n, cost = FLOWERS[k].seed * n;
-        if (S.gold < cost) return;
-        S.gold -= cost; S.seeds[k] = (S.seeds[k] || 0) + n; S.seedIdx = FLOWER_KEYS.indexOf(k);
-        openMarket();
-      }));
-      el.querySelector('[data-tiller]')?.addEventListener('click', () => {
-        if (S.tiller || S.gold < TILLER.cost || P('machinery') < 1 || S.level < TILLER.level) return;
-        S.gold -= TILLER.cost; S.tiller = true;
-        sfx.play('cash'); setTimeout(() => sfx.play('levelup'), 250);
-        toast('🚜 관리기를 샀어요! 밭 가까이에서 8번으로 작동하세요');
-        buildToolbar();
-        openMarket('tools');
-      });
-      el.querySelector('[data-buildcooler]')?.addEventListener('click', () => { building.payGems = 0; closePanel(); startBuild(); });
-      el.querySelector('[data-pest]')?.addEventListener('click', () => { if (S.gold >= 45000) { S.gold -= 45000; S.pesticide = (S.pesticide || 0) + 5; sfx.play('coin'); buildToolbar(); openMarket('tools'); } });
-      el.querySelectorAll('[data-ghreinf]').forEach((b) => (b.onclick = () => {
-        const g = b.dataset.ghreinf;
-        if (S.gold < 35000 || S.ghReinforced[g]) return;
-        S.gold -= reinforceCost(); S.ghReinforced[g] = true; sfx.play('cash');
-        toast(`🛡️ ${g === 'gh1' ? '온실 1호' : '온실 2호'} 골조를 보강하고 방풍망을 쳤어요`);
-        refreshGhDamage(); openMarket('tools');
-      }));
-      el.querySelectorAll('[data-ghrepair]').forEach((b) => (b.onclick = () => { closePanel(); repairGh(b.dataset.ghrepair); }));
-      el.querySelectorAll('[data-fence]').forEach((b) => (b.onclick = () => {
-        const [a, k] = b.dataset.fence.split(':'), c = fenceCost(a, k);
-        if (S.gold < c) return;
-        S.gold -= c; S.fences[a] = k;
-        sfx.play('cash'); toast(`${FENCE[k].icon} ${AREA_NAME[a]}에 ${FENCE[k].name}를 쳤어요`);
-        refreshFences(); openMarket('tools');
-      }));
       el.querySelectorAll('input[name=hmode]').forEach((r) => (r.onchange = () => {
         S.harvestMode = r.value;
         const w = workerVis.harvest;
@@ -1765,26 +1674,6 @@ function openMarket(tab = marketTab) {
         sfx.play(S.workers[id] ? 'coin' : 'click');
         refreshWorkers(); openMarket('workers');
       }));
-      el.querySelectorAll('[data-vinyl]').forEach((b) => (b.onclick = () => {
-        const land = b.dataset.vinyl, v = vinylInfo(land);
-        if (S.vinyl[land] || S.gold < v.cost) return;
-        S.gold -= v.cost; S.vinyl[land] = true;
-        sfx.play('cash');
-        toast(`🛖 ${v.name}에 비닐 터널을 설치했어요. 겨울이면 비닐이 덮여요`);
-        rebuildAllPlots();
-        openMarket('tools');
-      }));
-      el.querySelectorAll('[data-carrier]').forEach((b) => (b.onclick = () => {
-        const c = CARRIERS.find((x) => x.id === b.dataset.carrier);
-        if (S.gold < c.cost || S.level < c.level) return;
-        S.gold -= c.cost; S.carrier = c.id;
-        sfx.play('cash'); setTimeout(() => sfx.play('levelup'), 250);
-        toast(`${c.icon} ${c.name} 구입! 이제 ${c.cap}속까지 담을 수 있어요`);
-        setupCarrier();
-        openMarket('tools');
-      }));
-      el.querySelector('[data-tonic]')?.addEventListener('click', () => { if (S.gold >= 35000) { S.gold -= 35000; S.tonic = (S.tonic || 0) + 5; toast(`${TONIC_TXT} 영양제 5병을 샀어요. 7번으로 들고 사용하세요`); buildToolbar(); openMarket(); } });
-      el.querySelector('[data-fert]')?.addEventListener('click', () => { if (S.gold >= 25000) { S.gold -= 25000; S.fert += 5; openMarket(); } });
       el.querySelector('[data-mkbq]')?.addEventListener('click', () => {
         const v = craftBouquet();
         if (v == null) return;
@@ -1835,7 +1724,7 @@ function applyCare(kind) {
   const aim = careAim(kind);
   const shape = aim.shape;
   if (careStock(kind) <= 0) {
-    toast(kind === 'tonic' ? `${TONIC_TXT} 영양제가 없어요 · 꽃 시장 씨앗 상점이나 보상 센터(R)에서 받으세요` : kind === 'fert' ? '비료가 없어요' : '🧴 농약이 없어요 · 꽃 시장 농자재에서 사세요');
+    toast(kind === 'tonic' ? `${TONIC_TXT} 영양제가 없어요 · 🛍️ 상점 농자재나 보상 센터(R)에서 받으세요` : kind === 'fert' ? '비료가 없어요 · 🛍️ 상점 농자재에서 사세요' : '🧴 농약이 없어요 · 🛍️ 상점 농자재에서 사세요');
     sfx.play('error');
     return false;
   }
@@ -2642,7 +2531,7 @@ function workerDo(id, p, i, w) {
     burst(p, '#F2E1A0', 12);
     floatText(p, '🧪 비료: 수확 +2속', '#E07A1F', 0.75);
     if (near) sfx.play('fert');
-    if (S.fert <= 0) toast(`🧪 비료가 떨어져서 ${WORKER_NAMES.fert} 씨가 일을 멈췄어요 · 씨앗 상점에서 사 두세요`);
+    if (S.fert <= 0) toast(`🧪 비료가 떨어져서 ${WORKER_NAMES.fert} 씨가 일을 멈췄어요 · 🛍️ 상점 농자재에서 사 두세요`);
     buildToolbar();
   } else if (id === 'tonic') {
     S.tonic--;
@@ -2790,7 +2679,7 @@ function pestTick(w, dt, daytime, claimed) {
       setWorkerNote(w, '🧴 농약 없음');
       if (!w.toldNoPest) {
         w.toldNoPest = true;
-        toast(`🧴 농약이 떨어져서 ${WORKER_NAMES.pest} 씨가 일을 멈췄어요 · 꽃 시장 농자재에서 사 두세요`);
+        toast(`🧴 농약이 떨어져서 ${WORKER_NAMES.pest} 씨가 일을 멈췄어요 · 🛍️ 상점 농자재에서 사 두세요`);
       }
     } else if (pick.index !== null) {
       w.toldNoPest = false;
@@ -3234,7 +3123,7 @@ function tillerNeeds(p) {
 function runTiller() {
   if (panelOpen || tillerRun) return;
   if (!S.tiller) {
-    toast(P('machinery') < 1 ? '🚜 관리기는 스킬 창(K)에서 "기계 조작"을 배운 뒤 상점 농자재에서 살 수 있어요' : `🚜 관리기는 꽃 시장 → 농자재에서 살 수 있어요 (Lv.${TILLER.level}, ${won(TILLER.cost)})`);
+    toast(P('machinery') < 1 ? '🚜 관리기는 스킬 창(K)에서 "기계 조작"을 배운 뒤 🛍️ 상점 시설에서 살 수 있어요' : `🚜 관리기는 🛍️ 상점 시설에서 살 수 있어요 (Lv.${TILLER.level}, ${won(TILLER.cost)})`);
     sfx.play('error');
     return;
   }
@@ -3367,8 +3256,8 @@ function computeAlerts() {
   const frostTonight = season() === 3 || Math.floor((S.day + 1) / DAYS_PER_SEASON) % 4 === 3;
   const atRisk = frostTonight ? mine.filter((p) => !p.wilted && !p.gh && !S.vinyl[p.land]).length : 0;
   if (isNormal()) {
-    if (S.typhoonDay === S.day + 1) out.push({ lv: 3, icon: '🌀', text: `내일 태풍 예보 · 온실 보강, 봉오리 미리 수확`, go: { panel: () => openMarket('tools') } });
-    if (S.typhoonDay === S.day) out.push({ lv: 3, icon: '🌀', text: `오늘 밤 태풍! ${['gh1', 'gh2'].filter((g) => S.owned[g] && !S.ghReinforced[g] && !S.ghDamage[g]).length ? '보강 안 된 온실이 있어요' : '대비 완료'}`, go: { panel: () => openMarket('tools') } });
+    if (S.typhoonDay === S.day + 1) out.push({ lv: 3, icon: '🌀', text: `내일 태풍 예보 · 온실 보강, 봉오리 미리 수확`, go: { panel: () => openShop('facility') } });
+    if (S.typhoonDay === S.day) out.push({ lv: 3, icon: '🌀', text: `오늘 밤 태풍! ${['gh1', 'gh2'].filter((g) => S.owned[g] && !S.ghReinforced[g] && !S.ghDamage[g]).length ? '보강 안 된 온실이 있어요' : '대비 완료'}`, go: { panel: () => openShop('facility') } });
     for (const g of ['gh1', 'gh2']) if ((S.ghDamage || {})[g]) out.push({ lv: 3, icon: '🏚️', text: `${g === 'gh1' ? '온실 1호' : '온실 2호'} 파손 · 문 앞에서 E로 수리 (${won(ghRepairCost(g))})`, go: { spot: () => ghDoor(g) } });
     for (const k of facOwned()) {
       const st = facState(k);
@@ -3380,7 +3269,7 @@ function computeAlerts() {
       if (sad.length) out.push({ lv: 2, icon: '😒', text: `기분 나쁜 일꾼 ${sad.map((id) => WORKER_NAMES[id]).join('·')} · 새참을 내 주세요 (일꾼 탭)`, go: { panel: () => openMarket('workers') } });
     }
     const sickN = mine.filter((p) => p.sick && !p.wilted).length;
-    const pestNote = S.workers.pest ? ((S.pesticide || 0) > 0 ? '방제 일꾼이 치료 중' : '방제 일꾼이 농약을 기다려요') : (S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (농자재)');
+    const pestNote = S.workers.pest ? ((S.pesticide || 0) > 0 ? '방제 일꾼이 치료 중' : '방제 일꾼이 농약을 기다려요') : (S.pesticide > 0 ? '농약(9)으로 치료' : '농약을 사서 치료 (🛍️ 상점)');
     if (sickN) out.push({ lv: 3, icon: '🦠', text: `병충해 ${sickN}칸 · ${pestNote}`, go: { plots: (p) => p.sick && !p.wilted } });
     if (S.gold < 0) out.push({ lv: 3, icon: '💸', text: `빚 ${won(-S.gold)} · 꽃을 팔아 갚으세요`, go: { spot: () => SPOTS.stall.front } });
     if ((S.day + 1) % DAYS_PER_SEASON === 0) {
@@ -3388,7 +3277,7 @@ function computeAlerts() {
       out.push({ lv: 2, icon: '🧾', text: `내일 계절 세금 약 ${won(Math.round(income * diff().tax / 1000) * 1000 + (Object.keys(LAND).filter((k) => S.owned[k]).length + 1) * 40000 + ['gh1', 'gh2'].filter((k) => S.owned[k]).length * 60000)}` });
     }
     const open = outdoorAreas().filter((a) => !S.fences[a] && mine.some((p) => p.land === a)).length;
-    if (open && season() !== 3) out.push({ lv: 1, icon: '🦌', text: `울타리 없는 밭 ${open}곳 · 밤에 고라니·멧돼지 주의`, go: { panel: () => openMarket('tools') } });
+    if (open && season() !== 3) out.push({ lv: 1, icon: '🦌', text: `울타리 없는 밭 ${open}곳 · 밤에 고라니·멧돼지 주의`, go: { panel: () => openShop('facility') } });
   }
   if (atRisk) out.push({ lv: 3, icon: '❄️', text: `오늘 밤 서리! 비닐 없는 노지 꽃 ${atRisk}칸이 얼어요 · 수확하거나 비닐 터널 설치`, go: { plots: (p) => !p.wilted && !p.gh && !S.vinyl[p.land], tool: 4 } });
   if (bloomDying) out.push({ lv: 3, icon: '🥀', text: `만개 ${bloomDying}칸이 내일 시들어요 · 지금 수확`, go: { plots: (p) => !p.wilted && p.stage === 3 && p.budAge >= 2 && !FLOWERS[p.sp].regrow, tool: 4 } });
@@ -3981,7 +3870,7 @@ function openSkills() {
   const pips = (l, m) => '●'.repeat(l) + '○'.repeat(m - l);
   openPanel(
     `<h2>🌟 스킬</h2><div class="row"><span>Lv.${S.level} · 남은 스킬 포인트 <b>${S.sp}</b> · 💰 ${won(S.gold)}</span><span class="muted">레벨업마다 +1 포인트</span></div>
-     <h3>🏗️ 농장 확장 (레벨 + 돈으로 단계별 개방)</h3><p class="muted">💎 같은 시설을 보석으로 사려면 오른쪽 위 🛍️ 상점의 시설 탭을 여세요. 레벨과 선행 시설은 같아요.</p><div style="display:grid;gap:6px">${EXPANSIONS.map((e) => {
+     <h3>🏗️ 농장 확장 (레벨 + 돈으로 단계별 개방)</h3><p class="muted">같은 시설을 게임 머니나 보석으로 사려면 오른쪽 위 🛍️ 상점의 시설 탭을 여세요. 레벨과 선행 시설은 같아요.</p><div style="display:grid;gap:6px">${EXPANSIONS.map((e) => {
       const done = S.owned[e.id];
       const reqOk = !e.req || S.owned[e.req];
       const can = !done && reqOk && S.level >= e.level && S.gold >= e.cost;
@@ -4043,13 +3932,14 @@ function openHelp() {
   <ul class="help">
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠 (폰: 한 손가락으로 밀어 돌리기, <b>두 손가락을 벌리면 확대 · 모으면 축소</b>), 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 (<b>2를 한 번 더</b> 누르거나 [ ] · Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
-    <li><b>E</b> 상호작용: 판매대(시장) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
+    <li><b>E</b> 상호작용: 판매대(시세·판매·꽃다발·주문·일꾼) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
+    <li><b>🛍️ 상점</b>: 오른쪽 위에서 씨앗·농자재·시설·꾸미기를 게임 머니 또는 보석으로 사요. 보석으로 씨앗·농자재를 사면 보너스 수량이 붙어요. ←→ 로 상점 탭을 바꿀 수 있어요.</li>
     <li><b>🎵 계절 음악</b>: 봄 '새싹 왈츠'(마림바·새소리) · 여름 '햇살 섬'(우쿨렐레·스틸드럼) · 가을 '황금 들판'(기타 아르페지오·플루트) · 겨울 '눈 내리는 온실'(오르골·썰매 방울). 밤에는 같은 곡이 느리고 조용해져요.</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
     <li><b>Z X C</b> 액티브 스킬 · <b>K</b> 스킬 · <b>B</b> 가방 · <b>J</b> 작목반 · <b>R</b> 보상 센터 · <b>O</b> 아침 선물 · <b>N</b> 할 일 접기/펴기</li>
     <li><b>F / G</b> 빠른 작업: 저온 저장고 앞에서 F 모두 넣기 · G 모두 꺼내기, 꽃 시장 앞에서 F 가방 꽃 모두 판매</li>
-    <li><b>⌨️ 마우스 없이 창 다루기</b>: ↑↓(또는 Tab) 버튼 고르기 · <b>Enter</b>/Space 누르기 · ←→ 탭 바꾸기(시장) · 버튼에 적힌 숫자 키(저장고 1 모두 넣기·2 모두 꺼내기, 시장 판매 1 모두 판매·2 꽃다발 판매) · <b>Esc</b> 닫기. 홈 화면도 ↑↓ + Enter. 저장고 짓기·개간은 마우스 대신 내 앞자리에 Space.</li>
+    <li><b>⌨️ 마우스 없이 창 다루기</b>: ↑↓(또는 Tab) 버튼 고르기 · <b>Enter</b>/Space 누르기 · ←→ 탭 바꾸기(시장·상점) · 버튼에 적힌 숫자 키(저장고 1 모두 넣기·2 모두 꺼내기, 시장 판매 1 모두 판매·2 꽃다발 판매) · <b>Esc</b> 닫기. 홈 화면도 ↑↓ + Enter. 저장고 짓기·개간은 마우스 대신 내 앞자리에 Space.</li>
   </ul>
   <h3>절화 재배 요령</h3>
   <ul class="help">
@@ -4065,17 +3955,17 @@ function openHelp() {
     <li><b>🍙 인력관리</b> (중급·현실): 일꾼마다 기분이 있어 매일 떨어져요(한여름·비·빚이 있으면 더). 기분이 좋으면 일이 빠르고(최대 ×1.5), 바닥이면 그만둬요. 일꾼 탭에서 <b>새참</b>(1명 1만원, 기분 +20)을 내거나 매일 10시 자동으로 내게 하세요.</li>
     <li><b>💰 운영비</b> (중급·현실): 달마다 저장고 전기료, 온실 환기·전기료(겨울엔 난방비 동당 60만원), 장비 기름값·정비비. 계절마다 소득세·재산세.</li>
     <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요.</li>
-    <li><b>🌀 태풍 (중급 여름)</b>: 전날 예보가 뜨고 밤에 지나가요. 보강 안 한 온실은 잘 부서지고(안의 꽃 절반 죽음) 문 앞에서 E로 수리해야 다시 써요. 농자재에서 온실 보강(방풍망)을 하면 피해가 크게 줄어요.</li>
-    <li><b>🏭 저온 저장고 건설</b>: 꽃 시장 농자재 탭에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +250속, 최대 3동). 어느 저장고에서든 같은 창고를 써요.</li>
+    <li><b>🌀 태풍 (중급 여름)</b>: 전날 예보가 뜨고 밤에 지나가요. 보강 안 한 온실은 잘 부서지고(안의 꽃 절반 죽음) 문 앞에서 E로 수리해야 다시 써요. 🛍️ 상점 시설에서 온실 보강(방풍망)을 하면 피해가 크게 줄어요.</li>
+    <li><b>🏭 저온 저장고 건설</b>: 🛍️ 상점 시설에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +250속, 최대 3동). 어느 저장고에서든 같은 창고를 써요.</li>
     <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
-    <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 상점 농자재에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
+    <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 🛍️ 상점 시설에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
     <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
-    <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 상점 '농자재'에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
+    <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 🛍️ 상점 시설에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
     <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요. <b>항목을 누르면</b> 해당 칸에 노란 고리가 뜨고 카메라가 비춘 뒤 농부가 가장 가까운 칸 앞까지 걸어가 알맞은 도구를 들어요(물 줄 밭 → 물뿌리개, 봉오리 → 가위, 잡초 → 호미). 시장·저장고·집·우물·물탱크로도 걸어가고, 스킬·시설·일꾼·선물은 바로 창이 열려요. 조이스틱이나 방향키를 움직이면 멈춰요.</li>
     <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번, 영양제는 7번으로 들고 사용(Space). 비료는 <b>수확량 +2속</b> (흙 위 주황 알갱이), 영양제는 <b>성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루). 한 번에 덮는 칸은 스킬을 따라요.</li>
     <li><b>영양제·비료·농약 숙련</b>: 스킬 창(K)에서 올리면 영양제·비료는 <b>1×1 → 1×2 → 2×2 → 3×3</b>, 농약은 <b>2×2 → 3×2 → 3×3 → 4×4</b>로 넓어져요. 도구를 들면 덮일 칸에 색 고리가 보여요. 직접 줄 때는 아이템 <b>1개</b>로 그 면적을 덮고, 일꾼은 칸마다 1개씩 써요. 농약(9)도 들고 사용해요.</li>
-    <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 시장 '운반 도구' 탭에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
+    <li><b>운반 도구</b>: 수확한 꽃은 바구니·수레에 담기고 용량이 있어요(화면 아래 🧺 숫자). 가득 차면 팔거나 저장고에 넣고, 🛍️ 상점 시설에서 손수레·카트·전동 운반차로 업그레이드하세요.</li>
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
     <li><b>들꽃</b>: 농장 둘레 풀밭에 핀 제비꽃·패랭이꽃·구절초 등을 E로 채취해요. 계절마다 다른 꽃이 피고 며칠 뒤 다시 핍니다.</li>
@@ -4230,7 +4120,7 @@ const TUT = [
     start: () => { tut.base.sold = S.stats.sold; }, spot: () => SPOTS.stall.front, done: () => S.stats.sold > tut.base.sold },
   { title: '❄️ 저온 저장고', text: '가방 속 꽃은 하루에 신선도가 많이 떨어져요. <b>저온 저장고</b>(시장 옆 흰 건물)에 넣어 두면 천천히 시들어서, 값이 오를 때 팔 수 있어요.', next: true, spot: () => nearestCooler(player.pos).front },
   { title: '🏠 잠자기', text: '밤이 되면 <b>집 문 앞</b>에서 E를 눌러 자요. 자는 동안 물 준 꽃이 자라고 다음 날이 돼요. 새벽 2시가 넘도록 안 자면 기절해서 체력이 절반만 차요.', next: true, spot: () => SPOTS.house.door },
-  { title: '🎉 튜토리얼 끝!', text: () => `이제 마음껏 농장을 키워 보세요. 레벨이 오르면 <b>스킬(K)</b>에서 밭을 넓히고 온실을 지을 수 있어요. 조작법과 요령은 언제든 <b>도움말(${touchUI() ? '오른쪽 위' : 'H'})</b>에서 볼 수 있어요.`, next: true, last: true },
+  { title: '🎉 튜토리얼 끝!', text: () => `이제 마음껏 농장을 키워 보세요. 씨앗·영양제·시설은 오른쪽 위 <b>🛍️ 상점</b>에서 게임 머니나 보석으로 사요. 레벨이 오르면 <b>스킬(K)</b>에서 밭을 넓히고 온실을 지을 수 있어요. 조작법과 요령은 언제든 <b>도움말(${touchUI() ? '오른쪽 위' : 'H'})</b>에서 볼 수 있어요.`, next: true, last: true },
 ];
 const touchUI = () => matchMedia('(pointer: coarse)').matches;
 const toolKey = (i) => (touchUI() ? `아래 도구 칸 ${i + 1}번` : `<b>${i + 1}</b>번`);
@@ -4724,10 +4614,10 @@ function computeGuide() {
     return { icon: '💧', tool: 2, go: { plots: (p) => !p.wilted && p.stage < 2 && !p.watered && !valveOpen(p) }, easy: `물을 안 준 꽃이 <b>${thirsty.length}칸</b> 있어요. ${gTool(2)}로 물을 주세요. 꽃은 물을 준 날 밤에만 자라요.`, normal: `물 줄 꽃 ${thirsty.length}칸 · 물뿌리개(3)` };
   }
   if (wilted.length) return { icon: '🥀', tool: 0, go: { plots: (p) => p.wilted }, easy: `시든 꽃이 <b>${wilted.length}칸</b> 있어요. ${gTool(0)}로 정리하면 다시 심을 수 있어요.`, normal: `시든 꽃 ${wilted.length}칸 · 괭이(1)로 정리` };
-  if (emptyTilled.length && seeds <= 0) return { icon: '🌰', tool: null, go: stall, easy: `빈 밭이 있는데 씨앗이 없어요. <b>꽃 시장</b> 앞에서 ${gAct()}를 누르고 '씨앗' 탭에서 씨앗을 사세요.`, normal: '씨앗 없음 · 시장에서 씨앗 사기' };
+  if (emptyTilled.length && seeds <= 0) return { icon: '🌰', tool: null, go: { panel: () => openShop('seeds') }, easy: `빈 밭이 있는데 씨앗이 없어요. 오른쪽 위 <b>🛍️ 상점</b>의 '씨앗' 탭에서 게임 머니나 보석으로 사세요.`, normal: '씨앗 없음 · 상점에서 씨앗 사기' };
   if (emptyTilled.length) return { icon: '🌰', tool: 1, go: { plots: (p) => p.tilled && !p.sp && !p.rough, any: true }, easy: `갈아 둔 빈 밭이 <b>${emptyTilled.length}칸</b> 있어요. ${gTool(1)}을 들고 빈 밭에 ${gUse()} 눌러 심으세요. 씨앗을 든 채 2번을 다시 누르면 다른 씨앗으로 바뀌어요.`, normal: `빈 밭 ${emptyTilled.length}칸 · 씨앗(2) 심기` };
   if (cooler > 0) return { icon: '❄️', tool: null, go: { spot: () => nearestCooler(player.pos).front }, easy: `저온 저장고에 꽃이 <b>${cooler}속</b> 있어요. 시세가 좋을 때 꺼내서 시장에 팔아 보세요.`, normal: `저장고 꽃 ${cooler} · 시세 보고 판매` };
-  if (!mine.length && seeds <= 0) return { icon: '🌰', tool: null, go: stall, easy: `심을 씨앗이 없어요. <b>꽃 시장</b> 앞에서 ${gAct()}를 누르고 '씨앗' 탭에서 씨앗을 사세요.`, normal: '씨앗 없음 · 시장에서 씨앗 사기' };
+  if (!mine.length && seeds <= 0) return { icon: '🌰', tool: null, go: { panel: () => openShop('seeds') }, easy: `심을 씨앗이 없어요. 오른쪽 위 <b>🛍️ 상점</b>의 '씨앗' 탭에서 게임 머니나 보석으로 사세요.`, normal: '씨앗 없음 · 상점에서 씨앗 사기' };
   if (!mine.length && grass.length) return { icon: '⛏️', tool: 0, go: { plots: (p) => !p.tilled && !p.sp && !p.rough, any: true }, easy: `먼저 밭을 만들어요. ${gTool(0)}를 들고 잔디 칸 앞에 서서 ${gUse()}을 누르면 흙으로 갈려요.`, normal: '잔디 · 괭이(1)로 밭 갈기' };
   if (!mine.length && rough.length) return { icon: '🪓', tool: 0, go: { plots: (p) => p.rough && !p.sp, any: true }, easy: `돌·잡초가 있는 칸은 ${gTool(0)}로 먼저 치워야 밭이 돼요.`, normal: '돌·잡초 · 괭이(1)로 개간' };
   if (S.minutes >= 20 * 60) return { icon: '🌙', tool: null, go: { spot: () => SPOTS.house.door }, easy: `오늘 할 일은 끝났어요. <b>집 문 앞</b>에서 ${gAct()}를 눌러 자면 물 준 꽃이 자라요.`, normal: '할 일 끝 · 집에서 잠자기' };
@@ -4893,73 +4783,87 @@ const iap = createIAP({
 function refreshShopDecor() {
   try { decorView.refresh(iap.decorList(), (id) => iap.isActive(id)); } catch (e) { console.warn('decor', e); }
 }
-let shopTab = 'pay';
+let shopTab = 'seeds';
 function gemContext() {
   const ctx = freshGemContext();
-  ctx.seeds = S.seeds;
+  ctx.gold = S.gold;
+  ctx.gems = iap.gems;
+  ctx.seeds = { ...(S.seeds || {}) };
   ctx.tonic = S.tonic || 0;
   ctx.fert = S.fert || 0;
   ctx.pesticide = S.pesticide || 0;
   ctx.level = S.level;
-  ctx.owned = S.owned;
+  ctx.owned = { ...(S.owned || {}) };
   ctx.carrier = S.carrier;
   ctx.tiller = !!S.tiller;
   ctx.machinery = P('machinery');
   ctx.coolers = (S.coolers || []).length;
-  ctx.vinyl = S.vinyl || {};
-  ctx.fences = S.fences || {};
-  ctx.ghReinforced = S.ghReinforced || {};
+  ctx.vinyl = { ...(S.vinyl || {}) };
+  ctx.fences = { ...(S.fences || {}) };
+  ctx.ghReinforced = { ...(S.ghReinforced || {}) };
   ctx.customCount = customCount();
   ctx.customPerimeter = customPerimeter();
+  ctx.decor = Object.fromEntries(iap.decorList().map((id) => [id, true]));
+  ctx.season = season();
   return ctx;
 }
-function grantGemOffer(offer) {
-  if (offer.kind === 'supply') {
-    if (offer.id === 'tonic') S.tonic = (S.tonic || 0) + offer.qty;
-    else if (offer.id === 'fert') S.fert += offer.qty;
-    else if (offer.id === 'spray') S.pesticide = (S.pesticide || 0) + offer.qty;
-  } else if (offer.kind === 'land') {
-    S.owned[offer.id] = true;
-    addXp(30);
-    rebuildAllPlots();
-    refreshLand();
-    refreshTanks();
-  } else if (offer.kind === 'carrier') {
-    S.carrier = offer.id;
-    setupCarrier();
-  } else if (offer.kind === 'tiller') {
-    S.tiller = true;
-  } else if (offer.kind === 'vinyl') {
-    S.vinyl[offer.id] = true;
-    rebuildAllPlots();
-  } else if (offer.kind === 'fence') {
-    S.fences[offer.id] = offer.fence;
-    refreshFences();
-  } else if (offer.kind === 'reinf') {
-    S.ghReinforced[offer.id] = true;
-    refreshGhDamage();
-  }
+function copyShopEconomy(after) {
+  S.gold = after.gold;
+  S.seeds = after.seeds;
+  S.tonic = after.tonic || 0;
+  S.fert = after.fert || 0;
+  S.pesticide = after.pesticide || 0;
+  S.owned = after.owned;
+  S.carrier = after.carrier;
+  S.tiller = !!after.tiller;
+  S.vinyl = after.vinyl;
+  S.fences = after.fences;
+  S.ghReinforced = after.ghReinforced;
+}
+function refreshShopGrant(kind) {
+  if (kind === 'land') { addXp(30); rebuildAllPlots(); refreshLand(); refreshTanks(); }
+  else if (kind === 'carrier') setupCarrier();
+  else if (kind === 'vinyl') rebuildAllPlots();
+  else if (kind === 'fence') refreshFences();
+  else if (kind === 'reinf') refreshGhDamage();
   buildToolbar();
   updateHud();
   saveGame();
 }
-function tryGemBuy(spec) {
-  const offer = findOffer(spec, gemContext());
-  const check = evaluateOffer(offer, iap.gems);
-  if (!check.ok) { toast(check.reason); sfx.play('error'); return false; }
-  if (offer.kind === 'cooler') {
-    building.payGems = offer.gems;
+function tryShopBuy(spec, currency, packN) {
+  const ctx = gemContext();
+  const result = purchase(ctx, spec, currency, packN);
+  if (!result.ok) { toast(result.reason); sfx.play('error'); return false; }
+  if (result.pending === 'place') {
+    building.payGems = currency === 'gems' ? result.gems : 0;
     shopOpen = false;
     closePanel();
     startBuild();
-    toast(`💎 ${offer.gems}개로 저온 저장고 자리를 고르세요. 짓기 전에는 보석을 쓰지 않아요`);
-    return true;
+    toast(result.message);
+    return false;
   }
-  if (!iap.spend(offer.gems)) { toast(check.reason); sfx.play('error'); return false; }
-  grantGemOffer(offer);
-  toast(`${offer.bought} · 💎 -${offer.gems}`);
-  sfx.play(offer.kind === 'land' || offer.kind === 'carrier' || offer.kind === 'tiller' ? 'cash' : 'coin');
-  if (offer.kind === 'land' || offer.kind === 'carrier' || offer.kind === 'tiller') setTimeout(() => sfx.play('levelup'), 250);
+  if (result.grant.kind === 'decor' && iap.hasDecor(result.grant.id)) {
+    toast('이미 가지고 있는 장식이에요');
+    sfx.play('error');
+    return false;
+  }
+  if (currency === 'gems' && !iap.spend(result.gems)) { toast(result.reason); sfx.play('error'); return false; }
+  if (result.grant.kind === 'decor' && !iap.addDecor(result.grant.id)) {
+    if (currency === 'gems') iap.refund(result.gems);
+    sfx.play('error');
+    return false;
+  }
+  const after = applyGrant(ctx, result);
+  copyShopEconomy(after);
+  if (result.grant.kind === 'seed') {
+    const i = FLOWER_KEYS.indexOf(result.grant.id);
+    if (i >= 0) S.seedIdx = i;
+  }
+  refreshShopGrant(result.grant.kind);
+  toast(result.message);
+  const big = result.grant.kind === 'land' || result.grant.kind === 'carrier' || result.grant.kind === 'tiller';
+  sfx.play(big ? 'cash' : 'coin');
+  if (big) setTimeout(() => sfx.play('levelup'), 250);
   return true;
 }
 function renderShop() {
@@ -4967,11 +4871,14 @@ function renderShop() {
     reopen: renderShop,
     notify: (m) => toast(m),
     onTab: (tab) => { shopTab = tab; renderShop(); },
-    onSpend: (spec) => { if (tryGemBuy(spec) && shopOpen) renderShop(); },
+    onBuy: (spec, currency, packN) => { if (tryShopBuy(spec, currency, packN) && shopOpen) renderShop(); },
   }));
   shopOpen = true;
 }
-function openShop() { renderShop(); }
+function openShop(tab) {
+  if (typeof tab === 'string') shopTab = tab;
+  renderShop();
+}
 $('panelClose').addEventListener('click', () => { shopOpen = false; });
 {
   const st = document.createElement('style');
