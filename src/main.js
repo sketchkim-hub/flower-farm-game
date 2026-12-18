@@ -1303,6 +1303,14 @@ soundLabels();
 $('btnCoop').onclick = () => openCoop();
 $('btnAds').onclick = () => openRewards();
 $('btnShop').onclick = () => openShop();
+// 공지는 웹에서만. 사이트 공지(news.html)를 새 탭으로 열어 플레이 중인 농장은 그대로 둔다.
+// 안드로이드 앱은 웹뷰가 그 페이지로 넘어가면 세션이 끊기고, Steam 빌드는 공지 페이지를 빼 두므로 버튼을 숨긴다.
+const nativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (STEAM || nativeApp) $('btnNotice').hidden = true;
+else $('btnNotice').onclick = () => {
+  const opened = window.open(new URL('news.html', location.href).href, '_blank', 'noopener,noreferrer');
+  if (opened) opened.opener = null;
+};
 $('gift').onclick = () => openRewards();
 $('stamAd').onclick = async () => { if (await watch('stamina')) REWARD_HANDLERS.stamina(); updateHud(); };
 
