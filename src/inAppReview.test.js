@@ -295,7 +295,7 @@ test('the review module and the android plugin stay inside Play policy', () => {
   assert.match(java, /ReviewManagerFactory\.create/);
   assert.match(java, /requestReviewFlow/);
   assert.match(java, /launchReviewFlow/);
-  assert.match(gradle, /versionCode 10/);
-  assert.match(gradle, /versionName "1\.0\.9"/);
+  assert.match(gradle, /versionCode 11/);
+  assert.match(gradle, /versionName "1\.0\.10"/);
   assert.match(gradle, /com\.google\.android\.play:review:2\.0\.2/);
 });
