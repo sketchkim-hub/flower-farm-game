@@ -1,13 +1,13 @@
 {
   "name": "flower-farm-game",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
-    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/iapProducts.test.js",
+    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/iapProducts.test.js src/gemShop.test.js",
     "pages": "node scripts/site-pages.mjs",
     "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",

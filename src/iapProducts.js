@@ -1,9 +1,7 @@
 // 구글 플레이 인앱 상품 목록 (초기 설계안 — 가격은 Play Console 등록 가격이 기준이며 테스트 후 조정)
 //
-// 원칙: 결제 우위(pay-to-win) 없음. 꾸미기 장식과 편의용 소모품(씨앗·영양제)만 판매하고,
-//       돈(gold)·성장 속도·판매가를 직접 올려 주는 상품은 두지 않습니다.
-// 게임 안 화폐는 '돈(원, S.gold)' 하나뿐이고 보석은 없습니다. 그래서 보석 묶음은 새로 만드는
-// '보석(💎)' 화폐로 주고, 보석은 상점에서 '꾸미기 장식'으로만 바꿀 수 있게 했습니다.
+// 원칙: 결제 우위(pay-to-win) 없음. 돈(gold)·성장 속도·판매가를 직접 올려 주는 상품은 두지 않습니다.
+// 보석(💎)은 현금으로 이미 살 수 있는 꾸미기·씨앗·농자재·시설에만 씁니다. 보석 전용 능력 아이템은 없습니다.
 
 export const GEM_ICON = '💎';
 
@@ -47,9 +45,9 @@ export const IAP_PRODUCTS = [
     desc: '눈 덮인 울타리 + 크리스마스 트리 화분 + 포인세티아 화분 (겨울 기간 한정)',
     grant: { decor: ['deco_snow_fence', 'deco_xmas_tree_pot', 'deco_poinsettia'] }, seasonal: true,
   },
-  { id: 'gems_small', type: 'consumable', krw: 1200, icon: '💎', title: '보석 주머니 (소)', desc: '보석 50개 · 상점에서 꾸미기 장식으로 바꿀 수 있어요', grant: { gems: 50 } },
-  { id: 'gems_medium', type: 'consumable', krw: 3300, icon: '💎', title: '보석 주머니 (중)', desc: '보석 150개 · 상점에서 꾸미기 장식으로 바꿀 수 있어요', grant: { gems: 150 } },
-  { id: 'gems_large', type: 'consumable', krw: 6600, icon: '💎', title: '보석 상자 (대)', desc: '보석 330개 · 상점에서 꾸미기 장식으로 바꿀 수 있어요', grant: { gems: 330 } },
+  { id: 'gems_small', type: 'consumable', krw: 1200, icon: '💎', title: '보석 주머니 (소)', desc: '보석 50개 · 꾸미기, 씨앗, 농자재, 시설을 살 수 있어요', grant: { gems: 50 } },
+  { id: 'gems_medium', type: 'consumable', krw: 3300, icon: '💎', title: '보석 주머니 (중)', desc: '보석 150개 · 꾸미기, 씨앗, 농자재, 시설을 살 수 있어요', grant: { gems: 150 } },
+  { id: 'gems_large', type: 'consumable', krw: 6600, icon: '💎', title: '보석 상자 (대)', desc: '보석 330개 · 꾸미기, 씨앗, 농자재, 시설을 살 수 있어요', grant: { gems: 330 } },
 ];
 
 export const productById = (id) => IAP_PRODUCTS.find((p) => p.id === id);

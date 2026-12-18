@@ -162,10 +162,18 @@ export function createIAP({ grantGoods, onChange, notify }) {
       onChange?.();
     },
 
-    // 보석으로 꾸미기 장식 사기 (보석은 꾸미기에만 사용)
+    // 보석을 쓰기만 함. 화면 갱신은 물건을 넣은 뒤에 상점이 다시 그림
+    spend(cost) {
+      if ((L.gems || 0) < cost) return false;
+      L.gems -= cost;
+      save();
+      return true;
+    },
+
+    // 보석으로 꾸미기 장식 사기
     spendGems(decorId, cost) {
-      if ((L.gems || 0) < cost) { notify('💎 보석이 모자라요'); return false; }
       if (L.decor[decorId]) return false;
+      if ((L.gems || 0) < cost) { notify(`💎 보석이 모자라요 · ${cost - (L.gems || 0)}개가 더 필요해요`); return false; }
       L.gems -= cost;
       L.decor[decorId] = true;
       changed();

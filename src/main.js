@@ -27,6 +27,7 @@ import { createAds, REWARDED } from './ads.js';
 import { createIAP } from './iap.js';
 import { shopHtml, bindShop, SHOP_CSS } from './shopUI.js';
 import { createDecorView } from './decor.js';
+import { findOffer, evaluateOffer, freshGemContext } from './gemShop.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
 
@@ -1527,7 +1528,7 @@ function openMarket(tab = marketTab) {
     body += S.bouquets.length ? `<h3>꽃다발 ${S.bouquets.length}개</h3><button class="btn alt" data-sellbq data-hk="2"><kbd>2</kbd> 꽃다발 모두 판매 (${won(S.bouquets.reduce((a, b) => a + b, 0))})</button>` : '';
   } else if (tab === 'seeds') {
     const sea = season();
-    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요.</p><div class="grid">${PLANTABLE.map((k) => {
+    body = `<p class="muted">지금은 <b>${SEASONS[sea]}</b> (${cal.m}월). 제철이 아닌 꽃은 온실에서만 키울 수 있지만 경매가가 높아요. 💎 같은 씨앗·영양제·비료는 오른쪽 위 🛍️ 상점에서도 살 수 있어요.</p><div class="grid">${PLANTABLE.map((k) => {
       const f = FLOWERS[k];
       const inS = f.seasons.includes(sea);
       return `<div class="item" style="${inS ? 'border-color:#5e8c61' : ''}"><div class="t">${f.icon} ${f.name} <small class="muted">${KIND_LABEL[f.kind]}</small> ${inS ? '🟢 제철' : ''}</div>
@@ -1540,7 +1541,7 @@ function openMarket(tab = marketTab) {
     <div class="item" style="border-color:#E8913A"><div class="t">🧪 비료 5포 <small class="muted">수확 +2속 · 스킬 면적</small></div><div class="d">4번 도구로 뿌리면 그 칸 수확이 2속 늘어요. 면적은 스킬 '비료 숙련'(K)을 따르고, 비료 1포로 그 면적을 덮어요. 흙 위에 주황색 알갱이로 보여요</div><div class="row"><span>보유 ${S.fert}</span><button data-fert ${S.gold < 3000 ? 'disabled' : ''}>${won(3000)}</button></div></div></div>`;
   } else if (tab === 'tools') {
     const curIdx = CARRIERS.findIndex((c) => c.id === carrier().id);
-    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}속). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요.</p>
+    body = `<p>수확한 꽃은 운반 도구에 담겨요. 지금: <b>${carrier().icon} ${carrier().name}</b> (${bagCount()}/${bagCap()}속). 가득 차면 더 수확할 수 없으니 시장에 팔거나 저온 저장고에 내려놓으세요. 💎 운반 도구·관리기·저장고·울타리·비닐은 🛍️ 상점의 시설 탭에서도 살 수 있어요.</p>
       <div class="grid">${CARRIERS.map((c, i) => {
         const owned = i <= curIdx;
         const can = !owned && S.level >= c.level && S.gold >= c.cost;
@@ -1670,7 +1671,7 @@ function openMarket(tab = marketTab) {
         buildToolbar();
         openMarket('tools');
       });
-      el.querySelector('[data-buildcooler]')?.addEventListener('click', () => { closePanel(); startBuild(); });
+      el.querySelector('[data-buildcooler]')?.addEventListener('click', () => { building.payGems = 0; closePanel(); startBuild(); });
       el.querySelector('[data-pest]')?.addEventListener('click', () => { if (S.gold >= 45000) { S.gold -= 45000; S.pesticide = (S.pesticide || 0) + 5; sfx.play('coin'); buildToolbar(); openMarket('tools'); } });
       el.querySelectorAll('[data-ghreinf]').forEach((b) => (b.onclick = () => {
         const g = b.dataset.ghreinf;
@@ -3086,7 +3087,7 @@ function repairGh(id) {
 }
 
 // ───────────── 저온 저장고 건설 (자리 고르기 → 공사 → 완공) ─────────────
-const building = { on: false, ghost: null, x: 0, z: 0, ok: false, label: '' };
+const building = { on: false, ghost: null, x: 0, z: 0, ok: false, label: '', payGems: 0 };
 const ghostMat = { ok: new THREE.MeshBasicMaterial({ color: '#7CF0FF', transparent: true, opacity: 0.45, depthWrite: false }), no: new THREE.MeshBasicMaterial({ color: '#FF3B3B', transparent: true, opacity: 0.45, depthWrite: false }) };
 function startBuild() {
   if (reclaim.on) toggleReclaim();
@@ -3101,6 +3102,7 @@ function startBuild() {
 }
 function cancelBuild() {
   building.on = false;
+  building.payGems = 0;
   if (building.ghost) building.ghost.visible = false;
   toast('🏭 건설을 취소했어요');
 }
@@ -3115,13 +3117,19 @@ function updateBuild() {
   building.ghost.position.set(x, heightAt(x, z), z);
   building.ghost.traverse((m) => { if (m.isMesh) m.material = why ? ghostMat.no : ghostMat.ok; });
   building.ghost.visible = !panelOpen;
-  building.label = why ? `🏭 ✖ ${why}` : `🏭 클릭(또는 Space): 여기에 저온 저장고 짓기 (${won(coolerCost())}) · Q: 취소`;
+  const priceLabel = building.payGems ? `💎 ${building.payGems}` : won(coolerCost());
+  building.label = why ? `🏭 ✖ ${why}` : `🏭 클릭(또는 Space): 여기에 저온 저장고 짓기 (${priceLabel}) · Q: 취소`;
 }
 function placeCooler() {
   if (!building.ok) { toast('🏭 여기는 지을 수 없어요'); sfx.play('error'); return; }
-  if (S.gold < coolerCost() || (S.coolers || []).length >= COOLER_MAX) { cancelBuild(); return; }
-  const cost = coolerCost();
-  S.gold -= cost;
+  if ((S.coolers || []).length >= COOLER_MAX) { cancelBuild(); return; }
+  if (building.payGems) {
+    if (!iap.spend(building.payGems)) { toast(`💎 보석이 모자라요 · ${building.payGems}개가 필요해요`); cancelBuild(); return; }
+    building.payGems = 0;
+  } else {
+    if (S.gold < coolerCost()) { cancelBuild(); return; }
+    S.gold -= coolerCost();
+  }
   const c = { x: building.x, z: building.z };
   S.coolers = [...(S.coolers || []), c];
   building.on = false;
@@ -3915,7 +3923,7 @@ function openSkills() {
   const pips = (l, m) => '●'.repeat(l) + '○'.repeat(m - l);
   openPanel(
     `<h2>🌟 스킬</h2><div class="row"><span>Lv.${S.level} · 남은 스킬 포인트 <b>${S.sp}</b> · 💰 ${won(S.gold)}</span><span class="muted">레벨업마다 +1 포인트</span></div>
-     <h3>🏗️ 농장 확장 (레벨 + 돈으로 단계별 개방)</h3><div style="display:grid;gap:6px">${EXPANSIONS.map((e) => {
+     <h3>🏗️ 농장 확장 (레벨 + 돈으로 단계별 개방)</h3><p class="muted">💎 같은 시설을 보석으로 사려면 오른쪽 위 🛍️ 상점의 시설 탭을 여세요. 레벨과 선행 시설은 같아요.</p><div style="display:grid;gap:6px">${EXPANSIONS.map((e) => {
       const done = S.owned[e.id];
       const reqOk = !e.req || S.owned[e.req];
       const can = !done && reqOk && S.level >= e.level && S.gold >= e.cost;
@@ -4825,8 +4833,86 @@ const iap = createIAP({
 function refreshShopDecor() {
   try { decorView.refresh(iap.decorList(), (id) => iap.isActive(id)); } catch (e) { console.warn('decor', e); }
 }
+let shopTab = 'pay';
+function gemContext() {
+  const ctx = freshGemContext();
+  ctx.seeds = S.seeds;
+  ctx.tonic = S.tonic || 0;
+  ctx.fert = S.fert || 0;
+  ctx.pesticide = S.pesticide || 0;
+  ctx.level = S.level;
+  ctx.owned = S.owned;
+  ctx.carrier = S.carrier;
+  ctx.tiller = !!S.tiller;
+  ctx.machinery = P('machinery');
+  ctx.coolers = (S.coolers || []).length;
+  ctx.vinyl = S.vinyl || {};
+  ctx.fences = S.fences || {};
+  ctx.ghReinforced = S.ghReinforced || {};
+  ctx.customCount = customCount();
+  ctx.customPerimeter = customPerimeter();
+  return ctx;
+}
+function grantGemOffer(offer) {
+  if (offer.kind === 'seed') {
+    S.seeds[offer.id] = (S.seeds[offer.id] || 0) + offer.qty;
+    const idx = FLOWER_KEYS.indexOf(offer.id);
+    if (idx >= 0) S.seedIdx = idx;
+  } else if (offer.kind === 'supply') {
+    if (offer.id === 'tonic') S.tonic = (S.tonic || 0) + offer.qty;
+    else if (offer.id === 'fert') S.fert += offer.qty;
+    else if (offer.id === 'spray') S.pesticide = (S.pesticide || 0) + offer.qty;
+  } else if (offer.kind === 'land') {
+    S.owned[offer.id] = true;
+    addXp(30);
+    rebuildAllPlots();
+    refreshLand();
+    refreshTanks();
+  } else if (offer.kind === 'carrier') {
+    S.carrier = offer.id;
+    setupCarrier();
+  } else if (offer.kind === 'tiller') {
+    S.tiller = true;
+  } else if (offer.kind === 'vinyl') {
+    S.vinyl[offer.id] = true;
+    rebuildAllPlots();
+  } else if (offer.kind === 'fence') {
+    S.fences[offer.id] = offer.fence;
+    refreshFences();
+  } else if (offer.kind === 'reinf') {
+    S.ghReinforced[offer.id] = true;
+    refreshGhDamage();
+  }
+  buildToolbar();
+  updateHud();
+  saveGame();
+}
+function tryGemBuy(spec) {
+  const offer = findOffer(spec, gemContext());
+  const check = evaluateOffer(offer, iap.gems);
+  if (!check.ok) { toast(check.reason); sfx.play('error'); return false; }
+  if (offer.kind === 'cooler') {
+    building.payGems = offer.gems;
+    shopOpen = false;
+    closePanel();
+    startBuild();
+    toast(`💎 ${offer.gems}개로 저온 저장고 자리를 고르세요. 짓기 전에는 보석을 쓰지 않아요`);
+    return true;
+  }
+  if (!iap.spend(offer.gems)) { toast(check.reason); sfx.play('error'); return false; }
+  grantGemOffer(offer);
+  toast(`${offer.bought} · 💎 -${offer.gems}`);
+  sfx.play(offer.kind === 'land' || offer.kind === 'carrier' || offer.kind === 'tiller' ? 'cash' : 'coin');
+  if (offer.kind === 'land' || offer.kind === 'carrier' || offer.kind === 'tiller') setTimeout(() => sfx.play('levelup'), 250);
+  return true;
+}
 function renderShop() {
-  openPanel(shopHtml(iap), (el) => bindShop(el, iap, { reopen: renderShop, notify: (m) => toast(m) }));
+  openPanel(shopHtml(iap, gemContext(), shopTab), (el) => bindShop(el, iap, {
+    reopen: renderShop,
+    notify: (m) => toast(m),
+    onTab: (tab) => { shopTab = tab; renderShop(); },
+    onSpend: (spec) => { if (tryGemBuy(spec) && shopOpen) renderShop(); },
+  }));
   shopOpen = true;
 }
 function openShop() { renderShop(); }

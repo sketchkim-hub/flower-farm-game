@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IAP_PRODUCTS, DECORATIONS, seasonActive } from './iapProducts.js';
 import { shopHtml } from './shopUI.js';
+import { freshGemContext } from './gemShop.js';
 
 const CATALOG = [
   ['starter_pack', 'nonconsumable', 1200, 0],
@@ -41,7 +42,7 @@ test('winter 2026 set is sold from December 1 through February 28, Korea time', 
 });
 
 test('the web shop lists the catalog and refuses checkout', () => {
-  const html = shopHtml({
+  const iap = {
     native: false,
     status: 'web',
     gems: 10,
@@ -51,7 +52,8 @@ test('the web shop lists the catalog and refuses checkout', () => {
     decorList: () => [],
     hasDecor: () => false,
     isActive: () => true,
-  });
+  };
+  const html = shopHtml(iap);
   assert.match(html, /앱에서만 구매 가능/);
   assert.doesNotMatch(html, /data-buy=/);
   assert.doesNotMatch(html, /구매 복원/);
@@ -61,8 +63,17 @@ test('the web shop lists the catalog and refuses checkout', () => {
     if (visible) assert.ok(html.includes(p.title), p.title);
     else assert.equal(html.includes(p.title), false, p.title);
   }
-  assert.match(html, /💎 40/);
+  assert.match(html, /data-shoptab="seed"/);
+  assert.match(html, /data-shoptab="supply"/);
+  assert.match(html, /data-shoptab="facility"/);
   assert.match(html, /결제하지 않아도 게임은 똑같이 즐길 수 있어요/);
+  assert.match(html, /씨앗, 농자재, 시설/);
+  const decor = shopHtml(iap, freshGemContext(), 'decor');
+  assert.match(decor, /💎 40/);
+  const seeds = shopHtml(iap, freshGemContext(), 'seed');
+  assert.match(seeds, /튤립 씨앗 5개/);
+  assert.match(seeds, /data-gemspend="seed:tulip"/);
+  assert.match(seeds, /💎 7/);
 });
 
 test('the native shop falls back to the suggested won price', () => {
