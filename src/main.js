@@ -25,6 +25,7 @@ import {
 import { bouquetMix, bouquetBatchPlan, bouquetFits } from './bouquet.js';
 import { createAds, REWARDED } from './ads.js';
 import { createIAP } from './iap.js';
+import { isReviewMilestone, maybeRequestReview } from './inAppReview.js';
 import { shopHtml, bindShop, SHOP_CSS } from './shopUI.js';
 import { createDecorView } from './decor.js';
 import { findOffer, evaluateOffer, freshGemContext } from './gemShop.js';
@@ -506,6 +507,7 @@ function quickAction(kind) {
     sfx.play('cash');
     toast(`💰 가방 꽃 ${n}속을 모두 팔았어요 +${won(g)}`);
     updateHud(); updateLoad();
+    noteReview({ sales: S.stats.sold || 0 });
   }
 }
 addEventListener('blur', () => keys.clear());
@@ -1113,6 +1115,7 @@ function addXp(n) {
     const ex = EXPANSIONS.find((e) => e.level === S.level);
     if (ex) setTimeout(() => toast(`🏗️ 새 농장 확장: ${ex.name} (스킬 창 K)`), 1500);
     burst({ x: player.pos.x, y: player.pos.y + 1, z: player.pos.z }, '#FFD23F', 30);
+    noteReview({ leveledUp: true });
   }
 }
 
@@ -1287,6 +1290,45 @@ function closePanel() {
   document.body.classList.remove('panel-open');
   updateHud();
   buildToolbar();
+  scheduleReviewFlush();
+}
+// 플레이 인앱 리뷰. 판매·납품·레벨업 직후가 아니라, 창과 튜토리얼이 닫힌 뒤에만 요청한다.
+let reviewMilestone = null;
+let reviewTimer = 0;
+function reviewUiBlocked() {
+  try {
+    return !!(panelOpen || homeOpen || transitioning || sleeping || nameLock || tut.on || building.on || reclaim.on);
+  } catch {
+    return true;
+  }
+}
+function noteReview(partial) {
+  if (idleMuted()) return;
+  const milestone = {
+    bouquetSale: false,
+    marketDelivery: false,
+    leveledUp: false,
+    ...(reviewMilestone || {}),
+    ...partial,
+    level: S.level,
+    sales: (S.stats && S.stats.sold) || 0,
+  };
+  if (!isReviewMilestone(milestone)) return;
+  reviewMilestone = milestone;
+  scheduleReviewFlush();
+}
+function scheduleReviewFlush() {
+  if (!reviewMilestone || reviewTimer) return;
+  reviewTimer = setTimeout(() => {
+    reviewTimer = 0;
+    flushReview();
+  }, 1500);
+}
+function flushReview() {
+  if (!reviewMilestone || reviewUiBlocked()) return;
+  const milestone = reviewMilestone;
+  reviewMilestone = null;
+  maybeRequestReview({ milestone, uiBlocked: false }).catch(() => {});
 }
 $('panelClose').onclick = closePanel;
 $('panel').addEventListener('pointerdown', (e) => { if (e.target.id === 'panel') closePanel(); });
@@ -1380,6 +1422,7 @@ async function sleepTransition(fainted) {
   transitioning = false;
   // 혹시 남은 전환 화면이 있으면 정리
   document.querySelectorAll('.night-fade').forEach((x) => x.remove());
+  scheduleReviewFlush();
   afterMorning();
   refreshWorkers();
 }
@@ -1643,6 +1686,7 @@ function openMarket(tab = marketTab) {
         sfx.play(g >= 100000 ? 'cash' : 'coin');
         toast(`💰 +${won(g)}`);
         lastSale = { g };
+        noteReview({ sales: S.stats.sold || 0 });
         openMarket();
       }));
       el.querySelector('[data-sellallbag]')?.addEventListener('click', () => {
@@ -1651,11 +1695,15 @@ function openMarket(tab = marketTab) {
         sfx.play('cash');
         toast(`💰 가방 꽃 ${n}속을 모두 팔았어요 +${won(g)}`);
         lastSale = { g };
+        noteReview({ sales: S.stats.sold || 0 });
         openMarket('sell');
       });
       el.querySelector('[data-sellbq]')?.addEventListener('click', () => {
+        const soldBouquet = S.bouquets.length > 0;
         const g = S.bouquets.reduce((a, b) => a + b, 0);
-        S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 15000)); sfx.play('cash'); toast(`💐 +${won(g)}`); lastSale = { g }; openMarket();
+        S.gold += g; S.stats.earned += g; S.bouquets = []; addXp(Math.ceil(g / 15000)); sfx.play('cash'); toast(`💐 +${won(g)}`); lastSale = { g };
+        if (soldBouquet) noteReview({ bouquetSale: true });
+        openMarket();
       });
       el.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => {
         const k = b.dataset.buy, n = +b.dataset.n, cost = FLOWERS[k].seed * n;
@@ -1762,6 +1810,7 @@ function openMarket(tab = marketTab) {
         S.orders = S.orders.filter((x) => x !== o);
         sfx.play('cash');
         toast(`${o.icon} ${o.who}: 고마워요! +${won(o.reward)}`);
+        noteReview({ marketDelivery: true, bouquetSale: o.type === 'bouquet' });
         openMarket();
       }));
       bindAds(el, {
@@ -3258,6 +3307,7 @@ function updateTiller(dt) {
       tillerRun = null;
       panelOpen = false;
       updateHud();
+      scheduleReviewFlush();
     }
   }
 }
@@ -4195,6 +4245,7 @@ function endTutorial(done) {
   hlGroup.clear();
   if (done) { toast('🎓 튜토리얼 완료! 즐거운 농사 되세요'); sfx.play('levelup'); }
   saveGame();
+  scheduleReviewFlush();
 }
 function enterTutStep() {
   const st = TUT[tut.step];
@@ -4336,6 +4387,7 @@ function hideHome() {
   $('home').hidden = true;
   $('hud').hidden = false;
   updateHud();
+  scheduleReviewFlush();
 }
 function welcomeBack() {
   idle.showPending();   // 방치 농장 보고서
