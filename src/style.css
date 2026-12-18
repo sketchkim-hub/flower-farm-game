@@ -145,7 +145,7 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 .slot.tonic.empty { opacity: .55; }
 .skill .ic .ico-tonic, .skill .ic .ico-tool { width: 28px; height: 28px; }
 @media (max-width: 640px) { .slot .ico-tonic { width: 32px; height: 32px; } .snd .pill { padding: 1px 5px; } }
-#btnSkills { white-space: nowrap; }
+#btnSkills, #btnShop, #btnAds, #btnHelp { white-space: nowrap; }
 @media (max-width: 640px) { #topright { width: 196px; } #topright .row { gap: 4px; } .snd { margin-right: 2px; } }
 
 /* 오른쪽 할 일 알림 */
@@ -165,8 +165,8 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 @media (prefers-reduced-motion: reduce) { .al { animation: none; } }
 #farmname { font-weight: 700; color: var(--green); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
 #topright { width: 250px; }
-#alerts { top: 196px; }
-@media (max-width: 640px) { #alerts { top: 168px; } }
+#alerts { top: 228px; }
+@media (max-width: 640px) { #alerts { top: 200px; } }
 
 /* 잠자기 화면 전환 */
 .night-fade { position: fixed; inset: 0; z-index: 45; display: grid; place-content: center; gap: 8px; text-align: center;
@@ -194,7 +194,7 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
   #topright #lvl { font-size: 12px; }
   .snd { margin: 0; }
   .adpill { font-size: 11px; padding: 1px 8px; }
-  #alerts { top: 150px; width: calc(100vw - 16px); max-width: 260px; }
+  #alerts { top: 182px; width: calc(100vw - 16px); max-width: 260px; }
   #bottom { gap: 6px; bottom: 8px; padding: 0 6px; }
   #meters { max-width: none; width: 100%; padding: 4px 10px; }
   #toolbar, #actives { gap: 4px; flex-wrap: wrap; justify-content: center; }
@@ -296,8 +296,8 @@ button.al { font: inherit; font-size: 12px; text-align: left; width: 100%; curso
 .coach-btns .btn { padding: 4px 14px; font-size: 13px; }
 .coach-wait { margin-right: auto; font-size: 12px; }
 @media (max-width: 900px) { #coach { width: calc(100vw - 24px); top: auto; bottom: 300px; min-width: 0; } }
-@media (max-width: 640px) { #coach { bottom: auto; top: 168px; left: 8px; right: 8px; width: auto; transform: none; } body.tut #toasts { top: 330px; } body.tut #alerts { top: 470px; } }
-@media (max-width: 440px) { #coach { top: 150px; } }
+@media (max-width: 640px) { #coach { bottom: auto; top: 200px; left: 8px; right: 8px; width: auto; transform: none; } body.tut #toasts { top: 330px; } body.tut #alerts { top: 470px; } }
+@media (max-width: 440px) { #coach { top: 182px; } }
 body.panel-open #coach { top: auto; bottom: 10px; opacity: .95; }
 body.panel-open #coach .coach-text { display: none; }
 @media (min-width: 901px) { body.tut #toasts { top: 150px; } }
@@ -322,9 +322,14 @@ body.panel-open #coach .coach-text { display: none; }
 @media (prefers-reduced-motion: reduce) { #toolbar .slot.guide-hl { animation: none; } }
 body.panel-open #guide, body.tut #guide { display: none; }
 @media (max-width: 640px) {
-  #guide { left: 8px; right: 8px; width: auto; top: 150px; }
+  #guide { left: 8px; right: 8px; width: auto; top: 182px; }
   #guide.mini { right: auto; }
-  body:has(#guide:not([hidden]):not(.mini)) #toasts { top: 300px; }
-  body:has(#guide:not([hidden]):not(.mini)) #alerts { top: 290px; }
+  body:has(#guide:not([hidden]):not(.mini)) #toasts { top: 332px; }
+  body:has(#guide:not([hidden]):not(.mini)) #alerts { top: 322px; }
 }
-@media (max-width: 440px) { #guide { top: 142px; } #topleft .diffpill { font-size: 11px; padding: 2px 8px; min-height: 28px; } }
+@media (max-width: 440px) {
+  #guide { top: 210px; }
+  body:has(#guide:not([hidden]):not(.mini)) #toasts { top: 370px; }
+  body:has(#guide:not([hidden]):not(.mini)) #alerts { top: 360px; }
+  #topleft .diffpill { font-size: 11px; padding: 2px 8px; min-height: 28px; }
+}
