@@ -43,4 +43,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 인앱 결제. cordova-plugin-purchase 매니페스트에서도 같은 권한이 합쳐집니다. -->
+    <uses-permission android:name="com.android.vending.BILLING" />
 </manifest>
