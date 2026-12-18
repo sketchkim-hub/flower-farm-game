@@ -53,7 +53,7 @@ test('the web shop lists the catalog and refuses checkout', () => {
     hasDecor: () => false,
     isActive: () => true,
   };
-  const html = shopHtml(iap);
+  const html = shopHtml(iap, freshGemContext(), 'pay');
   assert.match(html, /앱에서만 구매 가능/);
   assert.doesNotMatch(html, /data-buy=/);
   assert.doesNotMatch(html, /구매 복원/);
@@ -63,19 +63,18 @@ test('the web shop lists the catalog and refuses checkout', () => {
     if (visible) assert.ok(html.includes(p.title), p.title);
     else assert.equal(html.includes(p.title), false, p.title);
   }
-  assert.doesNotMatch(html, /data-shoptab="seed"/);
-  assert.match(html, /data-shoptab="supply"/);
-  assert.match(html, /data-shoptab="facility"/);
-  assert.match(html, /결제하지 않아도 게임은 똑같이 즐길 수 있어요/);
-  assert.match(html, /꾸미기 장식, 농자재, 고급 시설/);
-  assert.doesNotMatch(html, /씨앗, 농자재/);
+  assert.match(html, /data-tab="seeds"/);
+  assert.match(html, /data-tab="supply"/);
+  assert.match(html, /data-tab="facility"/);
+  assert.match(html, /게임 머니로도 살 수 있어요/);
   const decor = shopHtml(iap, freshGemContext(), 'decor');
   assert.match(decor, /💎 40/);
   const supplies = shopHtml(iap, freshGemContext(), 'supply');
-  assert.match(supplies, /비료 5포/);
+  assert.match(supplies, /비료/);
   assert.match(supplies, /data-gemspend="supply:fert"/);
+  assert.match(supplies, /보너스 \+2/);
   const facilities = shopHtml(iap, freshGemContext(), 'facility');
-  assert.doesNotMatch(facilities, /큰 꽃바구니|손수레|꽃 카트/);
+  assert.match(facilities, /큰 꽃바구니|손수레|꽃 카트/);
   assert.match(facilities, /온실 2호/);
 });
 
@@ -90,7 +89,7 @@ test('the native shop falls back to the suggested won price', () => {
     decorList: () => [],
     hasDecor: () => false,
     isActive: () => true,
-  });
+  }, freshGemContext(), 'pay');
   assert.match(html, /구매 복원/);
   for (const [id, , krw] of CATALOG) {
     const p = IAP_PRODUCTS.find((x) => x.id === id);
