@@ -31,6 +31,14 @@ import { createDecorView } from './decor.js';
 import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
+import { localDateKey, formatRemainUntilMidnight } from './localDate.js';
+import {
+  emptyCheckin, normalizeCheckin, canClaimCheckin, claimCheckin, grantCheckinReward,
+  shouldPromptCheckin, markCheckinPrompted, checkinHtml, rewardBits,
+} from './checkin.js';
+import {
+  emptyDailySpecial, normalizeDailySpecial, dailyOrdersHtml, fulfillDailyOrder, readyDailyOrders,
+} from './dailyOrders.js';
 
 const sfx = createAudio();
 
@@ -75,6 +83,7 @@ function freshState() {
     passives, actives: { rain: false, bloom: false, swift: false }, usedToday: {}, owned: {}, wild: {},
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
     coop: { week: 0, total: 0, mine: 0, members: null, claimed: false }, giftDay: -1, forecastDay: -1,
+    checkin: emptyCheckin(), dailySpecial: emptyDailySpecial(),
   };
 }
 let S = freshState();
@@ -1073,7 +1082,7 @@ function firstTips() {
 // ───────────── 상호작용 (E) ─────────────
 function nearestSpot() {
   const p = player.pos;
-  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
+  if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: dailyReadyCount() ? 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · 🌟 특별 주문 납품 가능 · F 가방 꽃 모두 판매' : 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
   if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}속) · F 모두 넣기 · G 모두 꺼내기` };
   for (const [id, t] of Object.entries(TANKS)) {
     if (S.owned['tank' + id.slice(2)] && Math.hypot(p.x - t.x, p.z - t.z) < 2.3) {
@@ -1232,6 +1241,13 @@ function updateHud() {
   const ev = activeEvents(S.day);
   $('cal').textContent = `${cal.m}월 ${cal.d}일${ev.length ? ' · 🎉 ' + ev.map((e) => e.name).join(', ') : ''}`;
   $('gift').hidden = S.giftDay === S.day || ads.remaining('morningGift') <= 0;
+  syncRetention();
+  const checkinReady = canClaimCheckin(S.checkin, localDateKey());
+  const checkinBadge = $('checkinBadge');
+  if (checkinBadge) checkinBadge.hidden = !checkinReady;
+  $('btnCheckin')?.classList.toggle('ready', checkinReady);
+  const dailyBtn = $('dailyReady');
+  if (dailyBtn) dailyBtn.hidden = dailyReadyCount() <= 0;
   $('stamAd').hidden = !(S.stamina < maxStamina() * 0.2 && ads.remaining('stamina') > 0);
   const h = Math.floor(S.minutes / 60) % 24, m = Math.floor(S.minutes % 60 / 10) * 10;
   $('clock').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
@@ -1291,6 +1307,7 @@ function closePanel() {
   updateHud();
   buildToolbar();
   scheduleReviewFlush();
+  maybePromptCheckin();
 }
 // 플레이 인앱 리뷰. 판매·납품·레벨업 직후가 아니라, 창과 튜토리얼이 닫힌 뒤에만 요청한다.
 let reviewMilestone = null;
@@ -1354,6 +1371,8 @@ else $('btnNotice').onclick = () => {
   if (opened) opened.opener = null;
 };
 $('gift').onclick = () => openRewards();
+$('btnCheckin').onclick = () => openCheckin();
+$('dailyReady').onclick = () => openMarket('orders');
 $('stamAd').onclick = async () => { if (await watch('stamina')) REWARD_HANDLERS.stamina(); updateHud(); };
 
 const qBadge = (q) => `<span style="color:#e3a92b">${QUALITY[q].label}</span>`;
@@ -1540,6 +1559,79 @@ function openCoop() {
   });
 }
 
+// ───────────── 출석 · 오늘의 특별 주문 (현지 달력 날짜) ─────────────
+let lastLocalDate = localDateKey();
+function dailyInv() { return { bag: S.bag, bouquets: S.bouquets }; }
+function syncRetention() {
+  S.checkin = normalizeCheckin(S.checkin);
+  S.dailySpecial = normalizeDailySpecial(S.dailySpecial, localDateKey());
+}
+function dailyReadyCount() {
+  syncRetention();
+  return readyDailyOrders(localDateKey(), S.dailySpecial, dailyInv()).length;
+}
+function checkinUiBlocked() {
+  try {
+    return !!(panelOpen || homeOpen || transitioning || sleeping || nameLock || tut.on || building.on || reclaim.on);
+  } catch {
+    return true;
+  }
+}
+function maybePromptCheckin() {
+  if (checkinUiBlocked()) return;
+  // 새 농장은 튜토리얼이 끝난 뒤에만 출석 창을 띄워 안내와 겹치지 않게 함
+  if (!S.tutorialDone && S.day === 0 && !(S.stats && S.stats.harvested)) return;
+  syncRetention();
+  const today = localDateKey();
+  if (!shouldPromptCheckin(S.checkin, today, { tutorialDone: true, tutorialOn: !!tut.on })) return;
+  openCheckin();
+}
+function openCheckin() {
+  syncRetention();
+  const today = localDateKey();
+  S.checkin = markCheckinPrompted(S.checkin, today);
+  openPanel(checkinHtml(S.checkin, today), (el) => {
+    el.querySelector('#checkinClaim')?.addEventListener('click', () => {
+      const now = localDateKey();
+      const got = claimCheckin(S.checkin, now);
+      if (!got.ok) { toast('오늘은 이미 출석했어요'); sfx.play('error'); openCheckin(); return; }
+      const gems = grantCheckinReward(S, got.reward);
+      if (gems) iap.grantGems(gems);
+      S.checkin = got.state;
+      saveGame();
+      buildToolbar();
+      updateHud();
+      sfx.play('reward');
+      toast(`📅 ${got.day}일차 출석! ${rewardBits(got.reward).join(' · ')}`);
+      openCheckin();
+    });
+  });
+}
+function deliverDailyOrder(id) {
+  syncRetention();
+  const today = localDateKey();
+  const result = fulfillDailyOrder(S.dailySpecial, today, id, dailyInv());
+  if (!result.ok) {
+    toast(result.reason === 'already' ? '오늘은 이미 납품한 특별 주문이에요' : result.reason === 'short' ? '가방에 필요한 꽃이나 꽃다발이 부족해요' : '오늘의 특별 주문을 찾지 못했어요');
+    sfx.play('error');
+    openMarket('orders');
+    return;
+  }
+  if (result.order.type === 'bouquet') S.bouquets.sort((a, b) => a - b).shift();
+  else takeStems(result.order.sp, result.order.n, result.order.minQ);
+  S.gold += result.gold;
+  S.stats.earned += result.gold;
+  if (result.gems) iap.grantGems(result.gems);
+  S.dailySpecial = result.state;
+  addXp(30);
+  saveGame();
+  sfx.play('cash');
+  toast(`🌟 ${result.order.who}: 특별 주문 고마워요! +${won(result.gold)} · 💎 ${result.gems}`);
+  noteReview({ marketDelivery: true, bouquetSale: result.order.type === 'bouquet' });
+  updateHud();
+  openMarket('orders');
+}
+
 // ───────────── 꽃 시장 ─────────────
 let marketTab = 'price';
 let lastSale = null; // 방금 판 금액 (광고로 2배)
@@ -1547,7 +1639,9 @@ function openMarket(tab = marketTab) {
   if (tab === 'seeds') { openShop('seeds'); return; }
   if (tab === 'tools') { openShop('facility'); return; }
   marketTab = tab;
-  const tabs = marketTabs({ wear: diff().wear, orders: S.orders.length, facAlerts: facAlertCount() });
+  syncRetention();
+  const specialReady = dailyReadyCount() > 0;
+  const tabs = marketTabs({ wear: diff().wear, orders: S.orders.length, facAlerts: facAlertCount(), specialReady });
   const cal = calendar(S.day);
   const ev = activeEvents(S.day);
   let body = '';
@@ -1608,7 +1702,13 @@ function openMarket(tab = marketTab) {
       <p class="muted">일괄 만들기는 꽃다발 만들기를 그대로 반복해요. 기준가가 높은 절엽·채움꽃·꽃 순서로 묶어요. 꽃 3속이 꽃다발 1개가 되어 가방 자리는 2칸 줄고, 자리가 더 필요해지면 그 전에 멈춰요. 저장고의 꽃은 꺼낸 뒤에 쓸 수 있어요.</p>
       <p class="muted">보유 꽃다발: ${S.bouquets.length ? S.bouquets.map((v) => won(v)).join(', ') : '없음'}</p>`;
   } else {
-    body = `<div class="grid">${S.orders.map((o) => {
+    body = dailyOrdersHtml({
+      dateKey: localDateKey(),
+      save: S.dailySpecial,
+      inventory: { bag: S.bag, bouquets: S.bouquets },
+      remainText: formatRemainUntilMidnight(),
+    });
+    body += `<h3>일반 주문</h3><div class="grid">${S.orders.map((o) => {
       const left = 3 - (S.day - o.day);
       if (o.type === 'bouquet') {
         return `<div class="item"><div class="t">${o.icon} ${o.who}</div><div class="d">💐 꽃다발 1개 · ${left}일 남음</div>
@@ -1699,6 +1799,7 @@ function openMarket(tab = marketTab) {
         updateHud();
         openMarket();
       });
+      el.querySelectorAll('[data-daily]').forEach((b) => (b.onclick = () => deliverDailyOrder(b.dataset.daily)));
       el.querySelectorAll('[data-order]').forEach((b) => (b.onclick = () => {
         const o = S.orders.find((x) => x.id === b.dataset.order);
         if (o.type === 'bouquet') S.bouquets.sort((a, b2) => a - b2).shift();
@@ -3300,6 +3401,9 @@ function computeAlerts() {
   if (S.stamina < maxStamina() * 0.2) out.push({ lv: 2, icon: '⚡', text: '체력이 얼마 안 남았어요', go: { spot: () => SPOTS.house.door } });
   const due = S.orders.filter((o) => S.day - o.day >= 2).length;
   if (due) out.push({ lv: 2, icon: '📋', text: `오늘 마감 주문 ${due}건`, go: { spot: () => SPOTS.stall.front, panel: () => openMarket('orders'), arriveOpen: true } });
+  const dailyReady = dailyReadyCount();
+  if (dailyReady) out.push({ lv: 1, icon: '🌟', text: `오늘의 특별 주문 ${dailyReady}건 납품 가능`, go: { spot: () => SPOTS.stall.front, panel: () => openMarket('orders'), arriveOpen: true } });
+  if (canClaimCheckin(S.checkin, localDateKey()) && !tut.on) out.push({ lv: 0, icon: '📅', text: '오늘 출석 보상 받기', go: { panel: () => openCheckin() } });
   if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)', go: { spot: () => SPOTS.house.door } });
   if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)`, go: { panel: () => openSkills() } });
   const ex = EXPANSIONS.find((e) => !S.owned[e.id] && (!e.req || S.owned[e.req]) && S.level >= e.level && S.gold >= e.cost);
@@ -3933,6 +4037,8 @@ function openHelp() {
     <li><b>이동</b> WASD / 방향키 (모바일: 왼쪽 조이스틱) · <b>카메라</b> 마우스 드래그·휠 (폰: 한 손가락으로 밀어 돌리기, <b>두 손가락을 벌리면 확대 · 모으면 축소</b>), 또는 키보드 <b>, .</b> 돌리기 · <b>- =</b> 멀리/가까이 · <b>PageUp/PageDown</b> 위아래</li>
     <li><b>도구</b> 1 괭이 · 2 씨앗 (<b>2를 한 번 더</b> 누르거나 [ ] · Tab 으로 품종 변경) · 3 물뿌리개 · 4 비료 · 5 전정가위 → <b>Space</b> 로 사용</li>
     <li><b>E</b> 상호작용: 판매대(시세·판매·꽃다발·주문·일꾼) · 저온 저장고 · 집 문 앞(잠자기) · 우물/연못(물 채우기)</li>
+    <li><b>📅 출석</b>: 왼쪽 위 출석 버튼으로 현지 날짜마다 한 번 7일 보상을 받아요. 어제 받았으면 다음 날로 이어지고, 하루를 건너뛰면 1일차부터 다시 시작해요.</li>
+    <li><b>🌟 오늘의 특별 주문</b>: 꽃 시장 판매대 주문 탭에서 그날의 특별 주문을 납품하면 일반 주문보다 큰 현금과 보석을 조금 받아요. 자정(현지 시각)에 새 주문이 들어와요.</li>
     <li><b>🛍️ 상점</b>: 오른쪽 위에서 씨앗·농자재·시설·꾸미기를 게임 머니 또는 보석으로 사요. 보석으로 씨앗·농자재를 사면 보너스 수량이 붙어요. ←→ 로 상점 탭을 바꿀 수 있어요.</li>
     <li><b>🎵 계절 음악</b>: 봄 '새싹 왈츠'(마림바·새소리) · 여름 '햇살 섬'(우쿨렐레·스틸드럼) · 가을 '황금 들판'(기타 아르페지오·플루트) · 겨울 '눈 내리는 온실'(오르골·썰매 방울). 밤에는 같은 곡이 느리고 조용해져요.</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
@@ -4144,6 +4250,7 @@ function endTutorial(done) {
   if (done) { toast('🎓 튜토리얼 완료! 즐거운 농사 되세요'); sfx.play('levelup'); }
   saveGame();
   scheduleReviewFlush();
+  setTimeout(() => maybePromptCheckin(), 700);
 }
 function enterTutStep() {
   const st = TUT[tut.step];
@@ -4290,6 +4397,7 @@ function hideHome() {
 function welcomeBack() {
   idle.showPending();   // 방치 농장 보고서
   setTimeout(() => toast(`💾 ${S.farmName} · ${S.playerName} 님, 이어서 플레이합니다`), 300);
+  setTimeout(() => maybePromptCheckin(), 1100);
 }
 // 로그아웃: 지금 농장을 저장하고 홈 화면으로 (다른 농장을 불러오거나 새로 시작할 수 있음)
 function logout() {
@@ -4333,6 +4441,8 @@ function applySave(d) {
   ensureMarket(S.market, FLOWER_KEYS, S.day);
   S.fac = S.fac || {}; S.morale = S.morale || {};
   S.workers = migrateWorkers(S.workers);   // 방제 일꾼이 없던 옛 저장은 고용되지 않은 채로 이어짐
+  S.checkin = normalizeCheckin(d.S.checkin);
+  S.dailySpecial = normalizeDailySpecial(d.S.dailySpecial, localDateKey());
   if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
@@ -4468,7 +4578,7 @@ function openNameDialog(first) {
       saveGame();
       closePanel();
       toast(`🌷 ${S.farmName}의 농부 ${S.playerName} 님, 반가워요!`);
-      if (first) { if (!S.tutorialDone) setTimeout(startTutorial, 600); else firstTips(); }
+      if (first) { if (!S.tutorialDone) setTimeout(startTutorial, 600); else { firstTips(); setTimeout(() => maybePromptCheckin(), 900); } }
     };
   });
 }
@@ -4738,7 +4848,11 @@ function loop() {
   });
 
   hudTimer -= dt;
-  if (hudTimer <= 0) { updateHud(); renderAlerts(); updateGuide(); hudTimer = 0.25; }
+  if (hudTimer <= 0) {
+    const today = localDateKey();
+    if (today !== lastLocalDate) { lastLocalDate = today; syncRetention(); maybePromptCheckin(); }
+    updateHud(); renderAlerts(); updateGuide(); hudTimer = 0.25;
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }

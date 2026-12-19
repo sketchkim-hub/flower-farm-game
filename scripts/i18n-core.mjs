@@ -4,7 +4,7 @@ import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 
 const HANGUL = /[가-힣]/;
-export const I18N_FILES = /src[\\/](main|data|economy|audio|ads|world|shopUI|gemShop|iapProducts)\.js$/;
+export const I18N_FILES = /src[\\/](main|data|economy|audio|ads|world|shopUI|gemShop|iapProducts|checkin|dailyOrders|localDate)\.js$/;
 
 // 한 파일을 변환. keys(Set)가 있으면 찾은 키를 모음
 export function transformI18n(code, keys = null) {

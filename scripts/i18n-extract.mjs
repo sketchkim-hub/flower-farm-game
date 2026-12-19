@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { transformI18n, htmlKeys } from './i18n-core.mjs';
 const keys = new Set();
-for (const f of ['main', 'data', 'economy', 'audio', 'ads', 'world', 'shopUI', 'gemShop', 'iapProducts']) transformI18n(readFileSync(`src/${f}.js`, 'utf8'), keys);
+for (const f of ['main', 'data', 'economy', 'audio', 'ads', 'world', 'shopUI', 'gemShop', 'iapProducts', 'checkin', 'dailyOrders', 'localDate']) transformI18n(readFileSync(`src/${f}.js`, 'utf8'), keys);
 for (const k of htmlKeys(readFileSync('index.html', 'utf8'))) keys.add(k);
 const list = [...keys];
 writeFileSync('src/i18n/keys.json', JSON.stringify(list, null, 1));

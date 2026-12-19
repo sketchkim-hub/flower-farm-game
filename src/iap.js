@@ -176,6 +176,15 @@ export function createIAP({ grantGoods, onChange, notify }) {
       save();
     },
 
+    // 출석·특별 주문처럼 게임 안에서 주는 보석. 결제 보석과 같은 지갑에 넣는다.
+    grantGems(n) {
+      const add = Math.max(0, Math.floor(Number(n) || 0));
+      if (!add) return 0;
+      L.gems = (L.gems || 0) + add;
+      changed();
+      return add;
+    },
+
     // 보석으로 꾸미기 장식 사기
     spendGems(decorId, cost) {
       if (L.decor[decorId]) return false;
