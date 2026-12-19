@@ -304,6 +304,33 @@ body.panel-open #coach .coach-text { display: none; }
 
 /* 난이도 바꾸기 · 다음 할 일 안내 */
 .diffpill { margin-top: 4px; margin-left: 4px; background: #e8f5df; border-color: var(--green); }
+.checkinpill, .dailypill { margin-top: 4px; min-height: 32px; }
+.checkinpill { background: #fff1c9; border-color: var(--gold); }
+.checkinpill.ready { box-shadow: 0 0 0 2px #ffd23f88; }
+.checkinpill .badge { margin-left: 2px; }
+.dailypill { background: #ffe9ee; border-color: var(--pink); }
+.checkin-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
+.checkin-day { background: var(--paper2); border: 2px solid var(--line); border-radius: 12px; min-height: 64px; padding: 6px 2px; display: grid; place-items: center; text-align: center; font-size: 12px; }
+.checkin-day b { font-family: Jua, sans-serif; font-weight: 400; font-size: 14px; }
+.checkin-day.today { border-color: var(--pink); background: #ffe9ee; }
+.checkin-day.done { opacity: .72; background: #e8f5df; border-color: var(--green); }
+.checkin-day.jackpot { box-shadow: 0 0 0 2px #e3a92b55; }
+.checkin-claim, .daily-deliver { min-width: 44px; min-height: 44px; padding: 10px 16px; font-size: 15px; }
+.checkin-claim { width: 100%; margin-top: 8px; }
+.daily-special { background: #fff6dc; border: 2px solid var(--gold); border-radius: 14px; padding: 10px 12px; margin: 0 0 12px; }
+.daily-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.daily-head h3 { margin: 0; font-family: Jua, sans-serif; font-weight: 400; font-size: 20px; }
+.daily-card.ready { border-color: var(--green); background: #f3fbeb; }
+.daily-card.done { opacity: .7; }
+.daily-card .daily-deliver { background: var(--green); color: #fff; border: 0; border-radius: 8px; }
+.daily-card .daily-deliver:disabled { background: #bbb; }
+@media (max-width: 440px) {
+  .checkin-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .checkinpill, .dailypill { min-height: 36px; font-size: 11px; padding: 4px 8px; }
+}
+@media (pointer: coarse) {
+  .checkinpill, .dailypill, #btnCheckin, #dailyReady { min-height: 44px; }
+}
 .diff-list { display: grid; gap: 8px; }
 .diff-opt { display: grid; gap: 2px; text-align: left; font: inherit; padding: 10px 12px; min-height: 48px; border-radius: 12px; border: 2px solid var(--line); background: #fffaf0; cursor: pointer; }
 .diff-opt.on { background: #e8f5df; border-color: var(--green); cursor: default; }
