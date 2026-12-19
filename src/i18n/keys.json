@@ -944,7 +944,7 @@
  "이틀째",
  "첫 출석",
  "<section class=\"daily-special\">\n    <div class=\"daily-head\">\n      <h3>🌟 오늘의 특별 주문</h3>\n      <span class=\"muted\">자정까지 {0}</span>\n    </div>\n    <p class=\"muted\">현지 날짜마다 바뀌는 특별 주문이에요. 일반 주문보다 보상이 크고, 보석도 조금 드려요. 꽃은 가방에 있어야 납품할 수 있어요.</p>\n    <div class=\"grid\">{1}</div>\n  </section>",
- "<div class=\"item daily-card{0}\">\n      <div class=\"t\">{1} {2}</div>\n      <div class=\"d\">{3}</div>\n      <div class=\"d\">가방 {4}/{5}</div>\n      <div class=\"row\"><b>{6}</b>{7}</div>\n    </div>",
+ "<div class=\"item daily-card{0}\">\n      <div class=\"t\">{1} {2}</div>\n      <div class=\"d\">{3}</div>\n      <div class=\"d\">가방 {4}/{5}</div>\n      <div class=\"row daily-reward\"><b>{6}</b></div>\n      {7}\n    </div>",
  "<button class=\"daily-deliver\" data-daily=\"{0}\" {1}>납품 ({2}/{3})</button>",
  "<button class=\"daily-deliver\" disabled>납품 완료</button>",
  "{0} {1}속 · {2}",

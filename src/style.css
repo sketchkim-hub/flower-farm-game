@@ -322,7 +322,8 @@ body.panel-open #coach .coach-text { display: none; }
 .daily-head h3 { margin: 0; font-family: Jua, sans-serif; font-weight: 400; font-size: 20px; }
 .daily-card.ready { border-color: var(--green); background: #f3fbeb; }
 .daily-card.done { opacity: .7; }
-.daily-card .daily-deliver { background: var(--green); color: #fff; border: 0; border-radius: 8px; }
+.daily-card .row { flex-wrap: wrap; align-items: center; }
+.daily-card .daily-deliver { background: var(--green); color: #fff; border: 0; border-radius: 8px; width: 100%; min-width: 108px; white-space: nowrap; }
 .daily-card .daily-deliver:disabled { background: #bbb; }
 @media (max-width: 440px) {
   .checkin-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -336,7 +337,7 @@ body.panel-open #coach .coach-text { display: none; }
 .diff-opt.on { background: #e8f5df; border-color: var(--green); cursor: default; }
 .diff-opt small { color: #7a6a5a; font-size: 12px; }
 .diff-changes { padding-left: 20px; line-height: 1.7; }
-#guide { position: absolute; left: 12px; top: 150px; width: 270px; z-index: 28; padding: 8px 10px; border-color: #7fb069; box-shadow: 0 4px 0 #0002, 0 0 0 3px #7fb06944; }
+#guide { position: absolute; left: 12px; top: 220px; width: 270px; z-index: 28; padding: 8px 10px; border-color: #7fb069; box-shadow: 0 4px 0 #0002, 0 0 0 3px #7fb06944; }
 #guide.mini { width: auto; padding: 0; background: none; border: none; box-shadow: none; }
 .guide-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: Jua, sans-serif; font-size: 15px; }
 .guide-top b { font-weight: 400; }

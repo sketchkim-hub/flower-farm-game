@@ -156,7 +156,8 @@ export function dailyOrdersHtml({ dateKey, save, inventory, remainText }) {
       <div class="t">${o.icon} ${o.who}</div>
       <div class="d">${dailyOrderNeedText(o)}</div>
       <div class="d">가방 ${have}/${need}</div>
-      <div class="row"><b>${reward}</b>${btn}</div>
+      <div class="row daily-reward"><b>${reward}</b></div>
+      ${btn}
     </div>`;
   }).join('');
   return `<section class="daily-special">
