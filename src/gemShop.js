@@ -91,14 +91,14 @@ export function freshGemContext() {
   };
 }
 
-export function marketTabs({ wear = false, orders = 0, facAlerts = 0 } = {}) {
+export function marketTabs({ wear = false, orders = 0, facAlerts = 0, specialReady = false } = {}) {
   const tabs = [
     ['price', '경매 시세'],
     ['sell', '판매'],
     ['workers', '일꾼'],
   ];
   if (wear) tabs.push(['facility', facAlerts ? `시설 ⚠️${facAlerts}` : '시설']);
-  tabs.push(['bouquet', '꽃다발'], ['orders', `주문 (${orders})`]);
+  tabs.push(['bouquet', '꽃다발'], ['orders', `주문 (${orders})${specialReady ? ' ✨' : ''}`]);
   return tabs;
 }
 
