@@ -4,6 +4,8 @@
 //          낮엔 84BPM 밝게, 밤엔 느리고 낮은 음역으로 조용히. 비 오는 날엔 빗소리.
 // 브라우저 정책상 첫 클릭/키 입력 뒤에 소리가 시작됩니다.
 
+import { createPlaybackGate, HOLD_NATIVE, HOLD_HIDDEN, HOLD_BLUR } from './adAudio.js';
+
 const KEY = 'flowerfarm-audio-v1';
 const MUSIC_GAIN = 2.0;
 const SFX_GAIN = 1.6;
@@ -59,6 +61,8 @@ export function createAudio() {
   let ctx = null, master, musicBus, sfxBus, reverb, rainGain, rainSrc;
   let mood = 'day', raining = false, theme = 'spring';
   let nextBar = 0, bar = 0, melodyIdx = 2, schedTimer = null;
+  const gate = createPlaybackGate();
+  let playbackUnlocked = false;
 
   function init(offline = null) {
     if (ctx) return;
@@ -94,18 +98,98 @@ export function createAudio() {
 
     nextBar = ctx.currentTime + 0.2;
     if (!offline) schedTimer = setInterval(schedule, 120);
+    applyPlayback();
+  }
+
+  const pageHidden = () => typeof document !== 'undefined' && !!document.hidden;
+  const nativeApp = () => {
+    try { return !!globalThis.Capacitor?.isNativePlatform?.(); } catch { return false; }
+  };
+  // 웹은 포커스만 빠져도 게임이 보이는 경우가 있어 blur 무음은 안드로이드 앱에만 적용한다.
+  const pageBlurred = () => nativeApp() && typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus();
+
+  // 광고·백그라운드 동안 마스터를 즉시 0으로 내리고 컨텍스트를 멈춘다.
+  // 안드로이드 WebView 는 suspend 를 무시하는 경우가 있어 게인 0을 같이 건다.
+  function applyPlayback() {
+    if (!ctx || !master) return;
+    const silent = gate.silent || pageHidden();
+    try {
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      if (silent) {
+        // .value 를 먼저 0으로 내려야 suspend 직전에도 즉시 무음이 된다.
+        master.gain.value = 0;
+        master.gain.setValueAtTime(0, now);
+        if (ctx.state === 'running') ctx.suspend();
+      } else {
+        master.gain.value = settings.volume;
+        master.gain.setTargetAtTime(settings.volume, now, 0.04);
+        if (musicBus) musicBus.gain.setValueAtTime(settings.music ? MUSIC_GAIN : 0, now);
+        if (sfxBus) sfxBus.gain.setValueAtTime(settings.sfx ? SFX_GAIN : 0, now);
+        if (playbackUnlocked && ctx.state === 'suspended') ctx.resume();
+      }
+    } catch { /* 컨텍스트가 닫힌 경우 */ }
+  }
+
+  function holdPlayback(reason, opts) {
+    if (opts?.refresh) { applyPlayback(); return; }
+    gate.hold(reason, { musicOn: settings.music });
+    applyPlayback();
+  }
+  function releasePlayback(reason) {
+    gate.release(reason);
+    applyPlayback();
+  }
+  function silencePlayback() {
+    applyPlayback();
+    if (ctx && master && (gate.silent || pageHidden())) {
+      try { master.gain.value = 0; master.gain.setValueAtTime(0, ctx.currentTime); } catch { /* 무시 */ }
+    }
+  }
+  // 화면 가림·네이티브 pause 는 켜짐/꺼짐만 있으면 되므로 중복 이벤트에 횟수를 쌓지 않는다.
+  function setEnvHold(reason, on) {
+    if (on) {
+      if (!gate.has(reason)) gate.hold(reason, { musicOn: settings.music });
+    } else gate.releaseAll([reason]);
+  }
+
+  function syncEnvHolds() {
+    setEnvHold(HOLD_HIDDEN, pageHidden());
+    // 포커스만 잃은 경우에도 광고·다른 액티비티일 수 있다. 다시 보이면 blur 는 풀어 고착을 막는다.
+    setEnvHold(HOLD_BLUR, !pageHidden() && pageBlurred());
+    applyPlayback();
   }
 
   // 첫 사용자 입력에서 오디오 시작 (자동 재생 정책)
   const unlock = () => {
+    playbackUnlocked = true;
     init();
+    if (gate.silent || pageHidden()) { applyPlayback(); return; }
     if (ctx && ctx.state === 'suspended') ctx.resume();
   };
   ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => addEventListener(ev, unlock, { passive: true }));
-  document.addEventListener('visibilitychange', () => {
-    if (!ctx) return;
-    if (document.hidden) ctx.suspend(); else ctx.resume();
-  });
+  document.addEventListener('visibilitychange', syncEnvHolds);
+  addEventListener('blur', syncEnvHolds);
+  addEventListener('focus', syncEnvHolds);
+  // Capacitor 안드로이드는 KeepRunning=true 여도 Activity pause 때 document pause/resume 을 보낸다.
+  document.addEventListener('pause', () => { setEnvHold(HOLD_NATIVE, true); applyPlayback(); });
+  document.addEventListener('resume', () => { setEnvHold(HOLD_NATIVE, false); gate.releaseAll([HOLD_BLUR]); syncEnvHolds(); });
+  addEventListener('pagehide', () => { setEnvHold(HOLD_HIDDEN, true); applyPlayback(); });
+  addEventListener('pageshow', syncEnvHolds);
+  // MainActivity 가 AdActivity 전환 때 직접 알려 주는 보조 경로
+  if (typeof window !== 'undefined') {
+    window.__flowerFarmNativeAudio = (state) => {
+      if (state === 'pause') { setEnvHold(HOLD_NATIVE, true); applyPlayback(); }
+      else { setEnvHold(HOLD_NATIVE, false); gate.releaseAll([HOLD_BLUR]); syncEnvHolds(); }
+    };
+  }
+  try {
+    const App = globalThis.Capacitor?.Plugins?.App;
+    App?.addListener?.('appStateChange', ({ isActive }) => {
+      if (isActive) { setEnvHold(HOLD_NATIVE, false); gate.releaseAll([HOLD_BLUR]); syncEnvHolds(); }
+      else { setEnvHold(HOLD_NATIVE, true); applyPlayback(); }
+    });
+  } catch { /* 웹·플러그인 없음 */ }
 
   // ── 합성 도구 ──
   function impulse(sec, decay) {
@@ -186,7 +270,7 @@ export function createAudio() {
 
   // ── 배경음악 스케줄러 (한 마디씩 미리 예약) ──
   function schedule() {
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== 'running' || gate.silent || pageHidden()) return;
     while (nextBar < ctx.currentTime + 0.6) {
       playBar(nextBar);
       nextBar += barLen();
@@ -366,7 +450,7 @@ export function createAudio() {
   };
 
   function play(name) {
-    if (!ctx || !settings.sfx || ctx.state !== 'running') return;
+    if (!ctx || !settings.sfx || ctx.state !== 'running' || gate.silent || pageHidden()) return;
     const f = SFX[name];
     if (f) f(ctx.currentTime + 0.01);
   }
@@ -390,11 +474,11 @@ export function createAudio() {
 
   function setMusic(on) {
     settings.music = on; save();
-    if (ctx) musicBus.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, ctx.currentTime, 0.3);
+    if (ctx && musicBus && !gate.silent && !pageHidden()) musicBus.gain.setTargetAtTime(on ? MUSIC_GAIN : 0, ctx.currentTime, 0.3);
   }
   function setSfx(on) {
     settings.sfx = on; save();
-    if (ctx) { sfxBus.gain.setTargetAtTime(on ? SFX_GAIN : 0, ctx.currentTime, 0.1); setRain(raining); }
+    if (ctx && sfxBus && !gate.silent && !pageHidden()) { sfxBus.gain.setTargetAtTime(on ? SFX_GAIN : 0, ctx.currentTime, 0.1); setRain(raining); }
   }
 
   // 미리듣기 렌더 (개발용): 낮 음악 + 효과음 몇 개를 오프라인으로 합성해 AudioBuffer 로 반환
@@ -421,5 +505,7 @@ export function createAudio() {
     get music() { return settings.music; },
     get sfx() { return settings.sfx; },
     get started() { return !!ctx && ctx.state === 'running'; },
+    holdPlayback, releasePlayback, silencePlayback,
+    get playbackHeld() { return gate.silent; },
   };
 }

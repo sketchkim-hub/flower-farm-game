@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob, RewardAdPluginEvents } from '@capacitor-community/admob';
 import { TONIC_ICON } from './data.js';
 import { AD_CONFIG, ADSENSE } from './adConfig.js';
+import { runWithAdAudio } from './adAudio.js';
 
 const AD_UNITS = AD_CONFIG;
 const STEAM = typeof __STEAM__ !== 'undefined' && __STEAM__;
@@ -36,7 +37,7 @@ const withTimeout = (p, ms, label) => new Promise((resolve, reject) => {
   p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
 });
 
-export function createAds({ getDay, onReward }) {
+export function createAds({ getDay, onReward, audio } = {}) {
   let st = { counts: {}, day: -1, removeAds: false, lastInterstitialDay: -99, interstitialCount: 0, totalRewarded: 0 };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 저장소 없음 */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 불가 */ } };
@@ -61,7 +62,9 @@ export function createAds({ getDay, onReward }) {
         try { info = await withTimeout(A.requestConsentInfo(), 15000, 'consent'); } catch (e) { console.warn('UMP consent info', e); }
         // 2) 동의가 필요하면 Google 동의 양식 표시 (필요한 경우에만 뜸)
         if (info && (info.isConsentFormAvailable || info.status === 'REQUIRED')) {
-          try { info = { ...info, ...(await A.showConsentForm()) }; } catch (e) { console.warn('UMP consent form', e); }
+          try {
+            info = { ...info, ...(await runWithAdAudio(audio, () => A.showConsentForm())) };
+          } catch (e) { console.warn('UMP consent form', e); }
         }
         // 동의 정보를 못 받았으면(네트워크 등) 이전 실행에서 저장된 동의로 광고를 요청해 봄.
         // 동의가 꼭 필요한데 받지 못했다면 SDK 가 광고를 돌려주지 않으므로 '볼 수 없음'으로 처리됨.
@@ -94,20 +97,30 @@ export function createAds({ getDay, onReward }) {
     const finish = (why) => { if (!ended) { ended = true; resolveEnd(why); } };
     try {
       handles.push(await A.addListener(RewardAdPluginEvents.Rewarded, () => { earned = true; }));
-      // 닫힌 뒤 보상 이벤트가 조금 늦게 올 수 있어 잠깐 기다렸다가 판단
-      handles.push(await A.addListener(RewardAdPluginEvents.Dismissed, () => { setTimeout(() => finish('dismissed'), 400); }));
-      handles.push(await A.addListener(RewardAdPluginEvents.FailedToShow, () => finish('failed')));
       try {
         await withTimeout(A.prepareRewardVideoAd({ adId: AD_UNITS.rewarded, isTesting: AD_CONFIG.testing }), 30000, 'load');
       } catch (e) {
         console.warn('rewarded load', e);
         return 'unavailable';
       }
-      // showRewardVideoAd 는 보상을 받을 때 resolve 되고, 중간에 닫으면 끝나지 않으므로 기다리지 않음
-      A.showRewardVideoAd().then(() => { earned = true; }, (e) => { console.warn('rewarded show', e); finish('failed'); });
-      const why = await end;
-      if (why === 'failed' && !earned) return 'unavailable';
-      return earned ? 'rewarded' : 'skipped';
+      // 광고 화면이 뜨기 직전에 게임 소리를 끊고, 닫힘·실패·예외에서 되돌린다.
+      return await runWithAdAudio(audio, async (session) => {
+        handles.push(await A.addListener(RewardAdPluginEvents.Showed, () => session.ensurePaused()));
+        // 닫힌 뒤 보상 이벤트가 조금 늦게 올 수 있어 잠깐 기다렸다가 판단
+        handles.push(await A.addListener(RewardAdPluginEvents.Dismissed, () => {
+          session.release();
+          setTimeout(() => finish('dismissed'), 400);
+        }));
+        handles.push(await A.addListener(RewardAdPluginEvents.FailedToShow, () => {
+          session.release();
+          finish('failed');
+        }));
+        // showRewardVideoAd 는 보상을 받을 때 resolve 되고, 중간에 닫으면 끝나지 않으므로 기다리지 않음
+        A.showRewardVideoAd().then(() => { earned = true; }, (e) => { console.warn('rewarded show', e); finish('failed'); });
+        const why = await end;
+        if (why === 'failed' && !earned) return 'unavailable';
+        return earned ? 'rewarded' : 'skipped';
+      });
     } catch (e) {
       console.warn('rewarded', e);
       return earned ? 'rewarded' : 'unavailable';
@@ -133,7 +146,7 @@ export function createAds({ getDay, onReward }) {
   }
   // H5 게임 광고 한 번: 보상형은 끝까지 봐야 true
   function h5Break(type, name) {
-    return new Promise((resolve) => {
+    return runWithAdAudio(audio, () => new Promise((resolve) => {
       let viewed = false;
       const o = { type, name, adBreakDone: () => resolve(type === 'reward' ? viewed : true) };
       if (type === 'reward') {
@@ -142,7 +155,7 @@ export function createAds({ getDay, onReward }) {
         o.adDismissed = () => { viewed = false; };
       }
       try { window.adBreak(o); } catch { resolve(false); }
-    });
+    }));
   }
 
   function remaining(id) {
@@ -153,7 +166,7 @@ export function createAds({ getDay, onReward }) {
 
   // 데모 광고: 끝까지 보면 보상, 중간에 닫으면 보상 없음 (실제 보상형 광고와 같은 규칙)
   function demoAd(kind, label) {
-    return new Promise((resolve) => {
+    return runWithAdAudio(audio, () => new Promise((resolve) => {
       const secs = kind === 'interstitial' ? 3 : 5;
       const el = document.createElement('div');
       el.className = 'ad-overlay';
@@ -181,7 +194,7 @@ export function createAds({ getDay, onReward }) {
       const done = (ok) => { clearInterval(iv); el.remove(); resolve(ok); };
       el.querySelector('[data-close]').onclick = () => done(kind === 'interstitial');
       claim.onclick = () => done(true);
-    });
+    }));
   }
 
   let busy = false;
