@@ -1384,7 +1384,7 @@ const bagRows = (store) =>
 
 // ───────────── 광고 (보상형 · 전면) ─────────────
 // 보상형 광고를 볼 때마다 작목반 공동 목표에 '응원' +20 → 혼자 보는 광고가 모두의 보상이 됨
-const ads = createAds({ getDay: () => S.day, onReward: () => coopAdd(20, true) });
+const ads = createAds({ getDay: () => S.day, onReward: () => coopAdd(20, true), audio: sfx });
 
 const adBtn = (id, text) => {
   if (STEAM) return '';
