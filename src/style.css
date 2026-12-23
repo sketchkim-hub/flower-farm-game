@@ -12,6 +12,22 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe6ff; color: var(--ink);
   font-family: 'Noto Sans KR', system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
 canvas#c { display: block; width: 100vw; height: 100vh; }
+/* 홈·첫 화면: 게임 캔버스는 첫 화면에 두고, 아래 소개 글을 읽을 수 있게 스크롤 */
+html:has(body.landing), body.landing { height: auto; min-height: 100%; overflow: auto; background: var(--paper);
+  user-select: text; -webkit-user-select: text; touch-action: auto; }
+body.landing canvas#c { width: 100%; height: 100vh; height: 100dvh; }
+#site-intro { display: none; }
+body.landing #site-intro { display: block; position: relative; z-index: 41; max-width: 820px; margin: 0 auto; padding: 28px 16px 48px;
+  background: var(--paper); color: var(--ink); line-height: 1.75; font-size: 16px; word-break: keep-all; overflow-wrap: break-word; }
+body.landing #site-intro h1 { color: var(--pink); font-size: 28px; line-height: 1.3; margin: 8px 0 12px; }
+body.landing #site-intro h2 { font-size: 20px; margin: 28px 0 8px; border-left: 5px solid var(--green); padding-left: 10px; }
+body.landing #site-intro a { color: #2f6b45; }
+.intro-kicker { color: #7a6a5c; font-size: 14px; margin: 0; }
+.intro-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+.intro-nav a { background: var(--paper2); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; text-decoration: none; font-size: 14px; }
+.intro-foot { font-size: 14px; color: #7a6a5c; }
+.home-read { margin: 10px 0 0; font-size: 13px; }
+.home-read a { color: #2f6b45; }
 button { font: inherit; color: inherit; cursor: pointer; }
 kbd { font-size: 10px; background: #0001; border-radius: 4px; padding: 0 4px; margin-left: 2px; }
 
@@ -231,6 +247,7 @@ table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px;
 /* 홈 화면 (시작 · 로그아웃 후) */
 #home { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px;
   background: radial-gradient(ellipse at center, #fff8ec33 0%, #3b2f2a66 100%); }
+body.landing #home { position: absolute; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; bottom: auto; }
 .home-card { width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--paper); border: 2px solid var(--line);
   border-radius: 20px; box-shadow: 0 8px 0 #0003; padding: 22px 22px 14px; text-align: center; animation: homeIn .45s ease-out; }
 @keyframes homeIn { from { transform: translateY(18px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }

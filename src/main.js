@@ -184,8 +184,9 @@ async function init() {
   $('loading').remove();
   $('hud').hidden = false;
   setupNameTags();
-  if (boot === 'new') openNameDialog(true);
-  else if (boot === 'play' && resumed) welcomeBack();
+  if (STEAM) { document.body.classList.remove('landing'); $('site-intro')?.remove(); }
+  if (boot === 'new') { setLanding(false); openNameDialog(true); }
+  else if (boot === 'play' && resumed) { setLanding(false); welcomeBack(); }
   else showHome();
   requestAnimationFrame(loop);
 }
@@ -4079,7 +4080,7 @@ function openHelp() {
     <li>판매가는 매일 바뀌는 <b>양재 화훼공판장 경매 시세</b>를 따라요. 졸업식·어버이날·추석·연말엔 값이 오르고, 한여름엔 내려가요. 한꺼번에 많이 팔면 그날 값이 떨어지니 저온 저장고에 나눠 두세요.</li>
     <li>비 오는 날엔 야외 밭에 물이 저절로. 밤 2시가 넘으면 기절해서 체력이 절반만 회복돼요.</li>
   </ul>
-  <p class="muted" style="text-align:center">📖 <a href="guide.html" target="_blank">플레이 가이드</a> · <a href="flowers.html" target="_blank">절화 도감</a> · <a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a> · <a href="terms.html" target="_blank">이용약관</a> · <a href="contact.html" target="_blank">문의</a></p>`);
+  <p class="muted" style="text-align:center">📖 <a href="guide.html" target="_blank">플레이 가이드</a> · <a href="guides.html" target="_blank">재배 노트</a> · <a href="flowers.html" target="_blank">절화 도감</a> · <a href="about.html" target="_blank">게임 소개</a> · <a href="privacy.html" target="_blank">개인정보처리방침</a> · <a href="terms.html" target="_blank">이용약관</a> · <a href="contact.html" target="_blank">문의</a></p>`);
   if (STEAM) steamHelpLinks($('panelBody'));
 }
 
@@ -4323,11 +4324,18 @@ function steamHelpLinks(root) {
 const BOOT_KEY = 'flowerfarm-boot';
 const HOME_VIEW = new THREE.Vector3(2, 0.5, -1);
 let homeOpen = false;
+function setLanding(on) {
+  if (STEAM) on = false;
+  document.body.classList.toggle('landing', !!on);
+  const intro = $('site-intro');
+  if (intro) intro.hidden = !on;
+}
 function showHome(view = 'main') {
   if (!homeOpen) { if (!$('panel').hidden) $('panel').hidden = true; if (building.on) cancelBuild(); if (reclaim.on) toggleReclaim(); }
   homeOpen = true;
   panelOpen = true;
   keys.clear();
+  setLanding(true);
   $('hud').hidden = true;
   $('home').hidden = false;
   $('homeVer').textContent = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
@@ -4389,6 +4397,7 @@ function hideHome() {
   homeOpen = false;
   panelOpen = false;
   cam.focus = null;
+  setLanding(false);
   $('home').hidden = true;
   $('hud').hidden = false;
   updateHud();
