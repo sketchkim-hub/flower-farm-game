@@ -8,6 +8,7 @@ const OUT_DIR = argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'publ
 import { FLOWERS, SEASONS } from '../src/data.js';
 import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
 import { NEWS, FAQ } from './site-news.mjs';
+import { FLOWER_ARTICLES, GUIDES } from './site-content.mjs';
 
 const cfg = existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {};
 const SITE = cfg.siteUrl || 'https://flowerpathfarm.com/';
@@ -16,7 +17,14 @@ const ISSUES = 'https://github.com/sketchkim-hub/flower-farm-game/issues';
 const UPDATED = cfg.updated || new Date().toISOString().slice(0, 10);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 
-const NAV = [['index.html', '🎮 게임하기'], ['news.html', '📢 공지사항'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['flowers.html', '절화 도감'], ['faq.html', '자주 묻는 질문'], ['community.html', '커뮤니티']];
+const NAV = [['index.html', '🎮 게임하기'], ['news.html', '📢 공지사항'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['guides.html', '재배 노트'], ['flowers.html', '절화 도감'], ['faq.html', '자주 묻는 질문'], ['community.html', '커뮤니티']];
+const flowerFile = (k) => `flower-${k}.html`;
+function navCurrent(file, href) {
+  if (href === file) return true;
+  if (href === 'flowers.html' && file.startsWith('flower-')) return true;
+  if (href === 'guides.html' && file.startsWith('guide-') && file !== 'guide.html') return true;
+  return false;
+}
 function page(file, title, desc, body) {
   const html = `<!doctype html>
 <html lang="ko">
@@ -36,12 +44,12 @@ function page(file, title, desc, body) {
 </head>
 <body>
 <header class="top"><a class="logo" href="index.html">🌷 꽃길농장</a>
-<nav>${NAV.map(([h, l]) => `<a href="${h}"${h === file ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></header>
+<nav>${NAV.map(([h, l]) => `<a href="${h}"${navCurrent(file, h) ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></header>
 <main>
 ${body}
 </main>
 <footer>
-<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="flowers.html">절화 도감</a><a href="faq.html">자주 묻는 질문</a><a href="community.html">커뮤니티</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="guides.html">재배 노트</a><a href="flowers.html">절화 도감</a><a href="faq.html">자주 묻는 질문</a><a href="community.html">커뮤니티</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
 <p>© ${new Date().getFullYear()} 꽃길농장 · 3D 화훼 절화 농장 게임. 게임 속 경매 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 추정치이며 실제 시세와 다를 수 있습니다.</p>
 </footer>
 </body>
@@ -124,16 +132,26 @@ if (STEAM_PAGES) {
 <p>The Game is provided as is. To the extent permitted by law, we are not liable for indirect damages arising from its use.</p>
 `);
   // 웹 전용 파일 빼기 (게임 소개·가이드·도감은 웹사이트용 한국어 페이지, 사이트맵·광고 파일)
-  for (const f of ['about.html', 'guide.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'app-ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`)]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
+  for (const f of ['about.html', 'guide.html', 'guides.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'app-ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`), ...GUIDES.map((g) => `guide-${g.id}.html`), ...Object.keys(FLOWERS).map((k) => flowerFile(k))]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
   console.log('steam pages written to', OUT_DIR);
   process.exit(0);
 }
 
 // ── 게임 소개 ──
-page('about.html', '게임 소개', '꽃길농장은 봉오리일 때 잘라 파는 3D 화훼 절화 농장 게임입니다. 장미·튤립·백합을 키워 양재 화훼공판장 경매 시세로 팔아 보세요.', `
+page('about.html', '게임 소개', '꽃길농장은 봉오리일 때 잘라 파는 3D 화훼 절화 농장 게임입니다. 운영 정보, 플레이 방법, 만든 방식을 안내합니다.', `
 <h1>꽃길농장은 어떤 게임인가요?</h1>
 <p class="lead">꽃길농장은 꽃을 키워 <b>절화(자른 꽃)</b>로 파는 3D 농장 게임입니다. 씨앗을 심고 물을 주고, 꽃이 <b>봉오리일 때</b> 알맞게 잘라 시장에 내는 실제 화훼 농가의 하루를 작은 디오라마처럼 담았습니다. 웹 브라우저(PC·폰)에서 바로 할 수 있고, 안드로이드 앱으로도 나옵니다.</p>
 <figure><img src="img/ingame_field.jpg" alt="꽃길농장 게임 화면: 꽃밭과 농부" loading="lazy" width="1200"><figcaption>앞마당 꽃밭에서 튤립·장미·거베라가 자라는 모습</figcaption></figure>
+
+<h2>운영 정보</h2>
+<p>이 웹사이트(<a href="${SITE}">${SITE.replace(/\/$/, '')}</a>)와 게임 꽃길농장은 같은 운영자가 관리합니다. 공개된 이름은 게임 제목과 같고, 영문 이름은 Flower Path Farm입니다. 개인 전화번호나 사업장 주소는 이 사이트에 올려 두지 않았습니다.</p>
+<ul>
+<li><b>웹에서 플레이</b>: <a href="index.html">flowerpathfarm.com</a> 첫 화면에서 바로 시작합니다. 설치는 필요 없습니다.</li>
+<li><b>안드로이드 앱</b>: <a href="https://play.google.com/store/apps/details?id=com.sketchkimhub.kkotgilfarm">구글 플레이의 꽃길농장</a></li>
+<li><b>소스와 이슈</b>: <a href="https://github.com/sketchkim-hub/flower-farm-game">GitHub 저장소 sketchkim-hub/flower-farm-game</a></li>
+<li><b>문의</b>: <a href="contact.html">문의 페이지</a>에 적어 둔 GitHub 이슈 게시판을 이용합니다.${CONTACT ? ` 이메일 <a href="mailto:${CONTACT}">${CONTACT}</a>로도 받습니다.` : ''}</li>
+</ul>
+<p>진행 상황은 이용자 기기에만 저장됩니다. 회원가입은 없고, 운영자 서버로 농장 기록을 보내지 않습니다. 자세한 내용은 <a href="privacy.html">개인정보처리방침</a>과 <a href="terms.html">이용약관</a>에 있습니다.</p>
 
 <h2>이런 점이 특별해요</h2>
 <ul class="cards">
@@ -147,9 +165,13 @@ page('about.html', '게임 소개', '꽃길농장은 봉오리일 때 잘라 파
 
 <figure><img src="img/ingame_greenhouse.jpg" alt="온실 안에서 꽃을 키우는 장면" loading="lazy" width="1200"><figcaption>온실에서는 계절과 상관없이 재배할 수 있습니다</figcaption></figure>
 
+<h2>어떻게 플레이하나요</h2>
+<p>처음에는 앞마당의 갈아 둔 칸에 봄 꽃인 튤립·장미·거베라를 심고, 물을 준 뒤 집에서 자면 됩니다. 꽃은 물을 준 밤에만 자라고, 봉오리가 되면 가위로 자릅니다. 수확한 꽃은 꽃 시장에서 그날 시세로 팔거나, 저온 저장고에 넣어 값이 나은 날을 기다릴 수 있습니다.</p>
+<p>한 계절은 게임 속 7일입니다. 계절마다 밖에서 심을 수 있는 꽃이 바뀌고, 겨울에는 비닐 터널이나 온실이 없으면 노지 꽃이 서리에 얼습니다. 조작키와 첫날 순서는 <a href="guide.html">플레이 가이드</a>, 계절·수확·판매를 나눠 적은 글은 <a href="guides.html">재배 노트</a>, 품종별 설명은 <a href="flowers.html">절화 도감</a>에 있습니다.</p>
+
 <h2>만든 방법</h2>
 <p>캐릭터·꽃·건물 같은 3D 모델은 모두 블렌더(Blender)의 파이썬 스크립트로 직접 만들었고, 게임은 웹 기술(Three.js)로 브라우저 안에서 돌아갑니다. 배경음악과 효과음은 음원 파일 없이 Web Audio로 실시간 합성하며, 봄·여름·가을·겨울마다 다른 곡이 흐릅니다.</p>
-<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 자세한 내용은 <a href="flowers.html">절화 도감</a>에서 볼 수 있습니다.</p>
+<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 시세 숫자는 게임용 추정치이며 실제 거래 가격이 아닙니다.</p>
 
 <h2>지금 해 보기</h2>
 <p><a class="btn" href="index.html">🌷 꽃길농장 시작하기</a> · 처음이라면 <a href="guide.html">플레이 가이드</a>를 먼저 읽어 보세요.</p>
@@ -218,6 +240,7 @@ page('guide.html', '플레이 가이드', '꽃길농장 플레이 방법: 조작
 <li><b>🔥 중급</b>: 계절마다 세금, 달마다 기름값·전기료가 나갑니다. 울타리를 먼저 치고, 돈을 조금 남겨 두세요.</li>
 <li><b>🏔️ 현실</b>: 비닐하우스 1,800만원, 유리온실 5,000만원, 일꾼 일당 9만~15만원 등 실제 가격입니다. 처음에는 노지에서 제철 꽃을 여러 품종으로 나눠 키우고, 저장고로 출하 시기를 조절해 자금을 모은 뒤 온실에 투자하세요. 겨울 난방비도 계산에 넣어야 합니다.</li>
 </ul>
+<p>계절·수확·겨울·판매를 나눠 적은 글은 <a href="guides.html">재배 노트</a>에 있습니다. 품종별 재배와 출하 요령은 <a href="flowers.html">절화 도감</a>에서 꽃을 고르면 됩니다.</p>
 <p><a class="btn" href="index.html">🌷 게임 시작하기</a></p>
 `);
 
@@ -226,13 +249,13 @@ const KIND = { flower: '절화', filler: '소재(채움꽃)', foliage: '소재(�
 const peak = (k) => { const s = SEASONAL[k]; if (!s) return ''; const mx = Math.max(...s); return s.map((v, i) => (v === mx ? `${i + 1}월` : '')).filter(Boolean).join('·'); };
 const low = (k) => { const s = SEASONAL[k]; if (!s) return ''; const mn = Math.min(...s); return s.map((v, i) => (v === mn ? `${i + 1}월` : '')).filter(Boolean).join('·'); };
 const items = Object.entries(FLOWERS);
-page('flowers.html', '절화 도감', '꽃길농장 절화 도감: 장미·튤립·백합·국화·거베라·카네이션·리시안셔스·안개꽃·유칼립투스의 제철, 수확 적기, 경매 시세 경향.', `
+page('flowers.html', '절화 도감', '꽃길농장 절화 도감: 장미·튤립·백합·국화·거베라·카네이션·리시안셔스·안개꽃·유칼립투스와 들꽃의 제철, 수확 적기, 경매 시세 경향.', `
 <h1>절화 도감</h1>
-<p class="lead">게임에 나오는 꽃과 소재의 제철, 재배 기간, 수확 적기, 경매 시세 경향을 정리했습니다. 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 <b>게임용 추정치</b>(특 등급, 1속 = 10송이 기준)입니다.</p>
+<p class="lead">게임에 나오는 꽃과 소재의 제철, 재배 기간, 수확 적기, 경매 시세 경향을 정리했습니다. 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 <b>게임용 추정치</b>(특 등급, 1속 = 10송이 기준)입니다. 꽃 이름을 누르면 그 품종의 재배·수확·판매 안내로 이어집니다.</p>
 <figure><img src="img/sheet_flowers.jpg" alt="꽃 품종별 성장 단계" loading="lazy" width="1200"><figcaption>왼쪽부터 새싹 → 생장 → 봉오리(수확 적기) → 만개</figcaption></figure>
 <div class="flowers">
 ${items.map(([k, f]) => `<article class="flower" id="${k}">
-<h2>${f.icon} ${f.name} <small>${KIND[f.kind] || ''}</small></h2>
+<h2><a href="${flowerFile(k)}">${f.icon} ${f.name}</a> <small>${KIND[f.kind] || ''}</small></h2>
 <dl>
 <dt>제철</dt><dd>${(f.seasons || []).map((s) => SEASONS[s]).join('·') || '연중'}</dd>
 ${f.days ? `<dt>봉오리까지</dt><dd>${f.days}일${f.regrow ? ` (이후 ${f.regrow}일마다 다시 수확)` : ''}</dd>` : ''}
@@ -241,6 +264,7 @@ ${peak(k) && MARKET_REF[k] && new Set(SEASONAL[k]).size > 1 ? `<dt>비싼 달 ·
 ${f.seed ? `<dt>씨앗(한 칸)</dt><dd>${won(f.seed)}</dd>` : ''}
 </dl>
 <p>${f.tip || ''}</p>
+<p><a href="${flowerFile(k)}">${f.name} 키우는 법과 파는 법 →</a></p>
 </article>`).join('\n')}
 </div>
 <h2>꽃 소비가 늘어나는 때</h2>
@@ -303,16 +327,31 @@ page('terms.html', '이용약관', '꽃길농장 이용약관: 서비스 이용,
 `);
 
 // ── 문의 ──
-page('contact.html', '문의', '꽃길농장 문의: 버그 제보, 제안, 개인정보 관련 문의 방법.', `
+page('contact.html', '문의', '꽃길농장 문의: 운영자가 받는 연락 방법, 버그 제보, 개인정보·광고 관련 문의.', `
 <h1>문의</h1>
-<p>버그 제보, 게임에 바라는 점, 개인정보·광고 관련 문의를 받습니다.</p>
+<p class="lead">꽃길농장 웹사이트와 게임은 같은 운영자가 관리합니다. 버그 제보, 게임에 바라는 점, 개인정보·광고 관련 문의를 받습니다. 이 페이지에 없는 전화번호·주소·이메일은 공개하지 않았습니다.</p>
+<h2>연락하는 곳</h2>
 <ul>
-${CONTACT ? `<li>이메일: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : ''}
-<li>GitHub 이슈: <a href="${ISSUES}">${ISSUES}</a> (GitHub 계정이 필요합니다)</li>
+${CONTACT ? `<li><b>이메일</b>: <a href="mailto:${CONTACT}">${CONTACT}</a></li>` : ''}
+<li><b>GitHub 이슈</b>: <a href="${ISSUES}">${ISSUES}</a> (GitHub 계정이 필요합니다). 같은 내용이 이미 있으면 새 글을 열기보다 그 글에 댓글을 달아 주세요.</li>
+<li><b>운영 정보</b>: 사이트와 앱 주소는 <a href="about.html">게임 소개</a>의 운영 정보에 모아 두었습니다.</li>
+</ul>
+<p>전화 상담이나 방문 접수는 받지 않습니다. 게임 진행은 이용자 기기에만 저장되므로, 저장이 사라진 경우 운영자가 서버에서 되살려 드릴 수는 없습니다. 저장 코드를 남겨 두는 방법은 <a href="faq.html">자주 묻는 질문</a>에 있습니다.</p>
+<h2>어떤 문의를 받나요</h2>
+<ul>
+<li>게임이 멈추거나, 저장이 안 되거나, 화면이 깨지는 문제</li>
+<li>플레이 중 헷갈리는 규칙. 먼저 <a href="guide.html">플레이 가이드</a>와 <a href="guides.html">재배 노트</a>를 봐 주세요.</li>
+<li>개인정보처리방침·이용약관·광고 표시에 대한 질문</li>
+<li>안드로이드 앱 설치와 구매 복원처럼 스토어와 맞닿은 문제</li>
 </ul>
 <h2>버그를 알려 주실 때</h2>
-<ul><li>사용한 기기와 브라우저(예: 아이폰 사파리, 안드로이드 앱, PC 크롬)</li><li>어떤 화면에서 무엇을 했는지</li><li>가능하면 화면 캡처</li></ul>
-<p>게임 안의 도움말(H)에도 조작법과 요령이 정리되어 있습니다. <a href="guide.html">플레이 가이드</a>도 참고해 주세요.</p>
+<ul>
+<li>사용한 기기와 브라우저(예: 아이폰 사파리, 안드로이드 앱, PC 크롬)</li>
+<li>어떤 화면에서 무엇을 했는지, 어떻게 되길 바랐는지</li>
+<li>난이도와 게임 속 날짜. 도움말(H) 맨 위에 버전도 있습니다.</li>
+<li>가능하면 화면 캡처</li>
+</ul>
+<p>공개 게시판에 실명, 전화번호, 주소를 적지 마세요. 게임 안의 도움말(H)에도 조작법과 요령이 정리되어 있습니다.</p>
 `);
 
 // ── 공지사항 (목록 + 글마다 한 페이지) ──
@@ -367,8 +406,66 @@ ${CONTACT ? `<li><b>이메일</b>: <a href="mailto:${CONTACT}">${CONTACT}</a></l
 <ul>${NEWS.slice(0, 3).map((n) => `<li><a href="news-${n.id}.html">${n.title}</a> <span class="muted">${fmtDate(n.date)}</span></li>`).join('')}</ul>
 `);
 
+// ── 절화 도감: 꽃마다 한 페이지 ──
+const relatedFlowers = (k) => items.filter(([id, f]) => id !== k && (FLOWERS[k].wild ? f.wild : !f.wild && (f.seasons || []).some((s) => (FLOWERS[k].seasons || []).includes(s)))).slice(0, 4);
+items.forEach(([k, f], i) => {
+  const art = FLOWER_ARTICLES[k];
+  if (!art) throw new Error(`절화 도감 글이 없습니다: ${k}`);
+  const prev = items[i - 1], next = items[i + 1];
+  const seasonText = (f.seasons || []).map((s) => SEASONS[s]).join('·') || '연중';
+  const events = EVENTS.filter((e) => e.boost[k]).map((e) => `${e.name}(${e.m}월 ${e.from}~${e.to}일, ×${e.boost[k]})`);
+  page(flowerFile(k), `${f.name} 키우기와 출하`, `${f.name}은 꽃길농장에서 ${f.wild ? `${seasonText}에 채취하는 ${KIND[f.kind] || '들꽃'}` : `${seasonText}에 키우는 ${KIND[f.kind] || '절화'}`}입니다. 재배, 수확 시기, 판매 요령을 게임 규칙에 맞춰 적었습니다.`, `
+<p><a href="flowers.html">← 절화 도감</a></p>
+<article class="post">
+<h1>${f.icon} ${f.name} <small class="muted">${KIND[f.kind] || ''}</small></h1>
+<p class="lead">${art.lead}</p>
+<dl class="spec">
+<dt>분류</dt><dd>${KIND[f.kind] || ''}</dd>
+<dt>제철</dt><dd>${f.wild ? `${seasonText}에 채취` : `${seasonText}${f.seasons && f.seasons.length < 4 ? ' · 온실에서는 연중' : ''}`}</dd>
+${f.days ? `<dt>봉오리까지</dt><dd>물을 준 날 기준 ${f.days}일${f.regrow ? ` · 수확 뒤 ${f.regrow}일마다 다시 자람` : ''}</dd>` : '<dt>심기</dt><dd>씨앗으로 심을 수 없고, 정해진 자리에서 채취합니다</dd>'}
+${f.seed ? `<dt>씨앗(한 칸)</dt><dd>${won(f.seed)}</dd>` : ''}
+${MARKET_REF[k] ? `<dt>기준 시세</dt><dd>${won(MARKET_REF[k])}/속 (특 등급, 게임용 추정치)</dd>` : ''}
+${peak(k) && MARKET_REF[k] && new Set(SEASONAL[k]).size > 1 ? `<dt>비싼 달 · 싼 달</dt><dd>${peak(k)} · ${low(k)}</dd>` : ''}
+${events.length ? `<dt>행사 가산</dt><dd>${events.join(', ')}</dd>` : ''}
+</dl>
+<p>${f.tip || ''}</p>
+<h2>${f.wild ? '어디서 따나요' : '키우는 법'}</h2>
+${art.grow}
+<h2>${f.wild ? '채취할 때' : '수확 시기'}</h2>
+${art.harvest}
+<h2>파는 법</h2>
+${art.sell}
+</article>
+<nav class="post-nav">${prev ? `<a href="${flowerFile(prev[0])}">← ${prev[1].name}</a>` : '<span></span>'}${next ? `<a href="${flowerFile(next[0])}">${next[1].name} →</a>` : ''}</nav>
+${relatedFlowers(k).length ? `<h2>같이 보면 좋은 꽃</h2><ul>${relatedFlowers(k).map(([id, o]) => `<li><a href="${flowerFile(id)}">${o.icon} ${o.name}</a> · ${(o.seasons || []).map((s) => SEASONS[s]).join('·')}</li>`).join('')}</ul>` : ''}
+<p><a class="btn" href="index.html">🌷 게임하러 가기</a> · <a href="guides.html">재배 노트</a></p>
+`);
+});
+
+// ── 재배 노트 ──
+page('guides.html', '재배 노트', '꽃길농장 재배 노트: 첫 사흘, 봉오리 수확, 계절별 심기, 겨울 서리, 시세와 판매, 여름 농장에서 조심할 일.', `
+<h1>재배 노트</h1>
+<p class="lead">플레이 가이드가 조작과 하루 흐름을 짧게 안내한다면, 여기 글은 한 가지 주제를 게임 규칙에 맞춰 풀어 적었습니다. 숫자와 조건은 현재 게임에 들어 있는 값입니다.</p>
+<div class="news-list">
+${GUIDES.map((g) => `<article class="news-card"><a href="guide-${g.id}.html"><div><h2>${g.title}</h2><p>${g.desc}</p></div></a></article>`).join('\n')}
+</div>
+<p>처음 오셨다면 <a href="guide-first-days.html">처음 사흘</a>부터 읽고, 품종별 설명은 <a href="flowers.html">절화 도감</a>을 보세요.</p>
+`);
+GUIDES.forEach((g, i) => {
+  const prev = GUIDES[i - 1], next = GUIDES[i + 1];
+  page(`guide-${g.id}.html`, g.title, g.desc, `
+<p><a href="guides.html">← 재배 노트</a></p>
+<article class="post">
+<h1>${g.title}</h1>
+${g.body}
+</article>
+<nav class="post-nav">${prev ? `<a href="guide-${prev.id}.html">← ${prev.title}</a>` : '<span></span>'}${next ? `<a href="guide-${next.id}.html">${next.title} →</a>` : ''}</nav>
+<p><a class="btn" href="index.html">🌷 게임하러 가기</a></p>
+`);
+});
+
 // 사이트맵
-const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'flowers.html', 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
+const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'guides.html', ...GUIDES.map((g) => `guide-${g.id}.html`), 'flowers.html', ...items.map(([k]) => flowerFile(k)), 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
 writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
