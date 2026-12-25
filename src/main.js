@@ -14,6 +14,7 @@ import {
 } from './data.js';
 import { buildWorld, setupLights, applySeason, heightAt, FIELD, GREENHOUSE, GREENHOUSE2, SPOTS, LAND, GH_BEDS, TANKS, PATHS, greenhouseColliders } from './world.js';
 import { careShape, careFootprint, careApplyPlan } from './care.js';
+import { applyWeedGrowth } from './weeds.js';
 import {
   pestWage, pestProtected, pestRole, pickPestTarget, applyWorkerSpray, migrateWorkers,
   PEST_WALK_SPEED, PEST_WORK_SECONDS,
@@ -3313,16 +3314,9 @@ function updateTiller(dt) {
 
 // ───────────── 잡초 ─────────────
 // 매일 아침 심어 둔 칸에 잡초가 돋고, 잡초 낀 칸은 옆 칸으로 번짐. 잡초가 있으면 그날 밤 자라지 않음
+// 겨울에는 노지·비닐 터널·온실 모두 발생·번짐이 줄어듦 (src/weeds.js)
 function growWeeds() {
-  const chance = [0.14, 0.22, 0.12, 0.03][season()];
-  const weedy = S.plots.filter((p) => p.weeds);
-  let n = 0;
-  S.plots.forEach((p) => {
-    if (!p.sp || p.wilted || p.weeds || plotLocked(p)) return;
-    let c = p.gh ? 0.03 : chance;
-    if (weedy.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1.4)) c += 0.25;
-    if (Math.random() < c) { p.weeds = true; n++; }
-  });
+  const n = applyWeedGrowth(S.plots, season(), { locked: plotLocked });
   if (n) setTimeout(() => toast(`🌿 밤새 잡초가 ${n}칸에 돋았어요 · 호미(6)로 뽑으세요`), 3600);
 }
 function useWeeder(i) {
@@ -4066,8 +4060,8 @@ function openHelp() {
     <li><b>🏭 저온 저장고 건설</b>: 🛍️ 상점 시설에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +250속, 최대 3동). 어느 저장고에서든 같은 창고를 써요.</li>
     <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
     <li><b>관리기(8)</b>: 스킬 '기계 조작'을 배우고 🛍️ 상점 시설에서 관리기를 사면, 서 있는 구역의 시든·언 꽃을 한꺼번에 갈아엎어요. 스킬이 오르면 잡초·개간까지.</li>
-    <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
-    <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 🛍️ 상점 시설에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요.</li>
+    <li><b>잡초</b>: 심어 둔 칸에 매일 잡초가 돋고 옆 칸으로 번져요. 겨울에는 노지·비닐 터널·온실 모두 잡초가 훨씬 덜 나요. 잡초가 있으면 그날 밤 자라지 않으니 <b>호미(6)</b>로 뽑으세요.</li>
+    <li><b>겨울</b>: 겨울 밤(가을 마지막 밤 포함)엔 노지 꽃이 얼어요. 🛍️ 상점 시설에서 구역별 <b>비닐 터널</b>을 설치하면 얼지 않고 천천히 자라요. 겨울 잡초는 다른 계절보다 드물어요.</li>
     <li><b>갈대·억새</b>: 가을·겨울에 연못가(갈대)와 바깥 언덕(억새)에서 E로 채취하는 소재예요.</li>
     <li><b>🔔 할 일</b>: 오른쪽 알림 창에 지금 필요한 일이 급한 순서로 떠요. <b>항목을 누르면</b> 해당 칸에 노란 고리가 뜨고 카메라가 비춘 뒤 농부가 가장 가까운 칸 앞까지 걸어가 알맞은 도구를 들어요(물 줄 밭 → 물뿌리개, 봉오리 → 가위, 잡초 → 호미). 시장·저장고·집·우물·물탱크로도 걸어가고, 스킬·시설·일꾼·선물은 바로 창이 열려요. 조이스틱이나 방향키를 움직이면 멈춰요.</li>
     <li><b>🧪 비료 vs ${TONIC_ICON} 영양제</b>: 비료는 4번, 영양제는 7번으로 들고 사용(Space). 비료는 <b>수확량 +2속</b> (흙 위 주황 알갱이), 영양제는 <b>성장 +1일</b> (밭 둘레 연두 빛 고리, 그날 하루). 한 번에 덮는 칸은 스킬을 따라요.</li>
