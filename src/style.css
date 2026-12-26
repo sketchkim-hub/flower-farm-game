@@ -92,6 +92,11 @@ kbd { font-size: 10px; background: #0001; border-radius: 4px; padding: 0 4px; ma
 .item .d { font-size: 12px; opacity: .8; }
 .item button, .btn { background: var(--green); color: #fff; border: 0; border-radius: 8px; padding: 4px 10px; font-size: 13px; }
 .item button.hire { flex: none; min-width: 44px; min-height: 44px; padding: 10px 16px; font-size: 15px; line-height: 1.2; }
+.worker-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.worker-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.worker-actions .hired-flag { white-space: nowrap; font-size: 12px; font-weight: 700; color: #3f6b42; }
+.worker-actions button { flex: 1 1 108px; white-space: nowrap; min-height: 44px; padding: 8px 10px; }
+.worker-actions button.hire { flex: 1 1 108px; }
 .item button:disabled, .btn:disabled { background: #bbb; cursor: default; }
 .btn.alt { background: var(--gold); }
 .btn.alt:disabled { background: #bbb; }

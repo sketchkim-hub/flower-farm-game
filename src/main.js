@@ -1698,7 +1698,7 @@ function openMarket(tab = marketTab) {
         ${id === 'pest' ? `<div class="d">보유 농약 <b>${S.pesticide || 0}</b>병 · 한 칸에 1병 (숙련 범위 없음)</div>` : ''}
         ${id === 'plant' ? `<div class="d">보유 씨앗 ${PLANTABLE.filter((k) => (S.seeds[k] || 0) > 0).map((k) => `${FLOWERS[k].icon}${S.seeds[k]}`).join(' ') || '없음'} · 제철·온실·비닐 터널만 심어요</div>` : ''}
         ${S.workers[id] && diff().morale ? moraleBar(id) : ''}
-        <div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span>
+        <div class="worker-actions">${S.workers[id] ? '<span class="hired-flag">고용 중</span>' : ''}
           <button data-worker="${id}" class="hire ${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= wage ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button>
           <button data-wlevel="${id}" ${!S.workers[id] || lv >= 3 || S.gold < up ? 'disabled' : ''}>${lv >= 3 ? '최대 레벨' : `레벨업 ${won(up)}`}</button></div></div>`;
     };
@@ -1709,9 +1709,9 @@ function openMarket(tab = marketTab) {
       <p class="muted">수확 일꾼을 최대 4명까지 고용할 수 있어요. 같은 밭은 한 명만 맡고, 서로 다른 봉오리를 나눠 수확해요.</p>
       <div class="d"><b>저장고로 옮기는 방법</b> <span class="muted">(모든 수확 일꾼이 같이 써요)</span></div>
       <div style="display:grid;gap:4px;margin-bottom:8px">${Object.entries(HARVEST_MODES).map(([m, h]) => `<label style="font-size:12px"><input type="radio" name="hmode" value="${m}" ${(S.harvestMode || 'bag') === m ? 'checked' : ''}> ${h.icon} ${h.name} · 기본 ${h.cap}속씩 · ${won(h.wage)}/일<br><span class="muted">${h.desc}</span></label>`).join('')}</div>
-      <div class="grid">${harvestCards}</div>
+      <div class="grid worker-grid">${harvestCards}</div>
       <h3>다른 일꾼</h3>
-      <div class="grid">${otherCards}</div>
+      <div class="grid worker-grid">${otherCards}</div>
       <p class="muted">하루 품값 합계: ${won(Object.entries(WAGES).filter(([id]) => S.workers[id]).reduce((a, [id, w]) => a + (isHarvestWorker(id) ? harvestWage() : w.wage), 0))}</p>`;
   } else if (tab === 'facility') {
     body = facilityHtml();
