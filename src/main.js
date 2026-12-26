@@ -26,6 +26,9 @@ import {
   migrateHarvestWorkers, migrateWorkerLevels, hiredHarvestIds, pickNearestPlot,
 } from './workers.js';
 import {
+  plantWage, canPlantPlot, applyWorkerPlant, anyPlantableSeed,
+} from './plant.js';
+import {
   GRADES, STEMS_PER_BUNDLE, MARKET_REF, calendar, activeEvents, initMarket, advanceMarket, bundlePrice, forecastPrice, change,
   loadRealPrices, won, sparkline, ensureMarket,
 } from './economy.js';
@@ -1693,6 +1696,7 @@ function openMarket(tab = marketTab) {
         <div class="d">${w.desc}</div><div class="d">하루 품값 <b>${won(wage)}</b></div>
         ${isHarvestWorker(id) ? `<div class="d">수레 용량 <b>${cap}속</b>${lv < 3 ? ` · 다음 레벨 ${nextCap}속` : ' · 최대'}</div>` : `<div class="d">일 속도 ×${workerSpeedMult(lv).toFixed(2)}${lv < 3 ? ` · 다음 레벨 ×${workerSpeedMult(lv + 1).toFixed(2)}` : ' · 최대'}</div>`}
         ${id === 'pest' ? `<div class="d">보유 농약 <b>${S.pesticide || 0}</b>병 · 한 칸에 1병 (숙련 범위 없음)</div>` : ''}
+        ${id === 'plant' ? `<div class="d">보유 씨앗 ${PLANTABLE.filter((k) => (S.seeds[k] || 0) > 0).map((k) => `${FLOWERS[k].icon}${S.seeds[k]}`).join(' ') || '없음'} · 제철·온실·비닐 터널만 심어요</div>` : ''}
         ${S.workers[id] && diff().morale ? moraleBar(id) : ''}
         <div class="row"><span>${S.workers[id] ? '고용 중' : ''}</span>
           <button data-worker="${id}" class="hire ${S.workers[id] ? 'alt' : ''}" ${S.workers[id] || S.gold >= wage ? '' : 'disabled'}>${S.workers[id] ? '내보내기' : '고용하기'}</button>
@@ -1700,7 +1704,7 @@ function openMarket(tab = marketTab) {
     };
     const harvestCards = HARVEST_WORKER_IDS.map((id) => workerCard(id, WAGES[id])).join('');
     const otherCards = Object.entries(WAGES).filter(([id]) => !isHarvestWorker(id) && (id !== 'repair' || diff().wear || S.workers.repair)).map(([id, w]) => workerCard(id, w)).join('');
-    body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제·비료·방제 일꾼은 내 아이템을 한 칸에 1개씩 써요. 일꾼은 <b>레벨업</b>할 수 있고, 수확 일꾼은 레벨이 오르면 더 큰 수레로 한 번에 더 많이 옮겨요.</p>${moraleHtml()}
+    body = `<p>일꾼을 고용하면 <b>낮(06~20시) 동안</b> 할 일이 있는 칸을 찾아가 직접 일해요. 품값은 <b>매일 아침</b> 나가고, 돈이 모자라면 그만둬요. 영양제·비료·방제 일꾼은 내 아이템을 한 칸에 1개씩 써요. 일꾼은 <b>레벨업</b>할 수 있고, 수확 일꾼은 레벨이 오르면 더 큰 수레로 한 번에 더 많이 옮겨요. 파종 일꾼은 가진 씨앗 중 지금 심을 수 있는 것만 빈 밭에 심어요.</p>${moraleHtml()}
       <h3>✂️ 수확 일꾼 ${hiredHarvestIds(S.workers).length}/4명</h3>
       <p class="muted">수확 일꾼을 최대 4명까지 고용할 수 있어요. 같은 밭은 한 명만 맡고, 서로 다른 봉오리를 나눠 수확해요.</p>
       <div class="d"><b>저장고로 옮기는 방법</b> <span class="muted">(모든 수확 일꾼이 같이 써요)</span></div>
@@ -1998,6 +2002,7 @@ const sprayed = (p) => pestProtected(p, S.day);   // 농약 효과 3일 (방제 
 const WAGES = {
   water: { name: '물주기 일꾼', icon: '🚿', get wage() { return wage$(100000); }, desc: '낮 동안 물이 필요한 밭을 돌며 물을 줘요' },
   weed: { name: '김매기 일꾼', icon: '🌿', get wage() { return wage$(90000); }, desc: '낮 동안 잡초 난 칸을 찾아 호미로 뽑아요' },
+  plant: { name: '파종 일꾼', icon: '🌰', get wage() { return plantWage(diff().wage); }, desc: '낮 동안 빈 밭에 지금 계절·온실·비닐 터널에 맞는 보유 씨앗을 심어요. 씨앗이 없거나 심을 빈 밭이 없으면 기다려요' },
   harvest: { name: '수확 일꾼', icon: '✂️', get wage() { return harvestWage(); }, desc: '낮 동안 봉오리 꽃을 잘라 직접 저온 저장고까지 옮겨요' },
   harvest2: { name: '수확 일꾼', icon: '✂️', get wage() { return harvestWage(); }, desc: '민수와 함께 봉오리를 나눠 수확하고 저온 저장고까지 옮겨요' },
   harvest3: { name: '수확 일꾼', icon: '✂️', get wage() { return harvestWage(); }, desc: '다른 수확 일꾼과 밭을 나눠 맡아, 같은 칸을 두 번 따지 않아요' },
@@ -2594,7 +2599,7 @@ function refreshWorkers() {
           if (!m.isMesh) return;
           m.material = m.material.clone();
           const n = m.material.name || '';
-          if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', harvest: '#B5523F', harvest2: HARVEST_APRON.harvest2, harvest3: HARVEST_APRON.harvest3, harvest4: HARVEST_APRON.harvest4, tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66', pest: '#4FA3C7' }[id]);
+          if (n.startsWith('apron')) m.material.color.set({ water: '#3F7FBF', weed: '#C9A23F', plant: '#7A9A3A', harvest: '#B5523F', harvest2: HARVEST_APRON.harvest2, harvest3: HARVEST_APRON.harvest3, harvest4: HARVEST_APRON.harvest4, tonic: '#4FBF6A', fert: '#E8913A', repair: '#5A5F66', pest: '#4FA3C7' }[id]);
           if (n.startsWith('band')) m.material.color.set('#ffffff');
         });
         if (!proto && id !== 'pest') {
@@ -2686,7 +2691,14 @@ const workerNeeds = {
   harvest: (p) => p.sp && !p.wilted && p.stage === 2 && storeCount(S.cooler) + harvestCount(p) <= coolerCap(),
   tonic: (p) => p.sp && !p.wilted && p.stage < 2 && !p.sick && p.tonicDay !== S.day && S.tonic > 0,
   fert: (p) => p.sp && !p.wilted && p.stage < 2 && !p.fert && S.fert > 0,
+  plant: (p) => canPlantPlot(p, S.seeds, FLOWERS, PLANTABLE, plantOpts(p)),
 };
+const plantOpts = (p) => ({
+  season: season(),
+  vinyl: !!(p && S.vinyl[p.land]),
+  locked: plotLocked(p),
+  preferred: FLOWER_KEYS[S.seedIdx],
+});
 function workerDo(id, p, i, w) {
   const job = workerJob(id);
   const near = Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 12;
@@ -2727,6 +2739,17 @@ function workerDo(id, p, i, w) {
     for (let k = 0; k < 4; k++) burst({ x: p.x, y: (p.y || 0) + 0.4, z: p.z }, '#CDEFD2', 2);
     floatText(p, r.cured ? '🧴 치료' : '🧴 예방', '#3E8C8C', 0.8);
     if (near) sfx.play('spray');
+    buildToolbar();
+  } else if (job === 'plant') {
+    const r = applyWorkerPlant(p, S.seeds, FLOWERS, PLANTABLE, plantOpts(p));
+    if (!r.ok) return;
+    S.seeds = r.seeds;
+    burst(p, '#8CCB5E', 8);
+    floatText(p, `🌰 ${FLOWERS[r.seed].name}`, '#5E8C3A', 0.75);
+    if (near) sfx.play('plant');
+    if (!anyPlantableSeed(S.plots, S.seeds, FLOWERS, PLANTABLE, plantOpts)) {
+      toast(`🌰 심을 씨앗이 없거나 빈 밭이 없어서 ${WORKER_NAMES.plant} 씨가 기다려요 · 🛍️ 상점에서 제철 씨앗을 사 두세요`);
+    }
     buildToolbar();
   }
   refreshPlot(i);
@@ -4129,7 +4152,7 @@ function openHelp() {
     <li><b>🔧 시설관리</b> (중급·현실): 온실·물탱크 펌프·저장고 냉동기·관리기·운반차는 날마다 낡아요(비·눈·태풍엔 온실, 여름엔 냉동기, 많이 쓰면 관리기). 상태 60% 아래면 밤에 <b>고장</b> → 온실 베드 잠김 · 자동 급수 멈춤 · 저장고 꽃이 빨리 시듦 · 관리기 못 씀 · 운반차 절반만. 시장 <b>시설</b> 탭에서 업체 수리, 또는 🔧 수리 일꾼(부품값만)을 고용하세요.</li>
     <li><b>🍙 인력관리</b> (중급·현실): 일꾼마다 기분이 있어 매일 떨어져요(한여름·비·빚이 있으면 더). 기분이 좋으면 일이 빠르고(최대 ×1.5), 바닥이면 그만둬요. 일꾼 탭에서 <b>새참</b>(1명 1만원, 기분 +20)을 내거나 매일 10시 자동으로 내게 하세요.</li>
     <li><b>💰 운영비</b> (중급·현실): 달마다 저장고 전기료, 온실 환기·전기료(겨울엔 난방비 동당 60만원), 장비 기름값·정비비. 계절마다 소득세·재산세.</li>
-    <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요. 수확 일꾼은 <b>최대 4명</b>까지 함께 일할 수 있고, 같은 밭은 한 명만 맡아요. 고용한 일꾼은 <b>레벨업</b>할 수 있으며, 수확 일꾼은 레벨이 오를수록 더 큰 수레로 한 번에 더 많이 옮겨요.</li>
+    <li><b>일꾼</b>: 꽃 시장 '일꾼' 탭에서 물주기·김매기·파종·수확 일꾼을 고용하면 매일 아침 품값을 받고 일해요. 파종 일꾼은 가진 씨앗 중 지금 계절에 맞는 것만 빈 밭에 심고, 온실에서는 계절과 상관없이, 겨울 노지는 비닐 터널이 있을 때만 심어요. 씨앗이 없거나 빈 밭이 없으면 기다려요. 수확 일꾼은 <b>최대 4명</b>까지 함께 일할 수 있고, 같은 밭은 한 명만 맡아요. 고용한 일꾼은 <b>레벨업</b>할 수 있으며, 수확 일꾼은 레벨이 오를수록 더 큰 수레로 한 번에 더 많이 옮겨요.</li>
     <li><b>🌀 태풍 (중급 여름)</b>: 전날 예보가 뜨고 밤에 지나가요. 보강 안 한 온실은 잘 부서지고(안의 꽃 절반 죽음) 문 앞에서 E로 수리해야 다시 써요. 🛍️ 상점 시설에서 온실 보강(방풍망)을 하면 피해가 크게 줄어요.</li>
     <li><b>🏭 저온 저장고 건설</b>: 🛍️ 상점 시설에서 원하는 빈 땅을 골라 새 저장고를 지어요 (1동 +250속, 최대 3동). 어느 저장고에서든 같은 창고를 써요. 스킬 <b>저장고 확장</b>은 이 용량 전체에 2배·3배를 곱해요.</li>
     <li><b>🚜 개간 모드(0)</b>: 개간 스킬 2단계부터 빈 풀밭에 밭을 직접 일궈요(2단계 12칸, 3단계 36칸). 초록 네모가 뜬 자리에서 Space. 관리기가 있으면 관리기가 갈아엎고(체력 2), 없으면 괭이로(체력 8).</li>
@@ -4518,7 +4541,7 @@ function applySave(d) {
   S.market = S.market || {};
   ensureMarket(S.market, FLOWER_KEYS, S.day);
   S.fac = S.fac || {}; S.morale = S.morale || {};
-  S.workers = migrateHarvestWorkers(migrateWorkers(S.workers));   // 방제·추가 수확 일꾼이 없던 옛 저장은 고용되지 않은 채로 이어짐
+  S.workers = migrateHarvestWorkers(migrateWorkers(S.workers));   // 방제·파종·추가 수확 일꾼이 없던 옛 저장은 고용되지 않은 채로 이어짐
   S.workerLevels = migrateWorkerLevels(S.workerLevels);   // 레벨이 없던 옛 저장은 모두 1레벨
   S.checkin = normalizeCheckin(d.S.checkin);
   S.dailySpecial = normalizeDailySpecial(d.S.dailySpecial, localDateKey());

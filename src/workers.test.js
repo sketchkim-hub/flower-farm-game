@@ -38,6 +38,8 @@ test('old saves keep the original harvest worker and leave extras unhired at lev
   assert.equal(levels.harvest, 1);
   assert.equal(levels.harvest2, 1);
   assert.equal(levels.water, 1);
+  assert.equal(workers.plant, false);
+  assert.equal(levels.plant, 1);
   assert.equal(old.S.workers.harvest2, undefined);
   assert.equal(old.S.workerLevels, undefined);
 });

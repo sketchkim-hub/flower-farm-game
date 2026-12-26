@@ -2,7 +2,7 @@
 // 옛 저장에는 harvest2~4, workerLevels 가 없다. 추가 수확 일꾼은 고용되지 않은 채로, 레벨은 1로 이어진다.
 
 export const HARVEST_WORKER_IDS = ['harvest', 'harvest2', 'harvest3', 'harvest4'];
-export const WORKER_IDS = ['water', 'weed', ...HARVEST_WORKER_IDS, 'fert', 'tonic', 'pest', 'repair'];
+export const WORKER_IDS = ['water', 'weed', 'plant', ...HARVEST_WORKER_IDS, 'fert', 'tonic', 'pest', 'repair'];
 export const WORKER_LEVEL_MAX = 3;
 // 레벨 1→2, 2→3 비용 (현실 난이도 기준, 원)
 export const WORKER_UPGRADE_BASE = [0, 0, 400000, 900000];
@@ -13,7 +13,7 @@ export const WORKER_SPEED_MULT = [1, 1, 1.15, 1.3];
 export const HARVEST_CART_SCALE = [1, 1, 1.18, 1.36];
 
 export const WORKER_NAMES = {
-  water: '철수', weed: '영희', harvest: '민수', harvest2: '수진', harvest3: '준호', harvest4: '하은',
+  water: '철수', weed: '영희', plant: '예린', harvest: '민수', harvest2: '수진', harvest3: '준호', harvest4: '하은',
   tonic: '지수', fert: '보람', pest: '하늘', repair: '대성',
 };
 
@@ -63,6 +63,7 @@ export function workerUpgradeCost(level, wageScale = 1) {
 export function migrateHarvestWorkers(workers) {
   const src = workers && typeof workers === 'object' && !Array.isArray(workers) ? { ...workers } : {};
   for (const id of HARVEST_WORKER_IDS) src[id] = !!src[id];
+  src.plant = !!src.plant;   // 파종 일꾼이 없던 옛 저장은 고용되지 않은 채로 이어짐
   return src;
 }
 
