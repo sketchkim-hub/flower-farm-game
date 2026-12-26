@@ -1368,8 +1368,14 @@ $('btnSave').onclick = () => openSaveMenu();
 $('btnDiff').onclick = () => openDifficultyMenu();
 $('btnLogout').onclick = () => logout();
 const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
-$('btnMusic').onclick = () => { sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
-$('btnSfx').onclick = () => { sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx ? '🔊 효과음 켬' : '🔈 효과음 끔'); };
+const holdSoundTap = (e) => { e.stopPropagation(); };
+for (const id of ['btnMusic', 'btnSfx']) {
+  const btn = $(id);
+  btn.addEventListener('pointerdown', holdSoundTap);
+  btn.addEventListener('touchstart', holdSoundTap, { passive: true });
+}
+$('btnMusic').onclick = (e) => { e.stopPropagation(); sfx.setMusic(!sfx.music); soundLabels(); toast(sfx.music ? '🎵 배경음악 켬' : '🔇 배경음악 끔'); };
+$('btnSfx').onclick = (e) => { e.stopPropagation(); sfx.setSfx(!sfx.sfx); soundLabels(); toast(sfx.sfx ? '🔊 효과음 켬' : '🔈 효과음 끔'); };
 soundLabels();
 $('btnCoop').onclick = () => openCoop();
 $('btnAds').onclick = () => openRewards();
