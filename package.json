@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
-    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/weeds.test.js src/iapProducts.test.js src/gemShop.test.js src/inAppReview.test.js src/checkin.test.js src/dailyOrders.test.js src/adAudio.test.js",
+    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/weeds.test.js src/iapProducts.test.js src/gemShop.test.js src/inAppReview.test.js src/checkin.test.js src/dailyOrders.test.js src/adAudio.test.js src/storage.test.js src/workers.test.js",
     "pages": "node scripts/site-pages.mjs",
     "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
