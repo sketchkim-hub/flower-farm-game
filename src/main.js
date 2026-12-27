@@ -49,6 +49,18 @@ import {
 import {
   emptyDailySpecial, normalizeDailySpecial, dailyOrdersHtml, fulfillDailyOrder, readyDailyOrders,
 } from './dailyOrders.js';
+import {
+  emptySmartfarm, normalizeSmartfarm, skillUnlockStatus, learnSkill, startStage, tickSmartfarmDay,
+  applyClimateControl, feedFish, plantHydro, harvestHydro, harvestAllReady, completeHarvestOrder,
+  solveDiagnosis, nextQuestHint, SMARTFARM_SKILL,
+} from './smartfarm.js';
+import {
+  SMARTFARM_SITE, INDOOR, buildOutdoorSmartfarm, outdoorColliders, buildIndoorScene,
+} from './smartfarmWorld.js';
+import {
+  questHtml, skillBlockHtml, controlHtml, hydroHtml, aquaHtml, cultureHtml, shopHtmlSf,
+  bookHtml, endingHtml, tutorialHtml,
+} from './smartfarmUI.js';
 
 const sfx = createAudio();
 
@@ -94,6 +106,7 @@ function freshState() {
     weather: 'sun', market: {}, orders: [], plots: [], stats: { harvested: 0, sold: 0, earned: 0 },
     coop: { week: 0, total: 0, mine: 0, members: null, claimed: false }, giftDay: -1, forecastDay: -1,
     checkin: emptyCheckin(), dailySpecial: emptyDailySpecial(),
+    smartfarm: emptySmartfarm(),
   };
 }
 let S = freshState();
@@ -141,7 +154,7 @@ const idle = createIdle({
   plotLocked: (p) => plotLocked(p), won, weatherIcon: () => weatherIcon(), isNormal: () => isNormal(),
   sleep: () => sleep(false), save: () => saveGame(), openPanel: (h, a) => openPanel(h, a), closePanel: () => closePanel(), toast: (m) => toast(m),
   busy: () => panelOpen || homeOpen || transitioning || sleeping || nameLock || tut.on,
-  refreshAll: () => { rebuildAllPlots(); refreshLand(); refreshTanks(); refreshWild(); refreshFences(); refreshWorkers(); refreshCoolers(); refreshGhDamage(); refreshFacVis(); buildToolbar(); updateHud(); },
+  refreshAll: () => { rebuildAllPlots(); refreshLand(); refreshTanks(); refreshWild(); refreshFences(); refreshWorkers(); refreshCoolers(); refreshGhDamage(); refreshFacVis(); refreshSmartfarmVis(); buildToolbar(); updateHud(); },
 });
 
 async function init() {
@@ -190,6 +203,8 @@ async function init() {
   refreshCoolers();
   syncDiff();
   refreshGhDamage();
+  refreshSmartfarmVis();
+  restoreSmartfarmPlace();
   buildToolbar();
   updateHud();
   $('loading').remove();
@@ -660,6 +675,23 @@ canvas.addEventListener('wheel', (e) => { cam.dist = Math.min(22, Math.max(5, ca
 
 function collide(pos) {
   const R = 0.35;
+  if (sfInside()) {
+    for (const c of (indoorView && indoorView.colliders) || []) {
+      if (c.r !== undefined) {
+        const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + R;
+        if (d < m && d > 1e-4) { pos.x = c.x + (dx / d) * m; pos.z = c.z + (dz / d) * m; }
+      } else {
+        const dx = pos.x - c.x, dz = pos.z - c.z;
+        const ox = c.hw + R - Math.abs(dx), oz = c.hd + R - Math.abs(dz);
+        if (ox > 0 && oz > 0) {
+          if (ox < oz) pos.x += Math.sign(dx || 1) * ox; else pos.z += Math.sign(dz || 1) * oz;
+        }
+      }
+    }
+    pos.x = Math.min(INDOOR.bounds.x, Math.max(-INDOOR.bounds.x, pos.x));
+    pos.z = Math.min(INDOOR.bounds.z, Math.max(-INDOOR.bounds.z, pos.z));
+    return;
+  }
   for (const c of world.colliders) {
     if (c.r !== undefined) {
       const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = c.r + R;
@@ -710,9 +742,12 @@ function updatePlayer(dt) {
     player.walk *= 0.85;
   }
   collide(player.pos);
-  const inBox = (g) => Math.abs(player.pos.x - g.x) < 3 && Math.abs(player.pos.z - g.z) < 4;
-  const inGH = inBox(GREENHOUSE) || (S.owned.gh2 && inBox(GREENHOUSE2));
-  player.pos.y = heightAt(player.pos.x, player.pos.z) + (inGH ? 0.25 : 0);
+  if (sfInside()) player.pos.y = 0;
+  else {
+    const inBox = (g) => Math.abs(player.pos.x - g.x) < 3 && Math.abs(player.pos.z - g.z) < 4;
+    const inGH = inBox(GREENHOUSE) || (S.owned.gh2 && inBox(GREENHOUSE2));
+    player.pos.y = heightAt(player.pos.x, player.pos.z) + (inGH ? 0.25 : 0);
+  }
   farmer.position.copy(player.pos);
   farmer.rotation.y = player.yaw;
 
@@ -738,6 +773,7 @@ function updatePlayer(dt) {
 }
 
 function targetPlot() {
+  if (sfInside()) return -1;
   const fx = player.pos.x + Math.sin(player.yaw) * 1.0;
   const fz = player.pos.z + Math.cos(player.yaw) * 1.0;
   let best = -1, bd = 0.95;
@@ -827,6 +863,7 @@ function selectSpray() {
 }
 function useTool() {
   if (panelOpen || player.act > 0) return;
+  if (sfInside()) { toast('스마트팜 안에서는 존 앞에서 E로 관리하세요'); return; }
   if (S.tool === TONIC_TOOL) { applyCare('tonic'); return; }
   if (S.tool === SPRAY_TOOL) { applyCare('spray'); return; }
   if (!TOOLS[S.tool]) S.tool = 0;
@@ -1027,6 +1064,7 @@ function sleep(fainted = false) {
   }
   if (frozen) setTimeout(() => { toast(`❄️ 서리가 내려 노지 꽃 ${frozen}칸이 얼었어요 · 비닐 터널로 막을 수 있어요`); sfx.play('frost'); }, 2400);
   nightRisks();
+  tickSmartfarmNight();
   const brokeNow = facilitiesNight();
   if (brokeNow.length) (S.pendingRisk ||= { raids: [], locust: null, sick: 0, sickDead: 0, typhoon: null }).broken = brokeNow;
   if (weedBlocked) setTimeout(() => toast(`🌿 잡초 때문에 ${weedBlocked}칸이 자라지 못했어요 · 호미(6)로 뽑아 주세요`), 3000);
@@ -1091,9 +1129,217 @@ function firstTips() {
   setTimeout(() => toast('꽃은 봉오리일 때 5번 가위로 잘라야 최상품 ★★★'), 5400);
 }
 
+// ───────────── 스마트팜 (최종 스킬 · 내부 맵) ─────────────
+let indoorView = null;
+let outdoorSmartfarm = null;
+let smartfarmCollidersOn = false;
+const sfState = () => (S.smartfarm ||= emptySmartfarm());
+const sfInside = () => !!(S.smartfarm && S.smartfarm.inside && S.smartfarm.stage >= 1);
+
+function refreshSmartfarmVis() {
+  const sf = sfState();
+  const show = sf.stage >= 1 || sf.constructing === 1;
+  if (show && !outdoorSmartfarm) {
+    outdoorSmartfarm = buildOutdoorSmartfarm();
+    outdoorSmartfarm.position.set(SMARTFARM_SITE.x, heightAt(SMARTFARM_SITE.x, SMARTFARM_SITE.z), SMARTFARM_SITE.z);
+    scene.add(outdoorSmartfarm);
+  }
+  if (outdoorSmartfarm) {
+    outdoorSmartfarm.visible = show;
+    if (outdoorSmartfarm.userData.led) outdoorSmartfarm.userData.led.intensity = show && sf.stage >= 1 ? 1.6 : 0.3;
+  }
+  if (sf.stage >= 1 && !smartfarmCollidersOn) {
+    world.colliders.push(...outdoorColliders());
+    smartfarmCollidersOn = true;
+  }
+  const btn = $('btnSmartfarm');
+  if (btn) btn.hidden = !sf.learned;
+}
+
+function rebuildIndoor() {
+  if (indoorView && farmer && farmer.parent === indoorView.scene) indoorView.scene.remove(farmer);
+  if (indoorView && cursor && cursor.parent === indoorView.scene) indoorView.scene.remove(cursor);
+  indoorView = buildIndoorScene(sfState());
+}
+
+function enterSmartfarm(silent = false) {
+  const sf = sfState();
+  if (sf.stage < 1) { toast('스마트팜 1단계 공사가 끝나야 들어갈 수 있어요'); sfx.play('error'); return; }
+  if (!silent) {
+    sf.outdoorPos = player.pos.toArray();
+  }
+  rebuildIndoor();
+  scene.remove(farmer);
+  if (cursor) scene.remove(cursor);
+  indoorView.scene.add(farmer);
+  if (cursor) indoorView.scene.add(cursor);
+  const p = silent && sf.indoorPos ? sf.indoorPos : [INDOOR.spawn.x, 0, INDOOR.spawn.z];
+  player.pos.set(p[0], 0, p[2]);
+  cam.dist = Math.max(cam.dist, 20);
+  cam.pitch = Math.max(cam.pitch, 0.88);
+  sf.inside = true;
+  sf.indoorPos = player.pos.toArray();
+  if (!sf.tutorials.enter) {
+    sf.tutorials.enter = true;
+    openPanel(tutorialHtml(Math.max(1, sf.stage)));
+  } else if (!silent) toast('🏭 스마트팜 안으로 들어왔어요 · 출구에서 E로 나가요');
+  saveGame();
+}
+
+function exitSmartfarm() {
+  const sf = sfState();
+  sf.indoorPos = player.pos.toArray();
+  sf.inside = false;
+  if (indoorView) {
+    indoorView.scene.remove(farmer);
+    if (cursor) indoorView.scene.remove(cursor);
+  }
+  scene.add(farmer);
+  if (cursor) scene.add(cursor);
+  const p = sf.outdoorPos || [SMARTFARM_SITE.door.x, 0, SMARTFARM_SITE.door.z];
+  player.pos.set(p[0], heightAt(p[0], p[2]), p[2]);
+  cam.dist = 12;
+  cam.pitch = 0.72;
+  toast('🌤️ 야외 농장으로 나왔어요');
+  saveGame();
+}
+
+function restoreSmartfarmPlace() {
+  const sf = sfState();
+  if (sf.inside && sf.stage >= 1) enterSmartfarm(true);
+}
+
+function tickSmartfarmNight() {
+  const sf = sfState();
+  if (!sf.learned) return;
+  const r = tickSmartfarmDay(sf, { season: season(), weather: S.weather, mode: S.mode, day: S.day });
+  if (r.cost) S.gold -= r.cost;
+  if (r.income) { S.gold += r.income; S.stats.earned = (S.stats.earned || 0) + r.income; }
+  if (r.built) {
+    refreshSmartfarmVis();
+    if (sfInside()) {
+      rebuildIndoor();
+      indoorView.scene.add(farmer);
+      if (cursor) indoorView.scene.add(cursor);
+    }
+    setTimeout(() => {
+      toast(`🏭 ${r.built}단계 공사 완료!`);
+      if (r.built === 6) openPanel(endingHtml(sf));
+      else openPanel(tutorialHtml(r.built));
+    }, 1800);
+  } else if (r.card) {
+    setTimeout(() => toast(`🩺 스마트팜 진단: ${r.card.symptom}`), 2200);
+  }
+  if (r.cost || r.income) setTimeout(() => toast(`🏭 스마트팜 운영비 ${won(r.cost)}${r.income ? ` · 방문·직판 ${won(r.income)}` : ''}`), 2600);
+}
+
+function openSmartfarmQuest() {
+  const sf = sfState();
+  if (!sf.learned) { toast('스킬 창(K)에서 최종 스킬 「스마트팜 제작」을 먼저 배우세요'); return; }
+  openPanel(questHtml(sf, { gold: S.gold, mode: S.mode, sp: S.sp }), bindSmartfarmPanel);
+}
+function openSmartfarmControl() { openPanel(controlHtml(sfState()), bindSmartfarmPanel); }
+function openSmartfarmBook() { openPanel(bookHtml(sfState()), bindSmartfarmPanel); }
+function openSmartfarmHydro() { openPanel(hydroHtml(sfState()), bindSmartfarmPanel); }
+function openSmartfarmAqua() { openPanel(aquaHtml(sfState()), bindSmartfarmPanel); }
+function openSmartfarmCulture() { openPanel(cultureHtml(sfState()), bindSmartfarmPanel); }
+function openSmartfarmShop() { openPanel(shopHtmlSf(sfState()), bindSmartfarmPanel); }
+
+function bindSmartfarmPanel(el) {
+  if (!el) return;
+  const sf = sfState();
+  const learn = el.querySelector('[data-sflearn]');
+  if (learn) learn.onclick = () => {
+    const r = learnSkill(sf, { ownedGh2: !!S.owned.gh2, greenhouseSkill: P('greenhouse'), level: S.level, sp: S.sp });
+    if (!r.ok) { toast('최종 스킬 조건을 아직 채우지 못했어요'); sfx.play('error'); return; }
+    S.sp -= SMARTFARM_SKILL.sp;
+    toast('🏭 최종 스킬 「스마트팜 제작」을 배웠어요 · 퀘스트에서 1단계를 시작하세요');
+    updateHud();
+    refreshSmartfarmVis();
+    openSmartfarmQuest();
+  };
+  el.querySelectorAll('[data-sfstage]').forEach((b) => (b.onclick = () => {
+    const stage = +b.dataset.sfstage;
+    const r = startStage(sf, stage, S.gold, S.mode);
+    if (!r.ok) { toast(r.reason === 'gold' ? '돈이 부족해요' : r.reason === 'expertise' ? '전문성 조건을 먼저 채우세요' : '아직 착공할 수 없어요'); sfx.play('error'); return; }
+    S.gold = r.gold;
+    toast(`🏭 ${stage}단계 착공 · ${sf.constructLeft}일 뒤 완공`);
+    refreshSmartfarmVis();
+    updateHud();
+    saveGame();
+    openSmartfarmQuest();
+  }));
+  el.querySelectorAll('[data-sf]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.sf;
+    if (k === 'book') openSmartfarmBook();
+    else if (k === 'control') openSmartfarmControl();
+    else if (k === 'quest') openSmartfarmQuest();
+    else if (k === 'apply') {
+      applyClimateControl(sf, {
+        temp: +el.querySelector('#sfTemp')?.value,
+        humidity: +el.querySelector('#sfHum')?.value,
+        ec: el.querySelector('#sfEc') ? +el.querySelector('#sfEc').value : undefined,
+        ph: el.querySelector('#sfPh') ? +el.querySelector('#sfPh').value : undefined,
+        ledHours: +el.querySelector('#sfLed')?.value,
+        ledColor: el.querySelector('#sfLedC')?.value,
+      });
+      toast('📟 목표값을 적용했어요');
+      openSmartfarmControl();
+    } else if (k === 'auto') {
+      sf.autoLevel = Math.min(3, (sf.autoLevel || 0) + 1);
+      toast(`📟 자동 제어 ${sf.autoLevel}단계`);
+      openSmartfarmControl();
+    } else if (k === 'harvall') {
+      const n = harvestAllReady(sf);
+      toast(n ? `🥬 수경 작물 ${n}개를 수확했어요` : '수확할 베드가 없어요');
+      if (indoorView) indoorView.refresh(sf);
+      openSmartfarmHydro();
+    } else if (k === 'order') {
+      const r = completeHarvestOrder(sf);
+      toast(r.ok ? '📦 수확물 납품 주문을 마쳤어요' : r.reason === 'need' ? `수확물이 ${r.have}/6개예요` : '아직 납품할 수 없어요');
+      openSmartfarmShop();
+    }
+  }));
+  el.querySelectorAll('[data-sfdiag]').forEach((b) => (b.onclick = () => {
+    const r = solveDiagnosis(sf, b.dataset.sfdiag, b.dataset.ans);
+    toast(r.ok ? '🩺 원인을 맞혔어요 · 도감에 기록' : '다시 생각해 보세요 · 힌트: 증상과 센서를 같이 보세요');
+    if (!r.ok) sfx.play('error');
+    openSmartfarmControl();
+  }));
+  el.querySelectorAll('[data-sfplant]').forEach((b) => (b.onclick = () => {
+    const [i, crop] = b.dataset.sfplant.split(':');
+    const r = plantHydro(sf, +i, crop);
+    toast(r.ok ? '🌱 수경 베드에 심었어요' : '이 베드에는 아직 심을 수 없어요');
+    if (indoorView) indoorView.refresh(sf);
+    openSmartfarmHydro();
+  }));
+  el.querySelectorAll('[data-sfharv]').forEach((b) => (b.onclick = () => {
+    const r = harvestHydro(sf, +b.dataset.sfharv);
+    toast(r.ok ? `🥬 ${r.n}개 수확` : '아직 수확할 수 없어요');
+    if (indoorView) indoorView.refresh(sf);
+    openSmartfarmHydro();
+  }));
+  el.querySelectorAll('[data-sffeed]').forEach((b) => (b.onclick = () => {
+    feedFish(sf, +b.dataset.sffeed);
+    toast('🐟 먹이를 줬어요 · 너무 많으면 물이 흐려져요');
+    openSmartfarmAqua();
+  }));
+}
+
 // ───────────── 상호작용 (E) ─────────────
 function nearestSpot() {
   const p = player.pos;
+  if (sfInside() && indoorView) {
+    let best = null, bd = 9;
+    for (const s of indoorView.spots) {
+      const d = Math.hypot(p.x - s.x, p.z - s.z);
+      if (d < s.r && d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+  if (sfState().stage >= 1 && Math.hypot(p.x - SMARTFARM_SITE.door.x, p.z - SMARTFARM_SITE.door.z) < 2.4) {
+    return { id: 'sf-enter', label: 'E: 스마트팜 들어가기' };
+  }
   if (p.distanceTo(SPOTS.stall.front) < 2.4) return { id: 'stall', label: dailyReadyCount() ? 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · 🌟 특별 주문 납품 가능 · F 가방 꽃 모두 판매' : 'E: 꽃 시장 (판매 · 시세 · 꽃다발 · 주문) · F 가방 꽃 모두 판매' };
   if (allCoolers().some((c) => p.distanceTo(c.front) < 2.0)) return { id: 'cooler', label: `E: 저온 저장고 (${storeCount(S.cooler)}/${coolerCap()}속) · F 모두 넣기 · G 모두 꺼내기` };
   for (const [id, t] of Object.entries(TANKS)) {
@@ -1122,6 +1368,13 @@ function interact() {
   else if (s.id === 'wild') pickWild(s.i);
   else if (s.id === 'tank') toggleValve(s.tank);
   else if (s.id === 'ghrepair') repairGh(s.gh);
+  else if (s.id === 'sf-enter') enterSmartfarm();
+  else if (s.id === 'sf-exit') exitSmartfarm();
+  else if (s.id === 'sf-control') openSmartfarmControl();
+  else if (s.id === 'sf-hydro') { if (sfState().stage >= 2) openSmartfarmHydro(); else toast(s.label); }
+  else if (s.id === 'sf-aqua') { if (sfState().stage >= 3) openSmartfarmAqua(); else toast(s.label); }
+  else if (s.id === 'sf-culture') { if (sfState().stage >= 5) openSmartfarmCulture(); else toast(s.label); }
+  else if (s.id === 'sf-shop') { if (sfState().stage >= 6) openSmartfarmShop(); else toast(s.label); }
 }
 
 // ───────────── 경험치 ─────────────
@@ -1266,7 +1519,8 @@ function updateHud() {
   $('weather').textContent = weatherIcon();
   $('gold').textContent = `💰 ${won(S.gold)}${S.gold < 0 ? ' (빚)' : ''}`;
   $('gold').classList.toggle('debt', S.gold < 0);
-  $('farmname').textContent = `🌷 ${S.farmName} · ${S.playerName}${isNormal() ? ` · ${diff().name.split(' ')[1]}` : ''}`;
+  $('farmname').textContent = `🌷 ${S.farmName} · ${S.playerName}${isNormal() ? ` · ${diff().name.split(' ')[1]}` : ''}${sfState().title ? ` · ${sfState().title}` : ''}`;
+  if ($('btnSmartfarm')) $('btnSmartfarm').hidden = !sfState().learned;
   $('lvl').textContent = `Lv.${S.level}`;
   $('xpbar').style.width = `${(S.xp / xpForLevel(S.level)) * 100}%`;
   $('sp').textContent = S.sp || '';
@@ -1294,6 +1548,7 @@ function openPanel(html, after) {
   keys.clear();
   $('panelBody').innerHTML = html;
   $('panel').hidden = false;
+  $('panelBody').scrollTop = 0;
   document.body.classList.add('panel-open');
   after && after($('panelBody'));
   // 키보드로 바로 쓸 수 있게: 고르던 버튼을 다시 고르거나, 처음 열면 창에 초점 (↑↓로 버튼 고르기)
@@ -1365,6 +1620,7 @@ $('btnSkills').onclick = () => openSkills();
 $('btnBag').onclick = () => openBag();
 $('btnHelp').onclick = () => openHelp();
 $('btnSave').onclick = () => openSaveMenu();
+$('btnSmartfarm') && ($('btnSmartfarm').onclick = () => openSmartfarmQuest());
 $('btnDiff').onclick = () => openDifficultyMenu();
 $('btnLogout').onclick = () => logout();
 const soundLabels = () => { $('btnMusic').textContent = sfx.music ? '🎵' : '🔇'; $('btnSfx').textContent = sfx.sfx ? '🔊' : '🔈'; };
@@ -1451,7 +1707,7 @@ async function sleepTransition(fainted) {
     console.error('잠자기 처리 오류', err);
     setTimeout(() => toast('⚠️ 하루를 넘기는 중 문제가 생겼어요. 새로고침하면 대부분 해결돼요'), 2600);
   }
-  if (fainted) player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1));
+  if (fainted && !sfInside()) player.pos.copy(SPOTS.house.door).add(new THREE.Vector3(0, 0, 1));
   const cal = calendar(S.day), ev = activeEvents(S.day);
   d.classList.add('morning');
   d.innerHTML = `<div class="nf-icon">🌙 … ${weatherIcon()}</div>
@@ -3326,6 +3582,7 @@ function tillerNeeds(p) {
 }
 function runTiller() {
   if (panelOpen || tillerRun) return;
+  if (sfInside()) { toast('스마트팜 안에서는 관리기를 쓸 수 없어요'); return; }
   if (!S.tiller) {
     toast(P('machinery') < 1 ? '🚜 관리기는 스킬 창(K)에서 "기계 조작"을 배운 뒤 🛍️ 상점 시설에서 살 수 있어요' : `🚜 관리기는 🛍️ 상점 시설에서 살 수 있어요 (Lv.${TILLER.level}, ${won(TILLER.cost)})`);
     sfx.play('error');
@@ -3500,7 +3757,11 @@ function computeAlerts() {
   const dailyReady = dailyReadyCount();
   if (dailyReady) out.push({ lv: 1, icon: '🌟', text: `오늘의 특별 주문 ${dailyReady}건 납품 가능`, go: { spot: () => SPOTS.stall.front, panel: () => openMarket('orders'), arriveOpen: true } });
   if (canClaimCheckin(S.checkin, localDateKey()) && !tut.on) out.push({ lv: 0, icon: '📅', text: '오늘 출석 보상 받기', go: { panel: () => openCheckin() } });
-  if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)', go: { spot: () => SPOTS.house.door } });
+  if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: sfInside() ? '밤이 깊었어요 · 스마트팜 안에서 날이 바뀌어요 (나가서 집에서 자도 돼요)' : '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)', go: { spot: () => (sfInside() ? INDOOR.exit : SPOTS.house.door) } });
+  const sf = S.smartfarm || emptySmartfarm();
+  if (sf.learned && sf.stage < 6) out.push({ lv: 1, icon: '🏭', text: nextQuestHint(sf), go: { panel: () => openSmartfarmQuest() } });
+  if (sf.pendingCard) out.push({ lv: 2, icon: '🩺', text: '스마트팜 진단 카드가 있어요 · 환경 제어실에서 원인을 고르세요', go: { panel: () => openSmartfarmControl() } });
+  if (sf.stage >= 1 && !sfInside()) out.push({ lv: 0, icon: '🏭', text: '스마트팜 온실 문 앞에서 E로 들어가기', go: { spot: () => SMARTFARM_SITE.door } });
   if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)`, go: { panel: () => openSkills() } });
   const ex = EXPANSIONS.find((e) => !S.owned[e.id] && (!e.req || S.owned[e.req]) && S.level >= e.level && S.gold >= e.cost);
   if (ex) out.push({ lv: 0, icon: '🏗️', text: `${ex.name} 가능 (K)`, go: { panel: () => openSkills() } });
@@ -3891,6 +4152,7 @@ function refreshLand() {
     landVis.gh2 = world.add('Greenhouse', GREENHOUSE2.x, GREENHOUSE2.z);
     world.colliders.push(...greenhouseColliders(GREENHOUSE2.x, GREENHOUSE2.z));
   }
+  refreshSmartfarmVis();
 }
 
 // ───────────── 들꽃 채취 ─────────────
@@ -4087,9 +4349,11 @@ function openSkills() {
     }).join('')}</div>
      <h3>액티브 스킬 (2포인트, 하루 1번)</h3><div style="display:grid;gap:6px">${Object.entries(ACTIVES).map(([id, a]) => `<div class="skill"><div class="ic">${a.icon}</div>
         <div><b>${a.name}</b> <kbd>${a.key}</kbd><div class="muted">${a.desc} · 체력 ${a.stamina}</div></div>
-        <button class="btn alt" data-learn="${id}" ${S.actives[id] || S.sp < a.cost ? 'disabled' : ''}>${S.actives[id] ? '습득' : '배우기'}</button></div>`).join('')}</div>`,
+        <button class="btn alt" data-learn="${id}" ${S.actives[id] || S.sp < a.cost ? 'disabled' : ''}>${S.actives[id] ? '습득' : '배우기'}</button></div>`).join('')}</div>
+     ${skillBlockHtml(sfState(), { unlock: skillUnlockStatus({ ownedGh2: !!S.owned.gh2, greenhouseSkill: P('greenhouse'), level: S.level, sp: S.sp, learned: sfState().learned }) })}`,
     (el) => {
       el.querySelectorAll('[data-buyland]').forEach((b) => (b.onclick = () => buyExpansion(b.dataset.buyland)));
+      bindSmartfarmPanel(el);
       el.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => {
         const id = b.dataset.up;
         S.sp--; S.passives[id] = (S.passives[id] || 0) + 1;
@@ -4173,6 +4437,7 @@ function openHelp() {
     <li><b>물탱크</b>: 온실 옆에 물탱크를 설치하고(농장 확장) 수도 밸브를 E로 열면 온실 베드에 매일 아침 물이 자동으로 들어가요. 탱크는 매일 조금씩, 비 오는 날엔 많이 채워집니다.</li>
     <li><b>농장 확장</b>: 레벨이 오르면 스킬 창(K)에서 땅을 사고 온실을 지어요. 새 땅의 돌·잡초는 괭이로 개간합니다.</li>
     <li><b>저장고 확장</b>: 스킬 창(K)에서 올리면 저온 저장고 용량이 <b>1배 → 2배 → 3배</b>가 돼요. 기본 200속이면 400속, 600속이 되고, 증설·새로 지은 저장고 용량에도 같이 곱해져요.</li>
+    <li><b>🏭 최종 스킬 · 꽃길 스마트팜</b>: 유리온실과 온실 관리 2단계, Lv.10, 스킬 포인트 3이 있으면 스킬 창(K)에서 「스마트팜 제작」을 배워요. 6단계로 수경재배·환경 제어실·물고기 양식·문화공간·샵을 짓고, 야외 온실 문 앞에서 <b>E</b>로 별도 내부 맵에 들어갑니다. 학습 도감과 진단 카드로 온도·습도·EC·pH·수질을 익혀요.</li>
     <li><b>들꽃</b>: 농장 둘레 풀밭에 핀 제비꽃·패랭이꽃·구절초 등을 E로 채취해요. 계절마다 다른 꽃이 피고 며칠 뒤 다시 핍니다.</li>
     <li><b>소재</b>: 안개꽃(채움꽃)과 유칼립투스(잎, 여러 번 수확)를 꽃다발에 넣으면 값이 올라요.</li>
     <li>판매가는 매일 바뀌는 <b>양재 화훼공판장 경매 시세</b>를 따라요. 졸업식·어버이날·추석·연말엔 값이 오르고, 한여름엔 내려가요. 한꺼번에 많이 팔면 그날 값이 떨어지니 저온 저장고에 나눠 두세요.</li>
@@ -4524,7 +4789,12 @@ function startFresh() {
 // ───────────── 저장 ─────────────
 // 자동 저장(잠잘 때 · 20초마다) + 수동 저장 + 슬롯 3개 + 저장 코드(다른 기기로 옮기기)
 const SLOT_KEY = (n) => `flowerfarm-slot-${n}`;
-const snapshot = () => ({ v: 3, S, pos: player.pos.toArray(), savedAt: Date.now() });
+const snapshot = () => {
+  const sf = sfState();
+  if (sf.inside) sf.indoorPos = player.pos.toArray();
+  else if (sf.stage >= 1) sf.outdoorPos = player.pos.toArray();
+  return { v: 3, S, pos: player.pos.toArray(), savedAt: Date.now() };
+};
 function saveGame(manual = false) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
@@ -4551,6 +4821,7 @@ function applySave(d) {
   S.workerLevels = migrateWorkerLevels(S.workerLevels);   // 레벨이 없던 옛 저장은 모두 1레벨
   S.checkin = normalizeCheckin(d.S.checkin);
   S.dailySpecial = normalizeDailySpecial(d.S.dailySpecial, localDateKey());
+  S.smartfarm = normalizeSmartfarm(d.S.smartfarm);
   if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
@@ -4961,7 +5232,11 @@ function loop() {
     if (today !== lastLocalDate) { lastLocalDate = today; syncRetention(); maybePromptCheckin(); }
     updateHud(); renderAlerts(); updateGuide(); hudTimer = 0.25;
   }
-  renderer.render(scene, camera);
+  if (sfInside() && indoorView) {
+    indoorView.animate(tt);
+    indoorView.refresh(S.smartfarm);
+    renderer.render(indoorView.scene, camera);
+  } else renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
 
