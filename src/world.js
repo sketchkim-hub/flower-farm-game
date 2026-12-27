@@ -181,7 +181,7 @@ export function buildWorld(scene, assets) {
     [0, 2, 8], [GREENHOUSE.x, GREENHOUSE.z, 6], [SPOTS.house.x, SPOTS.house.z, 5], [SPOTS.stall.x, SPOTS.stall.z, 4],
     [SPOTS.cooler.x, SPOTS.cooler.z, 3], [SPOTS.well.x, SPOTS.well.z, 2.5], [SPOTS.windmill.x, SPOTS.windmill.z, 4],
     [SPOTS.pond.x, SPOTS.pond.z, 6.5], [9, 7.2, 2.5], [13.5, 2.5, 2], [-10, 0, 2],
-    [GREENHOUSE2.x, GREENHOUSE2.z, 6.5],
+    [GREENHOUSE2.x, GREENHOUSE2.z, 6.5], [-22, -16, 8],
     ...Object.values(LAND).map((l) => [l.x + ((l.cols - 1) * 1.3) / 2, l.z + ((l.rows - 1) * 1.3) / 2, Math.max(l.cols, l.rows) * 0.95 + 1.5]),
   ];
   const free = (x, z) => keepOut.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r);

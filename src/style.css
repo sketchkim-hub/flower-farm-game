@@ -107,6 +107,18 @@ kbd { font-size: 10px; background: #0001; border-radius: 4px; padding: 0 4px; ma
 .skill .ic { font-size: 26px; text-align: center; }
 .pips { letter-spacing: 2px; color: var(--pink); }
 .help li { margin: 4px 0; }
+.sf-btn, .sf-choices .btn, .sf-controls input, .sf-controls select { min-width: 44px; min-height: 44px; }
+.sf-dash { display: grid; gap: 8px; margin: 8px 0; }
+.sf-bar { display: grid; grid-template-columns: 72px 1fr; gap: 4px 8px; align-items: center; background: var(--paper2); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.sf-bar i { grid-column: 1 / -1; display: block; height: 10px; background: #0001; border-radius: 99px; overflow: hidden; }
+.sf-bar em { display: block; height: 100%; background: #c45c4a; }
+.sf-bar.ok em { background: var(--green); }
+.sf-bar small { grid-column: 1 / -1; opacity: .7; }
+.sf-controls { display: grid; gap: 8px; margin: 8px 0; }
+.sf-controls label { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.sf-controls input, .sf-controls select { width: 96px; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.sf-choices { display: grid; gap: 8px; }
+.sf-card { background: #fff6dc; border: 1px solid var(--gold); border-radius: 12px; padding: 10px; margin: 8px 0; }
 table.inv { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.inv td, table.inv th { border-bottom: 1px solid var(--line); padding: 4px; text-align: left; }
 
