@@ -445,3 +445,118 @@ body.panel-open #guide, body.tut #guide { display: none; }
   body:has(#guide:not([hidden]):not(.mini)) #alerts { top: 360px; }
   #topleft .diffpill { font-size: 11px; padding: 2px 8px; min-height: 28px; }
 }
+
+/* 폰 할 일: 작은 아이콘 + 펼침 목록. 오른쪽 HUD 바로 아래(가로는 왼쪽)에 두고 노치·조이스틱과 겹치지 않게 */
+#alerts { z-index: 32; }
+.al-head { min-height: 32px; }
+.al-icon {
+  position: relative;
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 #0002;
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.al-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.al-urgent-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.al-sheet {
+  width: min(260px, calc(100vw - 16px));
+  overflow: hidden;
+  background: var(--paper);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #0002;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.al-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: min(36dvh, calc(100dvh - 340px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.al-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.al-sheet-head b { font-weight: 700; }
+.al-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper2);
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+#alerts.phone {
+  width: auto;
+  max-width: calc(100vw - 16px);
+  align-items: flex-end;
+  right: max(8px, calc(env(safe-area-inset-right, 0px) + 6px));
+}
+#alerts.phone .al { min-height: 44px; align-items: center; }
+#alerts.phone.land .al-sheet {
+  width: min(240px, calc(100vw - 280px));
+}
+#alerts.phone.land .al-sheet-body {
+  max-height: min(80px, calc(100dvh - 300px));
+}
+@media (max-width: 640px) {
+  body:has(#alerts.phone) #guide:not(.mini):not([hidden]) { right: 60px; }
+}
+@media (pointer: coarse) {
+  .al-head { min-height: 44px; padding: 8px 14px; }
+}

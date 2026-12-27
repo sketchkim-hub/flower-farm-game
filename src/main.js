@@ -90,6 +90,8 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  lastAlertKey = '';
+  renderAlerts();
 });
 
 // ───────────── 게임 상태 ─────────────
@@ -451,7 +453,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyF') quickAction('put');
   if (e.code === 'KeyG') quickAction('take');
-  if (e.code === 'KeyN') { alertsCollapsed = !alertsCollapsed; renderAlerts(); }
+  if (e.code === 'KeyN') { setAlertsCollapsed(!alertsCollapsed); }
   // 카메라 (마우스 없이): , . 돌리기 · - = 가까이/멀리 · PageUp/PageDown 위아래
   if (e.code === 'Comma') cam.yaw += 0.35;
   if (e.code === 'Period') cam.yaw -= 0.35;
@@ -3696,7 +3698,38 @@ function useWeeder(i) {
 }
 
 // ───────────── 오른쪽 알림 (지금 필요한 일) ─────────────
-let alertsCollapsed = innerWidth < 640;
+// 폰(세로·가로)에서는 작은 아이콘만 두고, 누르면 목록을 펼침
+const mobileAlertsHud = () => innerWidth <= 640 || innerHeight <= 500;
+let alertsCollapsed = mobileAlertsHud();
+function setAlertsCollapsed(on) {
+  alertsCollapsed = !!on;
+  lastAlertKey = '';
+  renderAlerts();
+}
+function placeAlerts() {
+  const el = $('alerts');
+  const hud = $('hud');
+  const tr = $('topright');
+  if (!el || !tr || !hud || hud.hidden) return;
+  const phone = mobileAlertsHud();
+  const landscape = phone && innerWidth > innerHeight && innerHeight <= 500;
+  el.classList.toggle('phone', phone);
+  el.classList.toggle('land', landscape);
+  const r = tr.getBoundingClientRect();
+  const gap = 8;
+  if (landscape) {
+    el.style.top = `${Math.max(8, Math.round(r.top))}px`;
+    el.style.right = `${Math.round(Math.max(gap, innerWidth - r.left + gap))}px`;
+  } else {
+    el.style.top = `${Math.round(r.bottom + gap)}px`;
+    el.style.right = '';
+  }
+}
+function alertItemsHtml(items) {
+  if (!items.length) return '<div class="al lv0"><span>😊</span><span>지금은 할 일이 없어요</span></div>';
+  return items.slice(0, 7).map((a, i) => `<${a.go ? `button data-al="${i}"` : 'div'} class="al lv${a.lv}${a.go ? ' go' : ''}"><span>${a.icon}</span><span>${a.text}</span>${a.go ? `<span class="al-go">${a.go.panel && !a.go.spot && !a.go.plots ? '열기' : '가기'} ›</span>` : ''}</${a.go ? 'button' : 'div'}>`).join('')
+    + (items.length > 7 ? `<div class="al muted">외 ${items.length - 7}건</div>` : '');
+}
 function computeAlerts() {
   const out = [];
   const mine = S.plots.filter((p) => p.sp && !plotLocked(p));
@@ -3773,14 +3806,33 @@ function renderAlerts() {
   const el = $('alerts');
   if (!el) return;
   const items = computeAlerts();
-  const key = alertsCollapsed + items.map((a) => a.text).join('|');
-  if (key === lastAlertKey) return;
-  lastAlertKey = key;
-  const urgent = items.filter((a) => a.lv >= 3).length;
-  el.innerHTML = `<button class="al-head" id="alToggle">🔔 할 일 ${items.length ? `<b>${items.length}</b>` : ''}${urgent ? ' <span class="al-urgent">!</span>' : ''} <span class="muted">${alertsCollapsed ? '▼' : '▲'}</span></button>
-    ${alertsCollapsed ? '' : items.length ? items.slice(0, 7).map((a, i) => `<${a.go ? `button data-al="${i}"` : 'div'} class="al lv${a.lv}${a.go ? ' go' : ''}"><span>${a.icon}</span><span>${a.text}</span>${a.go ? `<span class="al-go">${a.go.panel && !a.go.spot && !a.go.plots ? '열기' : '가기'} ›</span>` : ''}</${a.go ? 'button' : 'div'}>`).join('') + (items.length > 7 ? `<div class="al muted">외 ${items.length - 7}건</div>` : '') : '<div class="al lv0"><span>😊</span><span>지금은 할 일이 없어요</span></div>'}`;
-  el.querySelector('#alToggle').onclick = () => { alertsCollapsed = !alertsCollapsed; lastAlertKey = ''; renderAlerts(); };
-  el.querySelectorAll('[data-al]').forEach((b) => (b.onclick = () => { const a = items[+b.dataset.al]; if (a && a.go) goToAlert(a); b.blur(); }));
+  const phone = mobileAlertsHud();
+  const key = [alertsCollapsed, phone, innerWidth, innerHeight, items.map((a) => a.text).join('|')].join('::');
+  if (key !== lastAlertKey) {
+    lastAlertKey = key;
+    const urgent = items.filter((a) => a.lv >= 3).length;
+    const countBadge = items.length ? `<b>${items.length}</b>` : '';
+    const urgentMark = urgent ? ' <span class="al-urgent">!</span>' : '';
+    if (phone) {
+      el.innerHTML = `<button class="al-icon" id="alToggle" type="button" aria-label="할 일" aria-expanded="${alertsCollapsed ? 'false' : 'true'}" title="할 일">🔔${items.length ? `<b class="al-badge">${items.length}</b>` : ''}${urgent ? '<span class="al-urgent-dot" aria-hidden="true">!</span>' : ''}</button>
+    ${alertsCollapsed ? '' : `<div class="al-sheet" id="alSheet" role="dialog" aria-label="할 일 목록">
+      <div class="al-sheet-head"><b>🔔 할 일 ${countBadge}${urgentMark}</b><button type="button" class="al-close" id="alClose" aria-label="할 일 닫기">✕</button></div>
+      <div class="al-sheet-body">${alertItemsHtml(items)}</div>
+    </div>`}`;
+    } else {
+      el.innerHTML = `<button class="al-head" id="alToggle">🔔 할 일 ${countBadge}${urgentMark} <span class="muted">${alertsCollapsed ? '▼' : '▲'}</span></button>
+    ${alertsCollapsed ? '' : alertItemsHtml(items)}`;
+    }
+    const toggle = el.querySelector('#alToggle');
+    if (toggle) {
+      toggle.onclick = (e) => { e.stopPropagation(); setAlertsCollapsed(!alertsCollapsed); };
+      toggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+    }
+    const close = el.querySelector('#alClose');
+    if (close) close.onclick = (e) => { e.stopPropagation(); setAlertsCollapsed(true); };
+    el.querySelectorAll('[data-al]').forEach((b) => (b.onclick = () => { const a = items[+b.dataset.al]; if (a && a.go) goToAlert(a); b.blur(); }));
+  }
+  placeAlerts();
 }
 
 // ───── 할 일 누르기: 그 자리를 보여 주고 걸어가기 ─────
@@ -3854,7 +3906,7 @@ function goToAlert(a) {
     label = a.icon;
   }
   if (!dest) return;
-  if (isPhone() && !alertsCollapsed) { alertsCollapsed = true; lastAlertKey = ''; renderAlerts(); }   // 폰: 목록을 접어 앞이 보이게
+  if (mobileAlertsHud() && !alertsCollapsed) setAlertsCollapsed(true);   // 폰: 목록을 접어 앞이 보이게
   cam.focus = { pos: new THREE.Vector3(dest.x, 1, dest.z - (face ? 0.9 : 0)), dist: Math.max(cam.dist, 13), until: performance.now() + 1500 };
   autoWalk = { to: dest, face, t: 0, best: Infinity, stuck: 0, side: 0, tries: 0, open: go.arriveOpen ? go.panel : null };
   toast(`🚶 ${label}(으)로 가는 중 · 조이스틱/방향키로 멈춤`);
@@ -4574,7 +4626,7 @@ const TUT = [
     start: () => selectTool(2), ring: () => tutPlots().filter(([p]) => p.sp && !p.wilted && !p.watered && p.stage < 2).slice(0, 6),
     done: () => { const i = S.plots.findIndex((p) => p.land === 'base' && p.sp && !p.wilted && p.watered); if (i >= 0) tut.plot = i; return i >= 0; } },
   { title: '🔔 할 일 목록', text: '오른쪽 위 <b>🔔 할 일</b>에 지금 해야 할 일이 급한 순서로 떠요. 항목을 누르면 그 칸을 보여 주고 농부가 걸어가 알맞은 도구를 들어요.', next: true,
-    start: () => { if (alertsCollapsed) { alertsCollapsed = false; lastAlertKey = ''; renderAlerts(); } } },
+    start: () => { if (alertsCollapsed) setAlertsCollapsed(false); } },
   { title: '⏩ 며칠 뒤…', text: '꽃이 봉오리가 되려면 며칠 동안 물을 주고 잠을 자야 해요. 연습을 위해 물 준 칸 하나를 <b>봉오리</b>까지 키워 둘게요!', next: true,
     leave: () => {
       const p = S.plots[tut.plot] || S.plots.find((q) => q.land === 'base' && q.sp && !q.wilted);
