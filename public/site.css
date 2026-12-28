@@ -1,4 +1,5 @@
 :root { --ink: #3b2f2a; --paper: #fff8ec; --paper2: #f6ead4; --line: #d9c3a0; --green: #5e8c61; --pink: #d9546e; }
+html { scroll-padding-top: 96px; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: 'Noto Sans KR', system-ui, -apple-system, sans-serif; color: var(--ink); background: var(--paper); line-height: 1.75; font-size: 16px; word-break: keep-all; overflow-wrap: break-word; }
 a { color: #2f6b45; }
@@ -53,4 +54,22 @@ time { font-size: 13px; color: #7a6a5c; }
 .faq summary { font-weight: 700; cursor: pointer; }
 .faq p { margin: 8px 0 2px; }
 .muted { color: #7a6a5c; font-size: 13px; }
+.market-meta { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px 0 16px; }
+.market-table { min-width: 520px; }
+.market-table th, .market-table td { white-space: nowrap; }
+.market-table td:first-child, .market-table th:first-child { white-space: normal; }
+.market-table td[data-label$="(원)"], .market-table td[data-label$="(속)"], .market-table td[data-label="거래 품종 수"] { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  html { scroll-padding-top: 140px; }
+  .top nav { font-size: 13px; gap: 2px 8px; }
+  .table-wrap { overflow: visible; }
+  .market-table { min-width: 0; width: 100%; }
+  .market-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .market-table, .market-table tbody, .market-table tr, .market-table td { display: block; width: 100%; }
+  .market-table tr { background: #fff; border: 2px solid var(--line); border-radius: 12px; margin: 0 0 10px; padding: 8px 12px; }
+  .market-table td { border: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 0; text-align: right; white-space: normal; }
+  .market-table td::before { content: attr(data-label); color: #7a6a5c; font-weight: 700; text-align: left; flex: 0 0 auto; }
+  .market-table td:first-child { font-weight: 700; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+}
 @media (max-width: 560px) { .news-card a { grid-template-columns: 1fr; } .news-card img { height: 160px; } }

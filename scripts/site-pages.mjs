@@ -9,6 +9,7 @@ import { FLOWERS, SEASONS } from '../src/data.js';
 import { MARKET_REF, SEASONAL, EVENTS } from '../src/economy.js';
 import { NEWS, FAQ } from './site-news.mjs';
 import { FLOWER_ARTICLES, GUIDES } from './site-content.mjs';
+import { MARKET_SOURCE, MARKET_FLOWERS, MARKET_POSTS } from './site-market.mjs';
 
 const cfg = existsSync('site.config.json') ? JSON.parse(readFileSync('site.config.json', 'utf8')) : {};
 const SITE = cfg.siteUrl || 'https://flowerpathfarm.com/';
@@ -17,12 +18,14 @@ const ISSUES = 'https://github.com/sketchkim-hub/flower-farm-game/issues';
 const UPDATED = cfg.updated || new Date().toISOString().slice(0, 10);
 const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 
-const NAV = [['index.html', '🎮 게임하기'], ['news.html', '📢 공지사항'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['guides.html', '재배 노트'], ['flowers.html', '절화 도감'], ['faq.html', '자주 묻는 질문'], ['community.html', '커뮤니티']];
+const NAV = [['index.html', '🎮 게임하기'], ['news.html', '📢 공지사항'], ['about.html', '게임 소개'], ['guide.html', '플레이 가이드'], ['guides.html', '재배 노트'], ['flowers.html', '절화 도감'], ['market.html', '양재 시세'], ['faq.html', '자주 묻는 질문'], ['community.html', '커뮤니티']];
 const flowerFile = (k) => `flower-${k}.html`;
+const marketFile = (id) => `market-${id}.html`;
 function navCurrent(file, href) {
   if (href === file) return true;
   if (href === 'flowers.html' && file.startsWith('flower-')) return true;
   if (href === 'guides.html' && file.startsWith('guide-') && file !== 'guide.html') return true;
+  if (href === 'market.html' && file.startsWith('market-')) return true;
   return false;
 }
 function page(file, title, desc, body) {
@@ -49,7 +52,7 @@ function page(file, title, desc, body) {
 ${body}
 </main>
 <footer>
-<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="guides.html">재배 노트</a><a href="flowers.html">절화 도감</a><a href="faq.html">자주 묻는 질문</a><a href="community.html">커뮤니티</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="guide.html">플레이 가이드</a><a href="guides.html">재배 노트</a><a href="flowers.html">절화 도감</a><a href="market.html">양재 시세</a><a href="faq.html">자주 묻는 질문</a><a href="community.html">커뮤니티</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
 <p>© ${new Date().getFullYear()} 꽃길농장 · 3D 화훼 절화 농장 게임. 게임 속 경매 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 추정치이며 실제 시세와 다를 수 있습니다.</p>
 </footer>
 </body>
@@ -132,7 +135,7 @@ if (STEAM_PAGES) {
 <p>The Game is provided as is. To the extent permitted by law, we are not liable for indirect damages arising from its use.</p>
 `);
   // 웹 전용 파일 빼기 (게임 소개·가이드·도감은 웹사이트용 한국어 페이지, 사이트맵·광고 파일)
-  for (const f of ['about.html', 'guide.html', 'guides.html', 'flowers.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'app-ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`), ...GUIDES.map((g) => `guide-${g.id}.html`), ...Object.keys(FLOWERS).map((k) => flowerFile(k))]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
+  for (const f of ['about.html', 'guide.html', 'guides.html', 'flowers.html', 'market.html', 'contact.html', 'news.html', 'faq.html', 'community.html', 'sitemap.xml', 'robots.txt', 'ads.txt', 'app-ads.txt', 'img', ...NEWS.map((n) => `news-${n.id}.html`), ...GUIDES.map((g) => `guide-${g.id}.html`), ...MARKET_POSTS.map((p) => marketFile(p.id)), ...Object.keys(FLOWERS).map((k) => flowerFile(k))]) rmSync(`${OUT_DIR}/${f}`, { recursive: true, force: true });
   console.log('steam pages written to', OUT_DIR);
   process.exit(0);
 }
@@ -171,7 +174,7 @@ page('about.html', '게임 소개', '꽃길농장은 봉오리일 때 잘라 파
 
 <h2>만든 방법</h2>
 <p>캐릭터·꽃·건물 같은 3D 모델은 모두 블렌더(Blender)의 파이썬 스크립트로 직접 만들었고, 게임은 웹 기술(Three.js)로 브라우저 안에서 돌아갑니다. 배경음악과 효과음은 음원 파일 없이 Web Audio로 실시간 합성하며, 봄·여름·가을·겨울마다 다른 곡이 흐릅니다.</p>
-<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 시세 숫자는 게임용 추정치이며 실제 거래 가격이 아닙니다.</p>
+<p>게임 속 꽃 품종의 수확 적기와 재배 기간, 시세 경향은 국내 절화 재배 자료와 aT 화훼유통정보의 공개 경향을 참고해 게임에 맞게 단순화했습니다. 시세 숫자는 게임용 추정치이며 실제 거래 가격이 아닙니다. 양재동 화훼공판장의 실제 절화 경매 기록은 <a href="market.html">주간 양재 꽃시장 시세</a>에 따로 정리합니다.</p>
 
 <h2>지금 해 보기</h2>
 <p><a class="btn" href="index.html">🌷 꽃길농장 시작하기</a> · 처음이라면 <a href="guide.html">플레이 가이드</a>를 먼저 읽어 보세요.</p>
@@ -251,7 +254,7 @@ const low = (k) => { const s = SEASONAL[k]; if (!s) return ''; const mn = Math.m
 const items = Object.entries(FLOWERS);
 page('flowers.html', '절화 도감', '꽃길농장 절화 도감: 장미·튤립·백합·국화·거베라·카네이션·리시안셔스·안개꽃·유칼립투스와 들꽃의 제철, 수확 적기, 경매 시세 경향.', `
 <h1>절화 도감</h1>
-<p class="lead">게임에 나오는 꽃과 소재의 제철, 재배 기간, 수확 적기, 경매 시세 경향을 정리했습니다. 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 <b>게임용 추정치</b>(특 등급, 1속 = 10송이 기준)입니다. 꽃 이름을 누르면 그 품종의 재배·수확·판매 안내로 이어집니다.</p>
+<p class="lead">게임에 나오는 꽃과 소재의 제철, 재배 기간, 수확 적기, 경매 시세 경향을 정리했습니다. 시세는 양재 화훼공판장 공개 자료의 경향을 본뜬 <b>게임용 추정치</b>(특 등급, 1속 = 10송이 기준)입니다. 꽃 이름을 누르면 그 품종의 재배·수확·판매 안내로 이어집니다. 공판장 실제 낙찰가는 <a href="market.html">주간 양재 꽃시장 시세</a>에서 볼 수 있습니다.</p>
 <figure><img src="img/sheet_flowers.jpg" alt="꽃 품종별 성장 단계" loading="lazy" width="1200"><figcaption>왼쪽부터 새싹 → 생장 → 봉오리(수확 적기) → 만개</figcaption></figure>
 <div class="flowers">
 ${items.map(([k, f]) => `<article class="flower" id="${k}">
@@ -464,8 +467,108 @@ ${g.body}
 `);
 });
 
+// ── 주간 양재 꽃시장 절화 시세 ──
+const flowerByKey = Object.fromEntries(MARKET_FLOWERS.map((f) => [f.key, f]));
+const nfmt = (n) => Number(n).toLocaleString('ko-KR');
+const marketDate = (p) => `${fmtDate(p.date)} (${p.weekday})`;
+function marketMeta(p) {
+  return `<p class="market-meta">출처: <a href="${MARKET_SOURCE.url}" rel="nofollow">${MARKET_SOURCE.name}</a><br>
+기준일: ${marketDate(p)} · 화훼구분: 절화<br>
+단위: ${MARKET_SOURCE.unit}</p>`;
+}
+function totalsTable(rows) {
+  return `<div class="table-wrap"><table class="market-table">
+<thead><tr><th>품목</th><th>거래 품종 수</th><th>거래량(속)</th><th>최고가(원)</th><th>최저가(원)</th><th>평균가(원)</th></tr></thead>
+<tbody>
+${rows.map((r) => {
+    const f = flowerByKey[r.key];
+    return `<tr><td data-label="품목"><a href="${f.page}">${f.icon} ${f.name}</a></td><td data-label="거래 품종 수">${nfmt(r.varieties)}</td><td data-label="거래량(속)">${nfmt(r.volume)}</td><td data-label="최고가(원)">${nfmt(r.high)}</td><td data-label="최저가(원)">${nfmt(r.low)}</td><td data-label="평균가(원)">${nfmt(r.avg)}</td></tr>`;
+  }).join('\n')}
+</tbody></table></div>`;
+}
+function varietyTable(rows) {
+  return `<div class="table-wrap"><table class="market-table">
+<thead><tr><th>품종</th><th>거래량(속)</th><th>최고가(원)</th><th>최저가(원)</th><th>평균가(원)</th></tr></thead>
+<tbody>
+${rows.map((r) => `<tr><td data-label="품종">${r.name}</td><td data-label="거래량(속)">${nfmt(r.volume)}</td><td data-label="최고가(원)">${nfmt(r.high)}</td><td data-label="최저가(원)">${nfmt(r.low)}</td><td data-label="평균가(원)">${nfmt(r.avg)}</td></tr>`).join('\n')}
+</tbody></table></div>`;
+}
+
+const latestMarket = MARKET_POSTS[0];
+page('market.html', '주간 양재 꽃시장 절화 시세', '양재동 화훼공판장 절화 경매 시세를 주간으로 정리합니다. 꽃길농장 절화 10종의 거래량과 최고·최저·평균가, 경매가 읽는 법을 안내합니다.', `
+<h1>주간 양재 꽃시장 절화 시세</h1>
+<p class="lead">양재동 화훼공판장에서 낙찰된 절화 시세를 주마다 정리하는 게시판입니다. 꽃길농장 도감에 있는 절화 10종을 기준으로, 품목 합계와 거래량 상위 품종의 거래량·최고가·최저가·평균가를 옮기고 그 숫자가 무엇을 뜻하는지 풀어 적습니다. 게임 속 판매가는 이 경향을 참고한 추정치이며, 여기 숫자는 실제 경매 기록입니다.</p>
+${latestMarket ? `<h2>최신 시세</h2>
+<div class="news-list">
+<article class="news-card"><a href="${marketFile(latestMarket.id)}"><div><time datetime="${latestMarket.date}">${marketDate(latestMarket)}</time><h2>${latestMarket.title}</h2><p>${latestMarket.summary}</p></div></a></article>
+</div>
+${totalsTable(latestMarket.totals)}
+<p class="muted">위 표는 ${marketDate(latestMarket)} 경매의 품목별 합계입니다. 품종별 숫자와 해설은 <a href="${marketFile(latestMarket.id)}">최신 시세 글</a>에 있습니다.</p>` : ''}
+${MARKET_POSTS.length > 1 ? `<h2>지난 시세</h2>
+<div class="news-list">
+${MARKET_POSTS.slice(1).map((p) => `<article class="news-card"><a href="${marketFile(p.id)}"><div><time datetime="${p.date}">${marketDate(p)}</time><h2>${p.title}</h2><p>${p.summary}</p></div></a></article>`).join('\n')}
+</div>` : ''}
+
+<h2>이 게시판이 다루는 절화 10종</h2>
+<p>꽃길농장에서 키우거나 꽃다발에 넣는 절화·소재 가운데, 양재 공판장에서 이름을 찾기 쉬운 열 가지를 골랐습니다. 도감에 있는 들꽃은 이 시세 게시판에서 다루지 않습니다.</p>
+<ul class="cards">
+${MARKET_FLOWERS.map((f) => `<li><b><a href="${f.page}">${f.icon} ${f.name}</a></b><span>${f.blurb}</span></li>`).join('\n')}
+</ul>
+
+<h2>경매가 읽는 법</h2>
+<p>공판장 시세는 꽃집 가격표와 다릅니다. 중도매인이 새벽에 전자식 경매로 낙찰받은 <b>1속당 가격</b>이고, 상장 수수료 같은 거래 제비용은 들어 있지 않습니다. 소비자가는 여기에 운송·손질·포장과 가게 운영비가 더해집니다.</p>
+<ul>
+<li><b>거래량(속)</b> — 그날 그 품목 또는 품종이 낙찰된 물량입니다. 물량이 많으면 시장에 흔하고, 적으면 구하기 어렵다는 신호로 읽을 수 있습니다.</li>
+<li><b>최고가 · 최저가</b> — 같은 품목이라도 품종, 등급에 가까운 상태, 줄기 길이에 따라 낙찰가가 갈립니다. 폭이 넓으면 평균만 보고 판단하기 어렵습니다.</li>
+<li><b>평균가</b> — 공판장이 공개한 그날의 평균 낙찰가입니다. 최고가와 최저가 사이에 있으며, 실제로 손에 넣는 값과는 다를 수 있습니다.</li>
+<li><b>거래 품종 수</b> — 장미처럼 품종이 많은 꽃은 평균 하나로 시장을 다 설명하지 못합니다. 품종별 표를 같이 보세요.</li>
+</ul>
+<p>출처는 <a href="${MARKET_SOURCE.url}" rel="nofollow">${MARKET_SOURCE.name}</a>입니다. 단위는 ${MARKET_SOURCE.unit}입니다. 이 게시판의 숫자는 거래나 투자 판단의 근거가 아니라, 절화 시장을 이해하기 위한 공개 기록입니다.</p>
+<p>게임에서 시세를 보고 파는 순서는 <a href="guide-selling.html">시세를 읽고 꽃을 파는 순서</a>, 겨울철 출하 환경은 <a href="guide-winter.html">겨울을 나는 법</a>, 꽃별 설명은 <a href="flowers.html">절화 도감</a>에 있습니다.</p>
+`);
+
+MARKET_POSTS.forEach((p, i) => {
+  const prev = MARKET_POSTS[i + 1], next = MARKET_POSTS[i - 1];
+  const toc = MARKET_FLOWERS.map((f) => `<a href="#${f.key}">${f.name}</a>`).join('');
+  page(marketFile(p.id), p.title, p.summary, `
+<p><a href="market.html">← 양재 시세</a></p>
+<article class="post">
+<time datetime="${p.date}">${marketDate(p)}</time>
+<h1>${p.title}</h1>
+<p class="lead">${p.summary}</p>
+${marketMeta(p)}
+<nav class="toc"><a href="#totals">10품목 합계</a><a href="#overview">연말 시세 흐름</a><a href="#spread">품종별 가격 차이</a>${toc}</nav>
+
+<h2 id="totals">10개 품목 전체 합계</h2>
+<p>${marketDate(p)} 양재동 화훼공판장 절화 경매에서, 꽃길농장이 다루는 10개 품목의 합계입니다. 거래 품종 수는 그날 실제로 낙찰된 품종 수입니다.</p>
+${totalsTable(p.totals)}
+
+<h2 id="overview">연말 양재 꽃시장, 10개 품목 시세 흐름</h2>
+${p.overview}
+
+<h2 id="spread">같은 꽃인데 품종에 따라 값이 다른 이유</h2>
+${p.spread}
+
+${MARKET_FLOWERS.map((f) => {
+    const total = p.totals.find((r) => r.key === f.key);
+    const vars = p.varieties[f.key] || [];
+    return `<h2 id="${f.key}">${f.icon} ${f.name}</h2>
+<p class="muted">거래 품종 ${nfmt(total.varieties)}개 · 거래량 ${nfmt(total.volume)}속 · 최고 ${nfmt(total.high)}원 · 최저 ${nfmt(total.low)}원 · 평균 ${nfmt(total.avg)}원 · <a href="${f.page}">${f.name} 도감</a></p>
+<p>거래량 상위 품종입니다. ${vars.length < 5 ? `이날 거래된 품종이 ${nfmt(vars.length)}개라 표에 모두 넣었습니다.` : '최대 5개까지 적었습니다.'}</p>
+${varietyTable(vars)}
+${p.items[f.key]}`;
+  }).join('\n')}
+
+<h2>숫자와 게임 시세</h2>
+<p>이 글의 거래량과 가격은 ${marketDate(p)} 공개 경매 기록을 그대로 옮긴 값입니다. 꽃길농장 게임의 판매가는 같은 공판장 경향을 참고한 게임용 추정치이며, 여기 숫자와 같지 않습니다. 품종별 재배와 출하는 <a href="flowers.html">절화 도감</a>, 게임 속 판매 계산은 <a href="guide-selling.html">시세를 읽고 꽃을 파는 순서</a>를 보세요.</p>
+</article>
+<nav class="post-nav">${prev ? `<a href="${marketFile(prev.id)}">← 이전 시세: ${prev.title}</a>` : '<span></span>'}${next ? `<a href="${marketFile(next.id)}">다음 시세: ${next.title} →</a>` : ''}</nav>
+<p><a class="btn" href="market.html">양재 시세 목록</a> · <a href="flowers.html">절화 도감</a></p>
+`);
+});
+
 // 사이트맵
-const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'guides.html', ...GUIDES.map((g) => `guide-${g.id}.html`), 'flowers.html', ...items.map(([k]) => flowerFile(k)), 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
+const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'guides.html', ...GUIDES.map((g) => `guide-${g.id}.html`), 'flowers.html', ...items.map(([k]) => flowerFile(k)), 'market.html', ...MARKET_POSTS.map((p) => marketFile(p.id)), 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
 writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
