@@ -111,3 +111,17 @@ test('an overfilled bag refuses a craft that would add more weight', () => {
   assert.equal(plan.count, 0);
   assert.equal(plan.load, 9);
 });
+
+test('crop icons stay on widely supported emoji and match the market board', async () => {
+  const { MARKET_FLOWERS } = await import('../scripts/site-market.mjs');
+  const banned = ['🪻', '🪴', '🩷', '🤍', '🟣', '🪵', '🪨', '🪦', '🛖', '🛻', '🩺', '🪓', '🧑‍🌾', '🟢', '🪷', '🫛', '🫚', '🪸'];
+  assert.equal(FLOWERS.lisianthus.icon, '💐');
+  assert.equal(FLOWERS.lily.icon, '💮');
+  for (const f of Object.values(FLOWERS)) {
+    assert.equal(banned.includes(f.icon), false, f.name);
+  }
+  for (const f of MARKET_FLOWERS) {
+    assert.equal(f.icon, FLOWERS[f.key].icon, f.key);
+    assert.equal(banned.includes(f.icon), false, f.name);
+  }
+});

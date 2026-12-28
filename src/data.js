@@ -29,7 +29,7 @@ export const FLOWERS = {
     tip: '여름 꽃. 혀꽃이 반쯤 펼쳐졌을 때 자르세요.',
   },
   lily: {
-    kind: 'flower', name: '백합', icon: '🤍', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 20000,
+    kind: 'flower', name: '백합', icon: '💮', color: '#FFF0F3', seasons: [1, 2], days: 5, seed: 20000,
     tip: '맨 아래 봉오리에 색이 들고 부풀었을 때 줄기째 수확합니다.',
   },
   chrysanthemum: {
@@ -46,7 +46,7 @@ export const FLOWERS = {
     tip: '어버이날·스승의날 대표 꽃. 꽃잎이 꽃받침 위로 2cm쯤 올라온 봉오리 때 수확합니다.',
   },
   lisianthus: {
-    name: '리시안셔스', icon: '🪻', color: '#8A5CC9', kind: 'flower', seasons: [1, 2], days: 5, seed: 12000,
+    name: '리시안셔스', icon: '💐', color: '#8A5CC9', kind: 'flower', seasons: [1, 2], days: 5, seed: 12000,
     tip: '한 줄기에 꽃이 2~3송이 피었을 때 자릅니다. 결혼식 꽃다발 단골.',
   },
   gypsophila: {
@@ -58,10 +58,10 @@ export const FLOWERS = {
     tip: '은청색 잎을 파는 절엽 소재. 한 번 심으면 자른 뒤 이틀 만에 다시 자라 계속 수확합니다. 꽃다발에 넣으면 +15%.',
   },
   // ── 들꽃 (심을 수 없고 풀밭에서 채취) ──
-  violet: { name: '제비꽃', icon: '🟣', color: '#7B4FC9', kind: 'wild', wild: true, seasons: [0], tip: '봄 들꽃' },
+  violet: { name: '제비꽃', icon: '💜', color: '#7B4FC9', kind: 'wild', wild: true, seasons: [0], tip: '봄 들꽃' },
   dandelion: { name: '민들레', icon: '🌼', color: '#F7D23E', kind: 'wild', wild: true, seasons: [0], tip: '봄 들꽃' },
-  pink: { name: '패랭이꽃', icon: '🩷', color: '#F06C9B', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
-  fleabane: { name: '개망초', icon: '🤍', color: '#FFFFFF', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
+  pink: { name: '패랭이꽃', icon: '💗', color: '#F06C9B', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
+  fleabane: { name: '개망초', icon: '💮', color: '#FFFFFF', kind: 'wild', wild: true, seasons: [1], tip: '여름 들꽃' },
   guJeolCho: { name: '구절초', icon: '🌸', color: '#FBF6F0', kind: 'wild', wild: true, seasons: [2], tip: '가을 들꽃' },
   aster: { name: '쑥부쟁이', icon: '💜', color: '#B9A6E8', kind: 'wild', wild: true, seasons: [2], tip: '가을 들꽃' },
   reed: { name: '갈대', icon: '🌾', color: '#8A6A45', kind: 'wild', wild: true, seasons: [2, 3], tip: '연못가 갈대. 가을 이삭, 겨울엔 마른 소재' },
@@ -78,7 +78,7 @@ export const EXPANSIONS = [
   { id: 'north', name: '북쪽 밭 임차·매입', icon: '🧭', level: 2, cost: 6000000, desc: '밭 18칸 (약 600평). 돌과 잡초를 괭이로 개간해야 씁니다' },
   { id: 'gh1', name: '온실 1호 (비닐하우스) 재건', icon: '🔧', level: 3, cost: 18000000, desc: '서쪽 낡은 하우스 골조·비닐·보온커튼을 새로. 베드 6칸, 계절과 상관없이 재배' },
   { id: 'south', name: '남쪽 밭 임차·매입', icon: '🧭', level: 4, cost: 9000000, desc: '연못 옆 밭 18칸 (개간 필요)' },
-  { id: 'gh1b', name: '온실 1호 증설', icon: '🪴', level: 5, cost: 8000000, req: 'gh1', desc: '온실 1호 베드 10칸 (골조 연장·양액 배관)' },
+  { id: 'gh1b', name: '온실 1호 증설', icon: '🌱', level: 5, cost: 8000000, req: 'gh1', desc: '온실 1호 베드 10칸 (골조 연장·양액 배관)' },
   { id: 'east', name: '동쪽 언덕 밭 매입', icon: '⛰️', level: 6, cost: 15000000, desc: '저온 저장고 너머 밭 16칸 (개간 필요)' },
   { id: 'gh2', name: '온실 2호 (유리온실) 신축', icon: '🏗️', level: 8, cost: 50000000, req: 'gh1b', desc: '새 유리온실 베드 10칸 · 비닐하우스보다 덜 낡아요' },
   { id: 'tank1', name: '온실 1호 물탱크 설치', icon: '🛢️', level: 3, cost: 2500000, req: 'gh1', desc: '수도 밸브만 열면 온실 1호 베드에 매일 아침 물이 자동 공급' },
@@ -93,7 +93,7 @@ export const CARRIERS = [
   { id: 'small', name: '작은 바구니', icon: '🧺', cap: 30, level: 1, cost: 0, model: 'Basket', scale: 0.75, desc: '처음 들고 시작하는 손바구니' },
   { id: 'basket', name: '큰 꽃바구니', icon: '🧺', cap: 60, level: 2, cost: 30000, model: 'Basket', scale: 1.1, desc: '팔에 거는 큰 버들 바구니' },
   { id: 'barrow', name: '손수레', icon: '🛒', cap: 120, level: 3, cost: 150000, model: 'Wheelbarrow', desc: '외바퀴 수레. 뒤에 끌고 다녀요' },
-  { id: 'cart', name: '꽃 카트', icon: '🛻', cap: 240, level: 5, cost: 600000, model: 'FlowerCart', desc: '양동이를 실은 네 바퀴 나무 수레' },
+  { id: 'cart', name: '꽃 카트', icon: '🚚', cap: 240, level: 5, cost: 600000, model: 'FlowerCart', desc: '양동이를 실은 네 바퀴 나무 수레' },
   { id: 'ecart', name: '전동 운반차', icon: '🚙', cap: 400, level: 7, cost: 8000000, model: 'ECart', desc: '태양광 지붕을 단 작은 전기 트럭' },
 ];
 // 노지 비닐 터널 (겨울 동해 방지): 구역별로 사서 설치. 겨울에 씌워져 얼지 않고, 제철이 아닌 꽃도 천천히 자람
@@ -133,7 +133,7 @@ export const PASSIVES = {
   postHarvest: { name: '선도 유지', icon: '❄️', max: 3, desc: (l) => `하루 선도 감소 ${[25, 18, 12, 6][l]}% (저장고는 ${[5, 4, 2, 0][l]}%)` },
   storage: { name: '저장고 확장', icon: '🏭', max: 2, desc: (l) => `저온 저장고 용량 ${[1, 2, 3][l] || 1}배 (기본 → 2배 → 3배)` },
   greenhouse: { name: '온실 관리', icon: '🏡', max: 3, desc: (l) => ['기본', '온실 꽃 하루 더 자랄 확률 +15%', '온실 성장 확률 +30%', '온실 성장 +30% · 물탱크 하루 보충량 2배'][l] },
-  clearing: { name: '개간', icon: '🪓', max: 3, desc: (l) => `돌·잡초 정리 체력 ${[4, 3, 2, 1][l]}${l >= 2 ? ' · 정리하면 바로 갈린 밭 · 🚜 개간 모드(0번): 빈 풀밭에 밭을 직접 일구기 (최대 ' + (l >= 3 ? 36 : 12) + '칸)' : ' · 2단계부터 빈 풀밭에 밭을 직접 일굴 수 있어요'}${l >= 3 ? ' · 앞쪽 3칸 한 번에' : ''}` },
+  clearing: { name: '개간', icon: '🔨', max: 3, desc: (l) => `돌·잡초 정리 체력 ${[4, 3, 2, 1][l]}${l >= 2 ? ' · 정리하면 바로 갈린 밭 · 🚜 개간 모드(0번): 빈 풀밭에 밭을 직접 일구기 (최대 ' + (l >= 3 ? 36 : 12) + '칸)' : ' · 2단계부터 빈 풀밭에 밭을 직접 일굴 수 있어요'}${l >= 3 ? ' · 앞쪽 3칸 한 번에' : ''}` },
   machinery: { name: '기계 조작', icon: '🚜', max: 3, desc: (l) => ['관리기를 살 수 없음', '관리기: 시든·언 꽃 일괄 정리 + 다시 갈기', '관리기: + 잡초까지 정리, 체력 소모 절반', '관리기: + 잔디·돌·잡초 땅 개간까지 한 번에'][l] },
   foraging: { name: '들꽃 채집', icon: '🧺', max: 3, desc: (l) => `들꽃 채취 +${l}속 · 다시 피는 데 ${[3, 3, 2, 2][l]}일${l >= 3 ? ' · 들꽃 ★★★' : ''}` },
   stamina: { name: '체력 단련', icon: '💪', max: 3, desc: (l) => `최대 체력 ${100 + l * 25}` },

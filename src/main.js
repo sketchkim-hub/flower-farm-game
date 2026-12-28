@@ -894,13 +894,13 @@ function useTool() {
         refreshPlot(j); burst(q, '#9AA0A6', 12);
       }
       animate('hoe'); sfx.play('hoe'); addXp(2 * targets.length);
-      toast(targets.length > 1 ? `🪓 ${targets.length}칸을 개간했어요` : '🪓 돌과 잡초를 치웠어요' + (lv >= 2 ? '' : ' · 한 번 더 갈면 밭이 돼요'));
+      toast(targets.length > 1 ? `🔨 ${targets.length}칸을 개간했어요` : '🔨 돌과 잡초를 치웠어요' + (lv >= 2 ? '' : ' · 한 번 더 갈면 밭이 돼요'));
     }
     else if (!p.tilled) { if (!spend(3)) return; p.tilled = true; animate('hoe'); sfx.play('hoe'); addXp(1); burst(p, '#8A6243', 10); }
     else return toast('이미 갈아 둔 밭이에요');
   } else if (tool === 'seed') {
     const k = FLOWER_KEYS[S.seedIdx];
-    if (p.rough) return toast('🪓 먼저 괭이로 돌과 잡초를 치우세요 (개간)');
+    if (p.rough) return toast('🔨 먼저 괭이로 돌과 잡초를 치우세요 (개간)');
     if (!p.tilled) return toast('먼저 괭이로 밭을 가세요');
     if (p.sp) return toast('이미 무언가 자라고 있어요');
     if (!(S.seeds[k] > 0)) return toast(`${FLOWERS[k].name} 씨앗이 없어요. 오른쪽 위 🛍️ 상점에서 사세요`);
@@ -1230,7 +1230,7 @@ function tickSmartfarmNight() {
       else openPanel(tutorialHtml(r.built));
     }, 1800);
   } else if (r.card) {
-    setTimeout(() => toast(`🩺 스마트팜 진단: ${r.card.symptom}`), 2200);
+    setTimeout(() => toast(`💊 스마트팜 진단: ${r.card.symptom}`), 2200);
   }
   if (r.cost || r.income) setTimeout(() => toast(`🏭 스마트팜 운영비 ${won(r.cost)}${r.income ? ` · 방문·직판 ${won(r.income)}` : ''}`), 2600);
 }
@@ -1304,7 +1304,7 @@ function bindSmartfarmPanel(el) {
   }));
   el.querySelectorAll('[data-sfdiag]').forEach((b) => (b.onclick = () => {
     const r = solveDiagnosis(sf, b.dataset.sfdiag, b.dataset.ans);
-    toast(r.ok ? '🩺 원인을 맞혔어요 · 도감에 기록' : '다시 생각해 보세요 · 힌트: 증상과 센서를 같이 보세요');
+    toast(r.ok ? '💊 원인을 맞혔어요 · 도감에 기록' : '다시 생각해 보세요 · 힌트: 증상과 센서를 같이 보세요');
     if (!r.ok) sfx.play('error');
     openSmartfarmControl();
   }));
@@ -2234,7 +2234,7 @@ const fac$ = (base) => scaledPrice(base);
 const wage$ = (base) => Math.max(1000, Math.round((base * diff().wage) / 1000) * 1000);
 const syncDiff = () => { priceScale.f = diff().price; };
 const FENCE = {
-  wood: { name: '나무 울타리', icon: '🪵', cost: { base: 1500000, north: 1200000, south: 1200000, east: 1000000 }, blocks: ['gorani'] },
+  wood: { name: '나무 울타리', icon: '🌳', cost: { base: 1500000, north: 1200000, south: 1200000, east: 1000000 }, blocks: ['gorani'] },
   electric: { name: '전기 울타리', icon: '⚡', cost: { base: 3500000, north: 3000000, south: 3000000, east: 2600000 }, blocks: ['gorani', 'boar'] },
 };
 // 직접 일군 밭: 칸이 흩어져 있어 붙어 있는 칸끼리 무리로 묶어 무리마다 둘레에 울타리
@@ -2317,7 +2317,7 @@ const FAC = {
   tank2: { name: '온실 2호 물탱크 펌프', icon: '🛢️', value: () => 3000000, wear: 0.9, own: () => !!S.owned.tank2, at: () => ({ x: TANKS.gh2.x + 1.2, z: TANKS.gh2.z + 1.2 }), brokenTxt: '펌프가 멈춰 자동 급수가 안 돼요' },
   cooler: { name: '저온 저장고 냉동기', icon: '❄️', value: () => 6000000 + (S.owned.coolerPlus ? 6000000 : 0) + (S.coolers || []).length * 12000000, wear: 0.8, own: () => true, at: () => ({ x: SPOTS.cooler.front.x + 1, z: SPOTS.cooler.front.z + 0.4 }), brokenTxt: '냉동기가 멈춰 저장고 꽃이 가방처럼 빨리 시들어요' },
   tiller: { name: '관리기', icon: '🚜', value: () => TILLER.baseCost, wear: 0.4, own: () => !!S.tiller, at: () => ({ x: SPOTS.house.door.x - 1.5, z: SPOTS.house.door.z + 1.2 }), brokenTxt: '엔진이 안 걸려 쓸 수 없어요 (쓸수록 빨리 낡아요)' },
-  carrier: { name: '운반차', icon: '🛻', value: () => carrier().baseCost, wear: 0.7, own: () => ['barrow', 'cart', 'ecart'].includes(S.carrier), at: () => ({ x: SPOTS.house.door.x + 1.5, z: SPOTS.house.door.z + 1.2 }), brokenTxt: '바퀴·배터리가 고장나 절반만 실을 수 있어요' },
+  carrier: { name: '운반차', icon: '🚚', value: () => carrier().baseCost, wear: 0.7, own: () => ['barrow', 'cart', 'ecart'].includes(S.carrier), at: () => ({ x: SPOTS.house.door.x + 1.5, z: SPOTS.house.door.z + 1.2 }), brokenTxt: '바퀴·배터리가 고장나 절반만 실을 수 있어요' },
 };
 const meter = (pct, col) => `<span style="display:block;height:8px;border-radius:4px;background:rgba(0,0,0,.1);overflow:hidden;margin:4px 0"><span style="display:block;height:100%;width:${Math.max(0, Math.min(100, Math.round(pct)))}%;background:${col}"></span></span>`;
 const facName = (k) => (k === 'carrier' ? `${carrier().name}` : FAC[k].name);
@@ -3779,7 +3779,7 @@ function computeAlerts() {
     if (!tk.open && mine.some((p) => p.land === id && p.stage < 2 && !p.watered)) out.push({ lv: 1, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 수도 밸브가 잠겨 있어요`, go: { spot: () => ({ x: TANKS[id].x + 1.3, z: TANKS[id].z + 1.3 }) } });
     else if (tk.open && tk.water < 10) out.push({ lv: 2, icon: '🛢️', text: `${id === 'gh1' ? '온실 1호' : '온실 2호'} 물탱크가 거의 비었어요 (${Math.round(tk.water)})`, go: { spot: () => ({ x: TANKS[id].x + 1.3, z: TANKS[id].z + 1.3 }) } });
   }
-  if (wilted) out.push({ lv: 1, icon: '🪦', text: `시든 꽃 ${wilted}칸 · ${S.tiller ? '관리기(8)로 한꺼번에 정리' : '괭이로 정리'}`, go: { plots: (p) => p.wilted, tool: 0 } });
+  if (wilted) out.push({ lv: 1, icon: '🥀', text: `시든 꽃 ${wilted}칸 · ${S.tiller ? '관리기(8)로 한꺼번에 정리' : '괭이로 정리'}`, go: { plots: (p) => p.wilted, tool: 0 } });
   const cap = bagCap(), bc = bagCount();
   if (bc >= cap) out.push({ lv: 3, icon: carrier().icon, text: `${carrier().name} 가득 참 (${bc}/${cap}) · 팔거나 저장고에`, go: { spot: () => nearestOf([SPOTS.stall.front, nearestCooler(player.pos).front]) } });
   else if (bc >= cap * 0.85) out.push({ lv: 1, icon: carrier().icon, text: `${carrier().name} 거의 참 (${bc}/${cap})`, go: { spot: () => nearestOf([SPOTS.stall.front, nearestCooler(player.pos).front]) } });
@@ -3793,7 +3793,7 @@ function computeAlerts() {
   if (S.minutes >= 23 * 60) out.push({ lv: S.minutes >= 25 * 60 ? 3 : 1, icon: '🌙', text: sfInside() ? '밤이 깊었어요 · 스마트팜 안에서 날이 바뀌어요 (나가서 집에서 자도 돼요)' : '밤이 깊었어요 · 집에서 잠자기 (2시 넘으면 기절)', go: { spot: () => (sfInside() ? INDOOR.exit : SPOTS.house.door) } });
   const sf = S.smartfarm || emptySmartfarm();
   if (sf.learned && sf.stage < 6) out.push({ lv: 1, icon: '🏭', text: nextQuestHint(sf), go: { panel: () => openSmartfarmQuest() } });
-  if (sf.pendingCard) out.push({ lv: 2, icon: '🩺', text: '스마트팜 진단 카드가 있어요 · 환경 제어실에서 원인을 고르세요', go: { panel: () => openSmartfarmControl() } });
+  if (sf.pendingCard) out.push({ lv: 2, icon: '💊', text: '스마트팜 진단 카드가 있어요 · 환경 제어실에서 원인을 고르세요', go: { panel: () => openSmartfarmControl() } });
   if (sf.stage >= 1 && !sfInside()) out.push({ lv: 0, icon: '🏭', text: '스마트팜 온실 문 앞에서 E로 들어가기', go: { spot: () => SMARTFARM_SITE.door } });
   if (S.sp > 0) out.push({ lv: 0, icon: '🌟', text: `스킬 포인트 ${S.sp} (K)`, go: { panel: () => openSkills() } });
   const ex = EXPANSIONS.find((e) => !S.owned[e.id] && (!e.req || S.owned[e.req]) && S.level >= e.level && S.gold >= e.cost);
@@ -5063,7 +5063,7 @@ function changeLines(from, to) {
   const f = DIFF[from], t = DIFF[to];
   const out = [];
   out.push(`🏗️ 시설·장비 가격: 현실가의 ${Math.round(f.price * 100)}% → <b>${Math.round(t.price * 100)}%</b>`);
-  out.push(`🧑‍🌾 일꾼 품값: 현실 품값의 ${Math.round(f.wage * 100)}% → <b>${Math.round(t.wage * 100)}%</b>`);
+  out.push(`👩‍🌾 일꾼 품값: 현실 품값의 ${Math.round(f.wage * 100)}% → <b>${Math.round(t.wage * 100)}%</b>`);
   if (to === 'easy') out.push('🕊️ 세금·기름값·야생동물 습격·메뚜기·병충해·태풍·시설 고장·일꾼 기분이 <b>없어져요</b>');
   else if (from === 'easy') out.push(`⚠️ 세금(계절마다 ${Math.round(t.tax * 100)}%)·기름값·야생동물 습격·병충해·태풍·시설 노후·일꾼 기분이 <b>생겨요</b>`);
   else out.push(`⚠️ 세금 ${Math.round(f.tax * 100)}% → <b>${Math.round(t.tax * 100)}%</b> · 시설 노후 ×${f.wear} → <b>×${t.wear}</b> · 재해 확률 ×${f.risk} → <b>×${t.risk}</b>`);
@@ -5160,7 +5160,7 @@ function computeGuide() {
   if (cooler > 0) return { icon: '❄️', tool: null, go: { spot: () => nearestCooler(player.pos).front }, easy: `저온 저장고에 꽃이 <b>${cooler}속</b> 있어요. 시세가 좋을 때 꺼내서 시장에 팔아 보세요.`, normal: `저장고 꽃 ${cooler} · 시세 보고 판매` };
   if (!mine.length && seeds <= 0) return { icon: '🌰', tool: null, go: { panel: () => openShop('seeds') }, easy: `심을 씨앗이 없어요. 오른쪽 위 <b>🛍️ 상점</b>의 '씨앗' 탭에서 게임 머니나 보석으로 사세요.`, normal: '씨앗 없음 · 상점에서 씨앗 사기' };
   if (!mine.length && grass.length) return { icon: '⛏️', tool: 0, go: { plots: (p) => !p.tilled && !p.sp && !p.rough, any: true }, easy: `먼저 밭을 만들어요. ${gTool(0)}를 들고 잔디 칸 앞에 서서 ${gUse()}을 누르면 흙으로 갈려요.`, normal: '잔디 · 괭이(1)로 밭 갈기' };
-  if (!mine.length && rough.length) return { icon: '🪓', tool: 0, go: { plots: (p) => p.rough && !p.sp, any: true }, easy: `돌·잡초가 있는 칸은 ${gTool(0)}로 먼저 치워야 밭이 돼요.`, normal: '돌·잡초 · 괭이(1)로 개간' };
+  if (!mine.length && rough.length) return { icon: '🔨', tool: 0, go: { plots: (p) => p.rough && !p.sp, any: true }, easy: `돌·잡초가 있는 칸은 ${gTool(0)}로 먼저 치워야 밭이 돼요.`, normal: '돌·잡초 · 괭이(1)로 개간' };
   if (S.minutes >= 20 * 60) return { icon: '🌙', tool: null, go: { spot: () => SPOTS.house.door }, easy: `오늘 할 일은 끝났어요. <b>집 문 앞</b>에서 ${gAct()}를 눌러 자면 물 준 꽃이 자라요.`, normal: '할 일 끝 · 집에서 잠자기' };
   return { icon: '🌱', tool: null, go: null, easy: '오늘 돌볼 꽃은 다 챙겼어요. 꽃이 자랄 때까지 기다리거나, 시장 시세를 보고 농장을 둘러보세요. 밤이 되면 집에서 자면 다음 날이 돼요.', normal: '할 일 끝 · 기다리거나 농장 둘러보기' };
 }
@@ -5251,7 +5251,7 @@ function loop() {
   if (!label && ti >= 0) {
     const p = S.plots[ti];
     if (plotLocked(p)) label = lockedText(p);
-    else if (p.rough) label = `${p.rough === 'Weeds' ? '🌾 잡초' : '🪨 돌'} · 괭이(1)로 개간`;
+    else if (p.rough) label = `${p.rough === 'Weeds' ? '🌾 잡초' : '⚫ 돌'} · 괭이(1)로 개간`;
     else if (p.sp) {
       const f = FLOWERS[p.sp];
       const st = p.wilted ? (p.frozen ? '얼어 버림 ❄️' : '시듦 🥀') : f.regrow ? ['새싹', '자라는 중', '✂️ 수확 적기!', '무성함 (수확 ★★)'][p.stage] : ['새싹', '생장 중', '봉오리 ✂️ 수확 적기!', '만개 (빨리 수확!)'][p.stage];

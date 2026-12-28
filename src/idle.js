@@ -199,7 +199,7 @@ export function createIdle(g) {
       + (d.sold ? '<div>🏪 판매 +' + won(d.sold) + '</div>' : '')
       + (Object.keys(d.planted).length ? '<div>🌱 심기 ' + list(d.planted) + '칸' + (d.seedCost ? ' · 씨앗 −' + won(d.seedCost) : '') + '</div>' : '')
       + (d.bought.length ? '<div>🏗️ 구입 ' + d.bought.join(', ') + '</div>' : '')
-      + (d.cleared || d.tilled ? '<div>🪓 ' + [d.cleared ? '개간 ' + d.cleared + '칸' : '', d.tilled ? '밭 갈기 ' + d.tilled + '칸' : ''].filter(Boolean).join(' · ') + '</div>' : '')
+      + (d.cleared || d.tilled ? '<div>🔨 ' + [d.cleared ? '개간 ' + d.cleared + '칸' : '', d.tilled ? '밭 갈기 ' + d.tilled + '칸' : ''].filter(Boolean).join(' · ') + '</div>' : '')
       + (d.weeded || d.cleaned ? '<div>🌿 ' + [d.weeded ? '잡초 뽑기 ' + d.weeded + '칸' : '', d.cleaned ? '시든 꽃 정리 ' + d.cleaned + '칸' : ''].filter(Boolean).join(' · ') + '</div>' : '')
       + (d.bill ? '<div>🧾 나간 돈 −' + won(d.bill) + '</div>' : '')
       + (d.events.length ? '<div class="idle-ev">' + d.events.join(' · ') + '</div>' : '')
