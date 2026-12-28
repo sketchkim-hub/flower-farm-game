@@ -152,6 +152,8 @@
  "{0} {1}칸": "{0} {1} beds",
  "이미 다 했어요 👍": "All done already 👍",
  "<button class=\"al-head\" id=\"alToggle\">🔔 할 일 {0}{1} <span class=\"muted\">{2}</span></button>\n    {3}": "<button class=\"al-head\" id=\"alToggle\">🔔 To-do {0}{1} <span class=\"muted\">{2}</span></button>{3}",
+ "<button class=\"al-icon\" id=\"alToggle\" type=\"button\" aria-label=\"할 일\" aria-expanded=\"{0}\" title=\"할 일\">🔔{1}{2}</button>\n    {3}": "<button class=\"al-icon\" id=\"alToggle\" type=\"button\" aria-label=\"To-do\" aria-expanded=\"{0}\" title=\"To-do\">🔔{1}{2}</button>{3}",
+ "<div class=\"al-sheet\" id=\"alSheet\" role=\"dialog\" aria-label=\"할 일 목록\">\n      <div class=\"al-sheet-head\"><b>🔔 할 일 {0}{1}</b><button type=\"button\" class=\"al-close\" id=\"alClose\" aria-label=\"할 일 닫기\">✕</button></div>\n      <div class=\"al-sheet-body\">{2}</div>\n    </div>": "<div class=\"al-sheet\" id=\"alSheet\" role=\"dialog\" aria-label=\"To-do list\">\n      <div class=\"al-sheet-head\"><b>🔔 To-do {0}{1}</b><button type=\"button\" class=\"al-close\" id=\"alClose\" aria-label=\"Close to-do list\">✕</button></div>\n      <div class=\"al-sheet-body\">{2}</div>\n    </div>",
  "<div class=\"al lv0\"><span>😊</span><span>지금은 할 일이 없어요</span></div>": "<div class=\"al lv0\"><span>😊</span><span>Nothing to do right now</span></div>",
  "<div class=\"al muted\">외 {0}건</div>": "<div class=\"al muted\">+{0} more</div>",
  "가기": "Go",
