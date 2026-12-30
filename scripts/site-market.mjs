@@ -1,6 +1,7 @@
 // 주간 양재 꽃시장 절화 시세 — 새 글은 MARKET_POSTS 맨 위에 추가합니다.
 // 숫자(totals, varieties)는 공판장 공개 자료를 그대로 옮기고, 해설(overview, spread, items)만 그 주에 맞게 씁니다.
 // npm run pages 또는 npm run build 가 market.html 과 market-날짜.html 을 만듭니다.
+import { FLOWERS } from '../src/data.js';
 
 export const MARKET_SOURCE = {
   name: '한국농수산식품유통공사(aT) 화훼유통정보 양재동 화훼공판장 경매시세',
@@ -10,16 +11,16 @@ export const MARKET_SOURCE = {
 
 // 이 게시판이 다루는 꽃길농장 절화 10종. 순서는 시세 표와 같습니다.
 export const MARKET_FLOWERS = [
-  { key: 'gerbera', name: '거베라', icon: '🌼', page: 'flower-gerbera.html', blurb: '봄·가을 절화. 미니·스파이더처럼 꽃 크기와 품종이 값을 가릅니다.' },
-  { key: 'rose', name: '장미', icon: '🌹', page: 'flower-rose.html', blurb: '연중 수요가 큰 절화. 공판장에는 품종이 백 가지 넘게 올라옵니다.' },
-  { key: 'tulip', name: '튤립', icon: '🌷', page: 'flower-tulip.html', blurb: '겨울·봄에 많이 찾는 구근 절화. 품종 이름만 달라도 평균가가 갈립니다.' },
-  { key: 'lily', name: '백합', icon: '🤍', page: 'flower-lily.html', blurb: '오리엔탈·아시아틱과 본수 표기가 가격을 읽는 열쇠입니다.' },
-  { key: 'chrysanthemum', name: '국화', icon: '🏵️', page: 'flower-chrysanthemum.html', blurb: '거래량이 많은 대중 절화. 제사·행사와 꽃다발에 두루 쓰입니다.' },
-  { key: 'carnation', name: '카네이션', icon: '🌺', page: 'flower-carnation.html', blurb: '어버이날 대표 꽃. 한겨울에는 거래 품종과 물량이 크게 줄어듭니다.' },
-  { key: 'lisianthus', name: '리시안셔스', icon: '🪻', page: 'flower-lisianthus.html', blurb: '겹꽃·흰꽃이 예식과 꽃다발에 자주 쓰입니다. 공판장 표기는 리시안사스.' },
-  { key: 'gypsophila', name: '안개꽃', icon: '☁️', page: 'flower-gypsophila.html', blurb: '꽃다발을 채우는 소재. 공판장 표기는 안개이며, 연말 평균가가 높게 나옵니다.' },
-  { key: 'eucalyptus', name: '유칼립투스', icon: '🌿', page: 'flower-eucalyptus.html', blurb: '은청색 잎을 파는 절엽. 품종에 따라 단가 차이가 큽니다.' },
-  { key: 'sunflower', name: '해바라기', icon: '🌻', page: 'flower-sunflower.html', blurb: '여름 꽃이지만 겨울에도 소량 거래됩니다. 겹꽃 여부가 값을 바꿉니다.' },
+  { key: 'gerbera', name: '거베라', icon: FLOWERS.gerbera.icon, page: 'flower-gerbera.html', blurb: '봄·가을 절화. 미니·스파이더처럼 꽃 크기와 품종이 값을 가릅니다.' },
+  { key: 'rose', name: '장미', icon: FLOWERS.rose.icon, page: 'flower-rose.html', blurb: '연중 수요가 큰 절화. 공판장에는 품종이 백 가지 넘게 올라옵니다.' },
+  { key: 'tulip', name: '튤립', icon: FLOWERS.tulip.icon, page: 'flower-tulip.html', blurb: '겨울·봄에 많이 찾는 구근 절화. 품종 이름만 달라도 평균가가 갈립니다.' },
+  { key: 'lily', name: '백합', icon: FLOWERS.lily.icon, page: 'flower-lily.html', blurb: '오리엔탈·아시아틱과 본수 표기가 가격을 읽는 열쇠입니다.' },
+  { key: 'chrysanthemum', name: '국화', icon: FLOWERS.chrysanthemum.icon, page: 'flower-chrysanthemum.html', blurb: '거래량이 많은 대중 절화. 제사·행사와 꽃다발에 두루 쓰입니다.' },
+  { key: 'carnation', name: '카네이션', icon: FLOWERS.carnation.icon, page: 'flower-carnation.html', blurb: '어버이날 대표 꽃. 한겨울에는 거래 품종과 물량이 크게 줄어듭니다.' },
+  { key: 'lisianthus', name: '리시안셔스', icon: FLOWERS.lisianthus.icon, page: 'flower-lisianthus.html', blurb: '겹꽃·흰꽃이 예식과 꽃다발에 자주 쓰입니다. 공판장 표기는 리시안사스.' },
+  { key: 'gypsophila', name: '안개꽃', icon: FLOWERS.gypsophila.icon, page: 'flower-gypsophila.html', blurb: '꽃다발을 채우는 소재. 공판장 표기는 안개이며, 연말 평균가가 높게 나옵니다.' },
+  { key: 'eucalyptus', name: '유칼립투스', icon: FLOWERS.eucalyptus.icon, page: 'flower-eucalyptus.html', blurb: '은청색 잎을 파는 절엽. 품종에 따라 단가 차이가 큽니다.' },
+  { key: 'sunflower', name: '해바라기', icon: FLOWERS.sunflower.icon, page: 'flower-sunflower.html', blurb: '여름 꽃이지만 겨울에도 소량 거래됩니다. 겹꽃 여부가 값을 바꿉니다.' },
 ];
 
 export const MARKET_POSTS = [

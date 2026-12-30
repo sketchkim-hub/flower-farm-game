@@ -72,7 +72,7 @@ export function controlHtml(sf) {
 }
 
 export function diagnosisHtml(card) {
-  return `<div class="sf-card"><h3>🩺 진단 카드</h3><p><b>${card.symptom}</b></p><p class="muted">원인을 고르면 도감에 기록됩니다.</p>
+  return `<div class="sf-card"><h3>💊 진단 카드</h3><p><b>${card.symptom}</b></p><p class="muted">원인을 고르면 도감에 기록됩니다.</p>
     <div class="sf-choices">${DIAGNOSIS_CHOICES.map((c) => `<button class="btn alt sf-btn" data-sfdiag="${card.id}" data-ans="${c.id}">${c.label}</button>`).join('')}</div></div>`;
 }
 

@@ -10,7 +10,7 @@ export const GEM_ICON = '💎';
 export const DECORATIONS = {
   deco_flower_arch: { name: '꽃 아치', icon: '🌸', desc: '집 앞 길을 꾸미는 꽃 아치', gems: 40 },
   deco_painted_fence: { name: '알록달록 울타리', icon: '🌈', desc: '알록달록 칠한 보기용 울타리', gems: 40, group: 'fence' },
-  deco_flower_pots: { name: '꽃 화분 세트', icon: '🪴', desc: '여러 색 꽃이 담긴 화분 3개', gems: 40, group: 'pot' },
+  deco_flower_pots: { name: '꽃 화분 세트', icon: '🏺', desc: '여러 색 꽃이 담긴 화분 3개', gems: 40, group: 'pot' },
   deco_starter_lantern: { name: '스타터 등불', icon: '🏮', desc: '스타터 팩에만 들어 있는 한정 등불', gems: 0 },
   deco_snow_fence: { name: '눈 덮인 울타리', icon: '❄️', desc: '겨울 한정 · 눈이 소복이 쌓인 울타리', gems: 0, group: 'fence' },
   deco_xmas_tree_pot: { name: '크리스마스 트리 화분', icon: '🎄', desc: '겨울 한정 · 장식한 작은 트리 화분', gems: 0, group: 'pot' },
@@ -37,7 +37,7 @@ export const IAP_PRODUCTS = [
     grant: { decor: ['deco_painted_fence', 'deco_flower_arch'] },
   },
   {
-    id: 'deco_pot_pack', type: 'nonconsumable', krw: 1500, icon: '🪴', title: '꽃 화분 세트',
+    id: 'deco_pot_pack', type: 'nonconsumable', krw: 1500, icon: '🏺', title: '꽃 화분 세트',
     desc: '여러 색 꽃이 담긴 화분 3개로 농장을 꾸며요',
     grant: { decor: ['deco_flower_pots'] },
   },

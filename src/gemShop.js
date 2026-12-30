@@ -28,7 +28,7 @@ export const COOLER_LEVEL = 3;
 export const REINFORCE_COST = 3000000;
 
 export const FENCE_COST = {
-  wood: { name: '나무 울타리', icon: '🪵', cost: { base: 1500000, north: 1200000, south: 1200000, east: 1000000 } },
+  wood: { name: '나무 울타리', icon: '🌳', cost: { base: 1500000, north: 1200000, south: 1200000, east: 1000000 } },
   electric: { name: '전기 울타리', icon: '⚡', cost: { base: 3500000, north: 3000000, south: 3000000, east: 2600000 } },
 };
 export const FENCE_PER_M = { wood: 50000, electric: 118000 };
@@ -213,7 +213,7 @@ export function facilityOffers(ctx = freshGemContext()) {
     if (ctx.vinyl[land]) { status = 'owned'; reason = '보유 중'; }
     else if (land !== 'base' && land !== 'custom' && !ctx.owned[land]) { status = 'locked'; reason = '땅을 먼저 사세요'; }
     out.push(facilityOffer({
-      spec: `vinyl:${land}`, kind: 'vinyl', group: 'vinyl', id: land, icon: '🛖', name: `${name} 비닐 터널`,
+      spec: `vinyl:${land}`, kind: 'vinyl', group: 'vinyl', id: land, icon: '⛺', name: `${name} 비닐 터널`,
       desc: '겨울에 노지 꽃이 얼지 않아요', cost,
     }, status, reason));
   }
