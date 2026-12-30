@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://flowerpathfarm.com/sitemap.xml
