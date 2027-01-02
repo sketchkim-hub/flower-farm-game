@@ -18,7 +18,7 @@ export const isNativeApp = () => {
 };
 
 function loadLedger() {
-  const base = { owned: {}, decor: {}, gems: 0, active: {}, processed: [] };
+  const base = { owned: {}, decor: {}, cosmetics: {}, gems: 0, active: {}, processed: [] };
   try { return { ...base, ...JSON.parse(localStorage.getItem(IAP_KEY) || '{}') }; } catch { return base; }
 }
 
@@ -44,7 +44,9 @@ export function createIAP({ grantGoods, onChange, notify }) {
     const g = def.grant || {};
     if (g.gems) L.gems = (L.gems || 0) + g.gems;
     for (const d of g.decor || []) L.decor[d] = true;
+    for (const c of g.cosmetics || []) L.cosmetics[c] = true;
     if (g.seeds || g.tonic) grantGoods?.({ seeds: g.seeds || {}, tonic: g.tonic || 0 });
+    if (g.cosmetics?.length) grantGoods?.({ cosmetics: g.cosmetics });
   }
 
   // 결제 완료(approved)된 거래만 지급
@@ -64,7 +66,9 @@ export function createIAP({ grantGoods, onChange, notify }) {
         } else if (!L.owned[id]) {
           deliver(def);
           L.owned[id] = true;
-          notify(`${def.icon} ${def.title} 구매 완료! 아래에서 장식을 놓거나 거둘 수 있어요`);
+          notify(def.grant?.cosmetics
+            ? `${def.icon} ${def.title} 구매 완료! 꾸미기에서 옷을 입혀 보세요`
+            : `${def.icon} ${def.title} 구매 완료! 아래에서 장식을 놓거나 거둘 수 있어요`);
         }
         // 이미 가진 비소모성 상품이 다시 오면(복원·재설치) 다시 지급하지 않고 소유만 유지
         settleId(id, { ok: true });
@@ -85,6 +89,9 @@ export function createIAP({ grantGoods, onChange, notify }) {
     owns: (id) => !!L.owned[id],
     hasDecor: (id) => !!L.decor[id],
     decorList: () => Object.keys(L.decor).filter((k) => L.decor[k]),
+    hasCosmetic: (id) => !!L.cosmetics[id],
+    cosmeticList: () => Object.keys(L.cosmetics || {}).filter((k) => L.cosmetics[k]),
+    cosmeticMap: () => ({ ...(L.cosmetics || {}) }),
     isActive: (id) => L.active[id] !== false,
     setActive(id, on) { L.active[id] = !!on; changed(); },
 
@@ -199,6 +206,14 @@ export function createIAP({ grantGoods, onChange, notify }) {
     addDecor(decorId) {
       if (L.decor[decorId]) return false;
       L.decor[decorId] = true;
+      changed();
+      return true;
+    },
+
+    addCosmetic(itemId) {
+      if (!L.cosmetics) L.cosmetics = {};
+      if (L.cosmetics[itemId]) return false;
+      L.cosmetics[itemId] = true;
       changed();
       return true;
     },

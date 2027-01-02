@@ -38,6 +38,13 @@ import { createIAP } from './iap.js';
 import { isReviewMilestone, maybeRequestReview } from './inAppReview.js';
 import { shopHtml, bindShop, SHOP_CSS } from './shopUI.js';
 import { createDecorView } from './decor.js';
+import {
+  emptyCharacter, migrateCharacter, characterContext, lookOf, equipItem, unequipSlot,
+  buyCosmetic, grantPack, syncPlayUnlocks, DEFAULT_LOOK,
+} from './character.js';
+import { withJosa } from './josa.js';
+import { applyFarmerLook, createLookPreview } from './characterView.js';
+import { customizeHtml, bindCustomize, CHAR_CSS } from './characterUI.js';
 import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
@@ -109,6 +116,7 @@ function freshState() {
     coop: { week: 0, total: 0, mine: 0, members: null, claimed: false }, giftDay: -1, forecastDay: -1,
     checkin: emptyCheckin(), dailySpecial: emptyDailySpecial(),
     smartfarm: emptySmartfarm(),
+    character: emptyCharacter(),
   };
 }
 let S = freshState();
@@ -181,6 +189,7 @@ async function init() {
   lantern = new THREE.PointLight('#FFC873', 0, 9, 1.6);
   lantern.position.set(0, 1.6, 0.4);
   farmer.add(lantern);
+  applyFarmerLook(farmer, DEFAULT_LOOK);
 
   cursor = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 4, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }));
   cursor.rotation.x = -Math.PI / 2;
@@ -194,6 +203,7 @@ async function init() {
   const resumed = boot === 'new' ? false : loadGame();
   if (!resumed) newGame();
   else idle.catchUp();   // 방치 농장: 지난 날짜만큼 자동 농사
+  refreshFarmerLook();
   rebuildAllPlots();
   refreshLand();
   refreshTanks();
@@ -1561,6 +1571,7 @@ function openPanel(html, after) {
   else if (!root.contains(document.activeElement)) { root.tabIndex = -1; root.focus({ preventScroll: true }); }
 }
 function closePanel() {
+  disposeLookPreview();
   if (nameLock) { toast('🌷 농장 이름과 캐릭터 이름을 적고 시작하기를 눌러 주세요'); return; }   // 처음 이름 정하기 창은 이름을 다 적어야 닫힘
   if (homeOpen) {   // 홈 화면에서 연 창(도움말 등)을 닫으면 홈으로 돌아감
     $('panel').hidden = true;
@@ -1638,6 +1649,7 @@ soundLabels();
 $('btnCoop').onclick = () => openCoop();
 $('btnAds').onclick = () => openRewards();
 $('btnShop').onclick = () => openShop();
+$('btnLook').onclick = () => openCustomize();
 // 공지는 웹에서만. 사이트 공지(news.html)를 새 탭으로 열어 플레이 중인 농장은 그대로 둔다.
 // 안드로이드 앱은 웹뷰가 그 페이지로 넘어가면 세션이 끊기고, Steam 빌드는 공지 페이지를 빼 두므로 버튼을 숨긴다.
 const nativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -2868,7 +2880,7 @@ function refreshWorkers() {
         });
         if (!proto && id !== 'pest') {
           o.remove(...o.children.filter((c) => c.isSprite || c.isLight));
-          o.traverse((c) => { if (c.name === 'Basket' || (c.parent && c.parent.name === 'ArmL' && !c.isMesh && c !== o)) c.visible = false; });   // 농부가 든 운반 도구는 빼고
+          o.traverse((c) => { if (c.name === 'Basket' || c.name === 'CosHat' || c.name === 'CosBody' || (c.parent && c.parent.name === 'ArmL' && !c.isMesh && c !== o)) c.visible = false; });   // 농부가 든 운반 도구는 빼고
         }
       }
       o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
@@ -4454,6 +4466,7 @@ function openHelp() {
     <li><b>📅 출석</b>: 왼쪽 위 출석 버튼으로 현지 날짜마다 한 번 7일 보상을 받아요. 어제 받았으면 다음 날로 이어지고, 하루를 건너뛰면 1일차부터 다시 시작해요.</li>
     <li><b>🌟 오늘의 특별 주문</b>: 꽃 시장 판매대 주문 탭에서 그날의 특별 주문을 납품하면 일반 주문보다 큰 현금과 보석을 조금 받아요. 자정(현지 시각)에 새 주문이 들어와요.</li>
     <li><b>🛍️ 상점</b>: 오른쪽 위에서 씨앗·농자재·시설·꾸미기를 게임 머니 또는 보석으로 사요. 보석으로 씨앗·농자재를 사면 보너스 수량이 붙어요. ←→ 로 상점 탭을 바꿀 수 있어요.</li>
+    <li><b>👗 꾸미기</b>: 오른쪽 위 꾸미기에서 주인 캐릭터 이름과 모자·머리·옷·장화·소품을 바꿔요. 보기용이라 농사에는 영향이 없어요. 옷은 상점 꾸미기 탭에서도 살 수 있어요.</li>
     <li><b>🎵 계절 음악</b>: 봄 '새싹 왈츠'(마림바·새소리) · 여름 '햇살 섬'(우쿨렐레·스틸드럼) · 가을 '황금 들판'(기타 아르페지오·플루트) · 겨울 '눈 내리는 온실'(오르골·썰매 방울). 밤에는 같은 곡이 느리고 조용해져요.</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
@@ -4874,6 +4887,7 @@ function applySave(d) {
   S.checkin = normalizeCheckin(d.S.checkin);
   S.dailySpecial = normalizeDailySpecial(d.S.dailySpecial, localDateKey());
   S.smartfarm = normalizeSmartfarm(d.S.smartfarm);
+  S.character = migrateCharacter(d.S.character, characterContext({ ...S, character: d.S.character }, iapCosmeticLedger()));
   if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
@@ -5317,10 +5331,12 @@ const decorView = createDecorView(scene, heightAt);
 let shopOpen = false;
 const iap = createIAP({
   // 스타터 팩의 씨앗·영양제는 지금 농장에 지급하고 바로 저장
-  grantGoods: ({ seeds, tonic }) => {
-    for (const [k, n] of Object.entries(seeds)) S.seeds[k] = (S.seeds[k] || 0) + n;
+  grantGoods: ({ seeds, tonic, cosmetics }) => {
+    for (const [k, n] of Object.entries(seeds || {})) S.seeds[k] = (S.seeds[k] || 0) + n;
     if (tonic) S.tonic = (S.tonic || 0) + tonic;
+    if (cosmetics?.length) S.character = grantPack(S.character, cosmetics);
     try { buildToolbar(); } catch { /* 아직 준비 전 */ }
+    try { refreshFarmerLook(); } catch { /* 아직 준비 전 */ }
     saveGame();
   },
   onChange: () => {
@@ -5354,6 +5370,11 @@ function gemContext() {
   ctx.customPerimeter = customPerimeter();
   ctx.decor = Object.fromEntries(iap.decorList().map((id) => [id, true]));
   ctx.season = season();
+  ctx.harvested = (S.stats && S.stats.harvested) || 0;
+  ctx.sold = (S.stats && S.stats.sold) || 0;
+  ctx.cosmetics = iap.cosmeticMap ? iap.cosmeticMap() : {};
+  ctx.characterOwned = { ...((S.character && S.character.owned) || {}) };
+  ctx.playerName = S.playerName || '하나';
   return ctx;
 }
 function copyShopEconomy(after) {
@@ -5396,6 +5417,18 @@ function tryShopBuy(spec, currency, packN) {
     sfx.play('error');
     return false;
   }
+  if (result.grant.kind === 'cosmetic') {
+    const bought = buyCosmetic(S.character, result.grant.id, iap.gems, lookCtx());
+    if (!bought.ok) { toast(bought.reason); sfx.play('error'); return false; }
+    if (currency === 'gems' && !iap.spend(result.gems)) { toast(result.reason); sfx.play('error'); return false; }
+    iap.addCosmetic(result.grant.id);
+    S.character = bought.character;
+    refreshFarmerLook();
+    refreshShopGrant(result.grant.kind);
+    toast(bought.message);
+    sfx.play('coin');
+    return true;
+  }
   if (currency === 'gems' && !iap.spend(result.gems)) { toast(result.reason); sfx.play('error'); return false; }
   if (result.grant.kind === 'decor' && !iap.addDecor(result.grant.id)) {
     if (currency === 'gems') iap.refund(result.gems);
@@ -5421,6 +5454,8 @@ function renderShop() {
     notify: (m) => toast(m),
     onTab: (tab) => { shopTab = tab; renderShop(); },
     onBuy: (spec, currency, packN) => { if (tryShopBuy(spec, currency, packN) && shopOpen) renderShop(); },
+    onLook: () => openCustomize(),
+    onWear: (id) => { wearCosmetic(id); renderShop(); },
   }));
   shopOpen = true;
 }
@@ -5431,7 +5466,79 @@ function openShop(tab) {
 $('panelClose').addEventListener('click', () => { shopOpen = false; });
 {
   const st = document.createElement('style');
-  st.textContent = SHOP_CSS;
+  st.textContent = SHOP_CSS + CHAR_CSS;
   document.head.appendChild(st);
 }
+function iapCosmeticLedger() {
+  try { return iap.cosmeticMap(); } catch { return {}; }
+}
+function lookCtx() {
+  S.character = syncPlayUnlocks(S.character, characterContext(S, iapCosmeticLedger()));
+  return characterContext(S, iapCosmeticLedger());
+}
+function refreshFarmerLook() {
+  if (!farmer) return;
+  S.character = migrateCharacter(S.character, lookCtx());
+  applyFarmerLook(farmer, lookOf(S.character));
+}
+let lookPreview = null;
+let lookSlot = 'hat';
+function disposeLookPreview() {
+  if (!lookPreview) return;
+  try { lookPreview.dispose(); } catch { /* 미리보기 정리 */ }
+  lookPreview = null;
+}
+function wearCosmetic(id) {
+  const r = equipItem(S.character, id, lookCtx());
+  if (!r.ok) { toast(r.reason); sfx.play('error'); return false; }
+  S.character = r.character;
+  refreshFarmerLook();
+  setupNameTags();
+  saveGame();
+  return true;
+}
+function openCustomize(slot) {
+  if (typeof slot === 'string') lookSlot = slot;
+  shopOpen = false;
+  disposeLookPreview();
+  const ctx = lookCtx();
+  openPanel(customizeHtml({ playerName: S.playerName, character: S.character }, ctx, lookSlot), (el) => {
+    bindCustomize(el, {
+      onSlot: (next) => openCustomize(next),
+      onEquip: (id) => { if (wearCosmetic(id)) openCustomize(); },
+      onUnequip: (slotId) => {
+        const r = unequipSlot(S.character, slotId, lookCtx());
+        if (!r.ok) { toast(r.reason); return; }
+        S.character = r.character;
+        refreshFarmerLook();
+        saveGame();
+        openCustomize();
+      },
+      onBuy: (id) => {
+        if (tryShopBuy(`cosmetic:${id}`, 'gems')) openCustomize();
+      },
+      onName: (raw) => {
+        const clean = (raw || '').replace(/[<>&"]/g, '').trim().slice(0, 8) || '하나';
+        S.playerName = clean;
+        setupNameTags();
+        saveGame();
+        toast(`이름을 ${withJosa(clean, 'ro')} 바꿨어요`);
+      },
+      onShop: () => openShop('decor'),
+      onReset: () => {
+        S.character = migrateCharacter({ equipped: { ...DEFAULT_LOOK }, owned: S.character.owned }, lookCtx());
+        refreshFarmerLook();
+        saveGame();
+        openCustomize();
+      },
+      onPreview: (canvas) => {
+        if (!canvas) return;
+        lookPreview = createLookPreview(canvas, farmer);
+        lookPreview.setLook(lookOf(S.character));
+        lookPreview.resize();
+      },
+    });
+  });
+}
 iap.init();
+refreshFarmerLook();

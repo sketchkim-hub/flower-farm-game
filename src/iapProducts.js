@@ -49,6 +49,12 @@ export const IAP_PRODUCTS = [
   { id: 'gems_small', type: 'consumable', krw: 1200, icon: '💎', title: '보석 주머니 (소)', desc: '보석 50개 · 씨앗·농자재는 보너스 수량, 시설·꾸미기도 살 수 있어요', grant: { gems: 50 } },
   { id: 'gems_medium', type: 'consumable', krw: 3300, icon: '💎', title: '보석 주머니 (중)', desc: '보석 150개 · 씨앗·농자재는 보너스 수량, 시설·꾸미기도 살 수 있어요', grant: { gems: 150 } },
   { id: 'gems_large', type: 'consumable', krw: 6600, icon: '💎', title: '보석 상자 (대)', desc: '보석 330개 · 씨앗·농자재는 보너스 수량, 시설·꾸미기도 살 수 있어요', grant: { gems: 330 } },
+  // Play Console 에 나중에 등록. 스토어에 상품이 없으면 상점에서 숨깁니다.
+  {
+    id: 'char_outfit_pack', type: 'nonconsumable', krw: 1900, icon: '🎉', title: '축제 한복 세트',
+    desc: '주인 캐릭터용 축제 화관 · 축제 한복 · 꽃 목걸이 (보기용, 한 번만 구매)',
+    grant: { cosmetics: ['hat_festival', 'top_festival', 'acc_festival'] }, optional: true,
+  },
 ];
 
 export const productById = (id) => IAP_PRODUCTS.find((p) => p.id === id);
