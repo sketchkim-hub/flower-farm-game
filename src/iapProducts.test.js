@@ -16,9 +16,20 @@ const CATALOG = [
 
 test('seven Play products keep the release prices and gem amounts', () => {
   assert.deepEqual(
-    IAP_PRODUCTS.map((p) => [p.id, p.type, p.krw, p.grant.gems || 0]),
+    IAP_PRODUCTS.filter((p) => CATALOG.some(([id]) => id === p.id)).map((p) => [p.id, p.type, p.krw, p.grant.gems || 0]),
     CATALOG,
   );
+});
+
+test('optional character outfit pack does not change existing product ids or won prices', () => {
+  const pack = IAP_PRODUCTS.find((p) => p.id === 'char_outfit_pack');
+  assert.ok(pack);
+  assert.equal(pack.type, 'nonconsumable');
+  assert.equal(pack.krw, 1900);
+  assert.equal(pack.optional, true);
+  assert.deepEqual(pack.grant.cosmetics, ['hat_festival', 'top_festival', 'acc_festival']);
+  assert.equal(pack.grant.gold, undefined);
+  assert.equal(pack.grant.gems, undefined);
 });
 
 test('purchases never grant gold or growth, and gems buy decorations at 40 each', () => {
