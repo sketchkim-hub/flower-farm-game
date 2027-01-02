@@ -38,6 +38,8 @@ dependencies {
     implementation project(':capacitor-android')
     // Play In-App Review. The monolithic play-core artifact is not used.
     implementation 'com.google.android.play:review:2.0.2'
+    // Play Install Referrer: 추천 링크로 설치한 경우 ref=CODE 를 읽습니다.
+    implementation 'com.android.installreferrer:installreferrer:2.2'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -4,8 +4,9 @@ import { SEASONS } from './data.js';
 import { won } from './economy.js';
 import {
   seedOffers, supplyOffers, facilityOffers, decorOffers, FACILITY_GROUPS, freshGemContext,
-  DECOR_CASH, DECOR_GEMS,
+  DECOR_CASH, DECOR_GEMS, characterCosmeticOffers,
 } from './gemShop.js';
+import { CHAR_SLOTS } from './character.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -64,7 +65,14 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'seeds') {
     return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${p.icon}</div><div class="shop-txt"><div class="t">${esc(p.title)}${p.seasonal ? ' <span class="shop-tag">기간 한정</span>' : ''}${p.type === 'nonconsumable' ? ' <span class="shop-tag soft">1회 구매</span>' : ''}</div><div class="d">${esc(p.desc)}</div></div>${btn}</div></div>`;
   };
 
-  const visible = IAP_PRODUCTS.filter((p) => !p.seasonal || seasonActive(p.id) || iap.owns(p.id));
+  const packReady = (p) => {
+    if (!p.optional) return true;
+    if (iap.owns(p.id)) return true;
+    if (!native) return true;
+    if (st === 'loading') return true;
+    return !!iap.canBuy(p.id);
+  };
+  const visible = IAP_PRODUCTS.filter((p) => (!p.seasonal || seasonActive(p.id) || iap.owns(p.id)) && packReady(p));
   const packs = visible.filter((p) => p.type === 'nonconsumable');
   const gems = visible.filter((p) => p.type === 'consumable');
 
@@ -75,6 +83,22 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'seeds') {
       return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${on ? '농장에 놓여 있어요' : '보관 중'}</div></div><button type="button" class="pill" data-toggle="${esc(o.id)}">${on ? '거두기' : '놓기'}</button></div></div>`;
     }
     return itemRow(o, wallet);
+  }).join('');
+
+  const slotName = Object.fromEntries(CHAR_SLOTS);
+  const cosRows = characterCosmeticOffers(ctx).map((o) => {
+    if (o.unlock === 'free') return '';
+    if (o.status === 'pack') return '';
+    if (o.unlock === 'referral' && o.status !== 'owned') return '';
+    const slot = slotName[o.slot] || o.slot;
+    if (o.status === 'owned') {
+      return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(slot)} · 옷장에 있어요</div></div><button type="button" class="pill" data-wear="${esc(o.id)}">입히기</button></div></div>`;
+    }
+    if (o.status === 'locked') {
+      return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(o.desc)} · ${esc(o.reason)}</div></div><button type="button" class="pill" disabled>${esc(o.reason)}</button></div></div>`;
+    }
+    const short = (wallet.gems || 0) < o.gems;
+    return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(slot)} · ${esc(o.desc)}</div></div><button type="button" class="pill gem${short ? ' short' : ''}" data-gemspend="${esc(o.spec)}"><small>보석</small>${GEM_ICON} ${o.gems}</button></div></div>`;
   }).join('');
 
   const tabs = `<div class="tabs shop-tabs">${SHOP_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="${id === tab ? 'on' : ''}">${label}</button>`).join('')}</div>`;
@@ -94,7 +118,12 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'seeds') {
     }).join('');
     body = `<p class="muted">시설과 장비는 게임 머니로도, 보석으로도 살 수 있어요. 레벨·선행 시설은 같아요. 비싼 시설일수록 보석이 현금보다 더 알찹니다. 부서진 온실은 온실 문 앞에서 고쳐요.</p>${blocks}`;
   } else if (tab === 'decor') {
-    body = `<p class="muted">보기용 장식이에요. 수확이나 성장에는 영향이 없어요. 하나당 게임 머니 ${won(DECOR_CASH)} 또는 ${GEM_ICON} ${DECOR_GEMS}. 한정 장식은 꾸러미로만 받아요.</p><div class="shop-list">${decorRows}</div>`;
+    body = `<p class="muted">보기용 장식이에요. 수확이나 성장에는 영향이 없어요. 하나당 게임 머니 ${won(DECOR_CASH)} 또는 ${GEM_ICON} ${DECOR_GEMS}. 한정 장식은 꾸러미로만 받아요.</p>
+      <p><button type="button" class="btn" id="shopLook" style="min-height:44px">주인 캐릭터 꾸미기</button></p>
+      <div class="shop-list">${decorRows}</div>
+      <h3>주인 캐릭터 옷</h3>
+      <p class="muted">모자·머리·옷·장화·소품이에요. 기본 옷은 처음부터 있고, 어떤 옷은 레벨이나 수확·판매로 받아요. 보석 옷은 겉모습만 바뀌어요.</p>
+      <div class="shop-list">${cosRows}</div>`;
   } else {
     body = `${note}
       <h3>🎁 꾸러미</h3><div class="shop-list">${packs.map(card).join('')}</div>
@@ -110,7 +139,7 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'seeds') {
   </div>`;
 }
 
-export function bindShop(el, iap, { reopen, notify, onTab, onBuy }) {
+export function bindShop(el, iap, { reopen, notify, onTab, onBuy, onLook, onWear }) {
   el.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => onTab?.(b.dataset.tab)));
   el.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = async () => {
     b.disabled = true;
@@ -130,6 +159,9 @@ export function bindShop(el, iap, { reopen, notify, onTab, onBuy }) {
   }));
   const r = el.querySelector('#shopRestore');
   if (r) r.onclick = async () => { r.disabled = true; await iap.restore(); reopen(); };
+  const look = el.querySelector('#shopLook');
+  if (look) look.onclick = () => onLook?.();
+  el.querySelectorAll('[data-wear]').forEach((b) => (b.onclick = () => onWear?.(b.dataset.wear)));
   void notify;
 }
 
@@ -147,7 +179,10 @@ export const SHOP_CSS = `
 .shop-pay .pill { flex: 1 1 96px; min-height: 44px; min-width: 96px; max-width: 100%; white-space: normal; line-height: 1.2; padding: 6px 8px; text-align: center; }
 .shop-pay .pill small { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0; }
 .shop-pay .pill.cash { background: #fff8e8; border-color: #e0b84a; color: #6a4a08; }
-.shop-pay .pill.gem { background: #f3e9ff; border-color: #8a6cc9; color: #4c2f78; }
+.shop-pay .pill.gem, .shop-item .pill.gem { background: #f3e9ff; border-color: #8a6cc9; color: #4c2f78; }
+.shop-item .pill.gem, .shop-item .pill { min-height: 44px; min-width: 88px; }
+.shop-item .d { word-break: keep-all; }
+#shopLook { min-height: 44px; }
 .shop-pay .pill.short { opacity: .55; }
 .shop-bonus { background: #d7263d; color: #fff !important; border-radius: 6px; padding: 1px 5px; margin: 0 auto 2px; width: fit-content; }
 .shop-item.in-season { border-color: #5e8c61; }

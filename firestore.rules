@@ -1,0 +1,292 @@
+rules_version = '2';
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: farmShares
+// Document ID: auto-id
+// Fields:
+//   - v: number (required, == 1)
+//   - uid: string (required, == request.auth.uid)
+//   - farmName: string (1..16)
+//   - ownerName: string (1..12)
+//   - message: string (0..40)
+//   - level: int (1..99)
+//   - seasonName: string (봄|여름|가을|겨울)
+//   - seasonDay: int (1..7)
+//   - dateLabel: string (1..16)
+//   - moneyTier: string (1..20)
+//   - plantedCount: int (0..400)
+//   - facilityCount: int (0..80)
+//   - harvested: int (0..1000000)
+//   - look: map|null (optional slots hat/hair/top/boots/accessory)
+//   - image: string (JPEG base64, 32..280000)
+//   - imageMime: string (== image/jpeg)
+//   - imageBytes: int (32..200000)
+//   - imageW, imageH: int (16..960)
+//   - createdAt: timestamp (== request.time)
+//
+// Collection: shareLimits
+// Document ID: auth uid
+// Fields:
+//   - lastShareAt: timestamp (== request.time)
+//   - lastShareId: string (created share id)
+//
+// Collection: farmShareReports
+// Document ID: {shareId}_{uid}
+// Fields:
+//   - shareId: string
+//   - uid: string (== request.auth.uid)
+//   - reason: string (1..40)
+//   - createdAt: timestamp (== request.time)
+//
+// Collection: referralCodes
+// Document ID: 6-char code
+// Fields:
+//   - uid: string (== request.auth.uid)
+//   - createdAt: timestamp (== request.time)
+//
+// Collection: referralProfiles
+// Document ID: auth uid
+// Fields:
+//   - code: string (6 chars)
+//   - credited: list of friend uids (max 10)
+//   - claimed: list of friend uids (max 10)
+//   - createdAt: timestamp
+//
+// Collection: referralRedemptions
+// Document ID: friend auth uid
+// Fields:
+//   - code: string
+//   - referrerUid: string (!= friend uid)
+//   - createdAt: timestamp
+//
+// Collection: referralProgress
+// Document ID: friend auth uid
+// Fields:
+//   - uid: string (== friend uid)
+//   - referrerUid: string
+//   - level: int (1..99, only stays or rises)
+//   - updatedAt: timestamp
+//
+// Prototype rules: public get/list of farmShares is intentional so anyone
+// with a link can view a farm. Review before wide release.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isShareOwner() {
+      return signedIn() && resource.data.uid == request.auth.uid;
+    }
+    function validLook(look) {
+      return look == null || (
+        look is map
+        && look.keys().hasOnly(['hat', 'hair', 'top', 'boots', 'accessory'])
+        && look.keys().size() > 0
+        && (!('hat' in look) || (look.hat is string && look.hat.size() > 0 && look.hat.size() <= 32))
+        && (!('hair' in look) || (look.hair is string && look.hair.size() > 0 && look.hair.size() <= 32))
+        && (!('top' in look) || (look.top is string && look.top.size() > 0 && look.top.size() <= 32))
+        && (!('boots' in look) || (look.boots is string && look.boots.size() > 0 && look.boots.size() <= 32))
+        && (!('accessory' in look) || (look.accessory is string && look.accessory.size() > 0 && look.accessory.size() <= 32))
+      );
+    }
+    function isValidShare() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'v', 'uid', 'farmName', 'ownerName', 'message', 'level', 'seasonName', 'seasonDay',
+          'dateLabel', 'moneyTier', 'plantedCount', 'facilityCount', 'harvested', 'look',
+          'image', 'imageMime', 'imageBytes', 'imageW', 'imageH', 'createdAt', 'refCode'
+        ])
+        && d.keys().hasAll([
+          'v', 'uid', 'farmName', 'ownerName', 'message', 'level', 'seasonName', 'seasonDay',
+          'dateLabel', 'moneyTier', 'plantedCount', 'facilityCount', 'harvested',
+          'image', 'imageMime', 'imageBytes', 'imageW', 'imageH', 'createdAt'
+        ])
+        && d.v == 1
+        && d.uid == request.auth.uid
+        && d.farmName is string && d.farmName.size() > 0 && d.farmName.size() <= 16
+        && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 12
+        && d.message is string && d.message.size() <= 40
+        && d.level is int && d.level >= 1 && d.level <= 99
+        && d.seasonName in ['봄', '여름', '가을', '겨울']
+        && d.seasonDay is int && d.seasonDay >= 1 && d.seasonDay <= 7
+        && d.dateLabel is string && d.dateLabel.size() > 0 && d.dateLabel.size() <= 16
+        && d.moneyTier is string && d.moneyTier.size() > 0 && d.moneyTier.size() <= 20
+        && d.plantedCount is int && d.plantedCount >= 0 && d.plantedCount <= 400
+        && d.facilityCount is int && d.facilityCount >= 0 && d.facilityCount <= 80
+        && d.harvested is int && d.harvested >= 0 && d.harvested <= 1000000
+        && (!('look' in d) || validLook(d.look))
+        && (!('refCode' in d) || (d.refCode is string && d.refCode.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$')))
+        && d.image is string && d.image.size() >= 32 && d.image.size() <= 280000
+        && d.imageMime == 'image/jpeg'
+        && d.imageBytes is int && d.imageBytes >= 32 && d.imageBytes <= 200000
+        && d.imageW is int && d.imageW >= 16 && d.imageW <= 960
+        && d.imageH is int && d.imageH >= 16 && d.imageH <= 960
+        && d.createdAt == request.time;
+    }
+    function isValidLimit() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['lastShareAt', 'lastShareId'])
+        && d.lastShareAt == request.time
+        && d.lastShareId is string && d.lastShareId.size() >= 8 && d.lastShareId.size() <= 80;
+    }
+    function cooldownOk() {
+      return !exists(/databases/$(database)/documents/shareLimits/$(request.auth.uid))
+        || request.time > get(/databases/$(database)/documents/shareLimits/$(request.auth.uid)).data.lastShareAt + duration.value(90, 's');
+    }
+    function sharePairedWithLimit(shareId) {
+      return getAfter(/databases/$(database)/documents/shareLimits/$(request.auth.uid)).data.lastShareId == shareId
+        && getAfter(/databases/$(database)/documents/shareLimits/$(request.auth.uid)).data.lastShareAt == request.time;
+    }
+
+    match /farmShares/{shareId} {
+      allow get: if true;
+      allow list: if request.query.limit <= 12;
+      allow create: if signedIn() && isValidShare() && cooldownOk() && sharePairedWithLimit(shareId);
+      allow update: if false;
+      allow delete: if isShareOwner();
+    }
+
+    match /shareLimits/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && isValidLimit();
+      allow update: if signedIn() && request.auth.uid == uid && isValidLimit()
+        && request.time > resource.data.lastShareAt + duration.value(90, 's');
+      allow delete: if false;
+    }
+
+    match /farmShareReports/{reportId} {
+      allow read: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['shareId', 'uid', 'reason', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.shareId is string
+        && request.resource.data.shareId.size() >= 4 && request.resource.data.shareId.size() <= 80
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0 && request.resource.data.reason.size() <= 40
+        && request.resource.data.createdAt == request.time
+        && reportId == request.resource.data.shareId + '_' + request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    function validReferralCode(code) {
+      return code is string && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$');
+    }
+    function validUidList(list, max) {
+      return list is list && list.size() <= max;
+    }
+    function isValidReferralProfile() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['code', 'credited', 'claimed', 'createdAt'])
+        && validReferralCode(d.code)
+        && d.credited is list && d.credited.size() == 0
+        && d.claimed is list && d.claimed.size() == 0
+        && d.createdAt == request.time;
+    }
+    function profileUnchangedMeta() {
+      return request.resource.data.code == resource.data.code
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly(['code', 'credited', 'claimed', 'createdAt']);
+    }
+    function friendCreditsSelf(referrerUid) {
+      let next = request.resource.data.credited;
+      let prev = resource.data.credited;
+      return signedIn()
+        && request.auth.uid != referrerUid
+        && profileUnchangedMeta()
+        && request.resource.data.claimed == resource.data.claimed
+        && prev is list && next is list
+        && prev.size() < 10
+        && next.size() == prev.size() + 1
+        && next.hasAll(prev)
+        && request.auth.uid in next
+        && !(request.auth.uid in prev)
+        && getAfter(/databases/$(database)/documents/referralRedemptions/$(request.auth.uid)).data.referrerUid == referrerUid;
+    }
+    function ownerClaimsFriend(referrerUid) {
+      let next = request.resource.data.claimed;
+      let prev = resource.data.claimed;
+      let credited = resource.data.credited;
+      return signedIn()
+        && request.auth.uid == referrerUid
+        && profileUnchangedMeta()
+        && request.resource.data.credited == credited
+        && prev is list && next is list && credited is list
+        && next.size() == prev.size() + 1
+        && next.size() <= 10
+        && next.hasAll(prev)
+        && next[prev.size()] is string
+        && next[prev.size()] in credited
+        && !(next[prev.size()] in prev)
+        && get(/databases/$(database)/documents/referralProgress/$(next[prev.size()])).data.level >= 5
+        && get(/databases/$(database)/documents/referralProgress/$(next[prev.size()])).data.referrerUid == referrerUid;
+    }
+
+    match /referralCodes/{code} {
+      allow get: if validReferralCode(code);
+      allow list: if false;
+      allow create: if signedIn()
+        && validReferralCode(code)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/referralProfiles/$(request.auth.uid)).data.code == code;
+      allow update, delete: if false;
+    }
+
+    match /referralProfiles/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == uid && isValidReferralProfile()
+        && getAfter(/databases/$(database)/documents/referralCodes/$(request.resource.data.code)).data.uid == uid;
+      allow update: if friendCreditsSelf(uid) || ownerClaimsFriend(uid);
+      allow delete: if false;
+    }
+
+    match /referralRedemptions/{friendUid} {
+      allow read: if signedIn() && (request.auth.uid == friendUid || resource.data.referrerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['code', 'referrerUid', 'createdAt'])
+        && validReferralCode(request.resource.data.code)
+        && request.resource.data.referrerUid is string
+        && request.resource.data.referrerUid != request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/referralCodes/$(request.resource.data.code)).data.uid == request.resource.data.referrerUid
+        && exists(/databases/$(database)/documents/referralProfiles/$(request.resource.data.referrerUid));
+      allow update, delete: if false;
+    }
+
+    match /referralProgress/{friendUid} {
+      allow read: if signedIn() && (request.auth.uid == friendUid || resource.data.referrerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['uid', 'referrerUid', 'level', 'updatedAt'])
+        && request.resource.data.uid == friendUid
+        && request.resource.data.referrerUid is string
+        && request.resource.data.referrerUid != friendUid
+        && request.resource.data.level is int
+        && request.resource.data.level >= 1 && request.resource.data.level <= 99
+        && request.resource.data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/referralRedemptions/$(friendUid)).data.referrerUid == request.resource.data.referrerUid;
+      allow update: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['uid', 'referrerUid', 'level', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.referrerUid == resource.data.referrerUid
+        && request.resource.data.level is int
+        && request.resource.data.level >= resource.data.level
+        && request.resource.data.level <= 99
+        && request.resource.data.updatedAt == request.time
+        && request.time > resource.data.updatedAt + duration.value(15, 's');
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
