@@ -42,6 +42,7 @@ import {
   emptyCharacter, migrateCharacter, characterContext, lookOf, equipItem, unequipSlot,
   buyCosmetic, grantPack, syncPlayUnlocks, DEFAULT_LOOK,
 } from './character.js';
+import { withJosa } from './josa.js';
 import { applyFarmerLook, createLookPreview } from './characterView.js';
 import { customizeHtml, bindCustomize, CHAR_CSS } from './characterUI.js';
 import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js';
@@ -5373,6 +5374,7 @@ function gemContext() {
   ctx.sold = (S.stats && S.stats.sold) || 0;
   ctx.cosmetics = iap.cosmeticMap ? iap.cosmeticMap() : {};
   ctx.characterOwned = { ...((S.character && S.character.owned) || {}) };
+  ctx.playerName = S.playerName || '하나';
   return ctx;
 }
 function copyShopEconomy(after) {
@@ -5520,7 +5522,7 @@ function openCustomize(slot) {
         S.playerName = clean;
         setupNameTags();
         saveGame();
-        toast(`이름을 ${clean}(으)로 바꿨어요`);
+        toast(`이름을 ${withJosa(clean, 'ro')} 바꿨어요`);
       },
       onShop: () => openShop('decor'),
       onReset: () => {

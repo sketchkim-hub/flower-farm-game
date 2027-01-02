@@ -1,7 +1,7 @@
 // 주인 캐릭터 꾸미기 창: 미리보기, 이름, 칸마다 입히기·벗기
 import { GEM_ICON } from './iapProducts.js';
 import {
-  CHAR_SLOTS, COSMETICS, cosmeticOffers, isOwned, lookOf, playLockText,
+  CHAR_SLOTS, COSMETICS, cosmeticDesc, cosmeticOffers, isOwned, lookOf, playLockText,
 } from './character.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -20,7 +20,8 @@ export function customizeHtml(state, ctx, slot = 'hat') {
     else if (o.unlock === 'play') action = `<button type="button" class="pill" disabled>${esc(playLockText(COSMETICS[o.id]))}</button>`;
     else action = '<button type="button" class="pill" disabled>꾸러미 전용</button>';
     const mark = worn ? ' · 입는 중' : owned ? ' · 보유' : o.unlock === 'gems' ? ` · ${GEM_ICON} ${o.gems}` : ` · ${esc(o.reason)}`;
-    return `<div class="item char-item${worn ? ' worn' : ''}${owned ? '' : ' locked'}"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(o.desc)}${mark}</div></div>${action}</div>`;
+    const desc = cosmeticDesc(o.id, state.playerName || '하나');
+    return `<div class="item char-item${worn ? ' worn' : ''}${owned ? '' : ' locked'}"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(desc)}${mark}</div></div>${action}</div>`;
   }).join('');
   return `<div class="char-custom">
     <h2>주인 캐릭터 꾸미기</h2>

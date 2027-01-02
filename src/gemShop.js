@@ -11,6 +11,7 @@ import { FLOWERS, PLANTABLE, EXPANSIONS, CARRIERS, TILLER, VINYL, scaledPrice } 
 import { DECORATIONS } from './iapProducts.js';
 import { won } from './economy.js';
 import { cosmeticOffers, findCosmeticOffer } from './character.js';
+import { withJosa } from './josa.js';
 
 export const GEM_BONUS_RATE = 0.4;
 export const CONSUMABLE_BASE_QTY = 5;
@@ -89,7 +90,7 @@ export function freshGemContext() {
     level: 1, owned: {}, carrier: 'small', tiller: false, machinery: 0,
     coolers: 0, vinyl: {}, fences: {}, ghReinforced: {},
     customCount: 0, customPerimeter: 0, decor: {}, season: 0,
-    harvested: 0, sold: 0, cosmetics: {}, characterOwned: {},
+    harvested: 0, sold: 0, cosmetics: {}, characterOwned: {}, playerName: '하나',
   };
 }
 
@@ -273,6 +274,7 @@ export function characterCosmeticOffers(ctx = freshGemContext()) {
     sold: ctx.sold || 0,
     owned: ctx.characterOwned || {},
     ledger: ctx.cosmetics || {},
+    playerName: ctx.playerName || '하나',
   });
 }
 
@@ -325,8 +327,8 @@ function successMessage(offer, currency, qty, bonus) {
     const extra = bonus ? ` · 보너스 +${bonus}` : '';
     return `${offer.icon} ${offer.name} ${qty}개${extra}`;
   }
-  if (offer.kind === 'decor') return `${offer.icon} ${offer.name}을(를) 받았어요`;
-  if (offer.kind === 'cosmetic') return `${offer.icon} ${offer.name}을(를) 옷장에 넣었어요`;
+  if (offer.kind === 'decor') return `${offer.icon} ${withJosa(offer.name, 'eul')} 받았어요`;
+  if (offer.kind === 'cosmetic') return `${offer.icon} ${withJosa(offer.name, 'eul')} 옷장에 넣었어요`;
   return `${offer.icon} ${offer.name} 구입`;
 }
 

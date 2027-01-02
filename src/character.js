@@ -1,5 +1,6 @@
 // 주인 캐릭터 꾸미기: 겉모습만 바꾸고 수확·성장·판매에는 영향이 없습니다.
 // 옛 저장에 character 칸이 없으면 기본 옷차림(밀짚모자·앞치마·땋은 머리)으로 이어집니다.
+import { withJosa } from './josa.js';
 
 export const CHAR_SLOTS = [
   ['hat', '모자'],
@@ -23,7 +24,7 @@ export const CHAR_OUTFIT_ITEMS = ['hat_festival', 'top_festival', 'acc_festival'
 // unlock: free | play | gems | pack
 // play 조건은 level / harvested / sold 중 하나만 씁니다.
 export const COSMETICS = {
-  hat_straw: { slot: 'hat', name: '밀짚모자', icon: '👒', desc: '하나이 처음부터 쓰던 밀짚모자', unlock: 'free' },
+  hat_straw: { slot: 'hat', name: '밀짚모자', icon: '👒', desc: '하나가 처음부터 쓰던 밀짚모자', unlock: 'free' },
   hat_none: { slot: 'hat', name: '모자 벗기', icon: '🙂', desc: '모자를 벗고 머리를 보여 줘요', unlock: 'free' },
   hair_braid: { slot: 'hair', name: '갈색 땋은 머리', icon: '🟤', desc: '기본 머리 모양과 색', unlock: 'free' },
   top_apron: { slot: 'top', name: '초록 앞치마', icon: '🟢', desc: '꽃일하기 편한 기본 앞치마', unlock: 'free' },
@@ -188,8 +189,13 @@ export function buyCosmetic(character, itemId, gems, ctx = {}) {
     gems: have - item.gems,
     spent: item.gems,
     id: itemId,
-    message: `${item.icon} ${item.name}을(를) 입고 저장했어요`,
+    message: `${item.icon} ${withJosa(item.name, 'eul')} 입고 저장했어요`,
   };
+}
+
+export function cosmeticDesc(id, playerName = '하나') {
+  if (id === 'hat_straw') return `${withJosa(playerName || '하나', 'iga')} 처음부터 쓰던 밀짚모자`;
+  return (COSMETICS[id] && COSMETICS[id].desc) || '';
 }
 
 export function cosmeticOffers(ctx = {}) {
@@ -204,7 +210,7 @@ export function cosmeticOffers(ctx = {}) {
     else if (d.unlock === 'pack') { status = 'pack'; reason = '꾸러미 전용'; }
     return {
       spec: `cosmetic:${id}`, kind: 'cosmetic', group: 'character', id,
-      slot: d.slot, icon: d.icon, name: d.name, desc: d.desc,
+      slot: d.slot, icon: d.icon, name: d.name, desc: cosmeticDesc(id, ctx.playerName),
       gems: d.gems || 0, cost: 0, cashQty: 1, gemQty: 1, bonus: 0,
       unlock: d.unlock, status, reason,
     };

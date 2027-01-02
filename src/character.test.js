@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   COSMETICS, DEFAULT_LOOK, CHAR_OUTFIT_ITEMS, emptyCharacter, migrateCharacter,
   equipItem, unequipSlot, buyCosmetic, grantPack, isOwned, lookOf, playUnlocked,
-  cosmeticOffers, syncPlayUnlocks,
+  cosmeticOffers, syncPlayUnlocks, cosmeticDesc,
 } from './character.js';
 import { findOffer, purchase, applyGrant, freshGemContext } from './gemShop.js';
 import { IAP_PRODUCTS } from './iapProducts.js';
@@ -60,6 +60,9 @@ test('play unlocks follow level, harvest, and sales, and gem clothes cost gems',
   assert.equal(bought.spent, 30);
   assert.equal(bought.character.owned.hat_beret, true);
   assert.equal(bought.character.equipped.hat, 'hat_beret');
+  assert.match(bought.message, /베레모를 입고 저장했어요/);
+  assert.equal(cosmeticDesc('hat_straw', '하나'), '하나가 처음부터 쓰던 밀짚모자');
+  assert.equal(cosmeticDesc('hat_straw', '하늘'), '하늘이 처음부터 쓰던 밀짚모자');
   const again = buyCosmetic(bought.character, 'hat_beret', 40);
   assert.equal(again.ok, false);
 
