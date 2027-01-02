@@ -10,6 +10,8 @@
 import { FLOWERS, PLANTABLE, EXPANSIONS, CARRIERS, TILLER, VINYL, scaledPrice } from './data.js';
 import { DECORATIONS } from './iapProducts.js';
 import { won } from './economy.js';
+import { cosmeticOffers, findCosmeticOffer } from './character.js';
+import { withJosa } from './josa.js';
 
 export const GEM_BONUS_RATE = 0.4;
 export const CONSUMABLE_BASE_QTY = 5;
@@ -88,6 +90,7 @@ export function freshGemContext() {
     level: 1, owned: {}, carrier: 'small', tiller: false, machinery: 0,
     coolers: 0, vinyl: {}, fences: {}, ghReinforced: {},
     customCount: 0, customPerimeter: 0, decor: {}, season: 0,
+    harvested: 0, sold: 0, cosmetics: {}, characterOwned: {}, playerName: '하나',
   };
 }
 
@@ -264,9 +267,20 @@ export function decorOffers(ctx = freshGemContext()) {
   });
 }
 
+export function characterCosmeticOffers(ctx = freshGemContext()) {
+  return cosmeticOffers({
+    level: ctx.level || 1,
+    harvested: ctx.harvested || 0,
+    sold: ctx.sold || 0,
+    owned: ctx.characterOwned || {},
+    ledger: ctx.cosmetics || {},
+    playerName: ctx.playerName || '하나',
+  });
+}
+
 export function findOffer(spec, ctx = freshGemContext()) {
-  const all = [...seedOffers(ctx), ...supplyOffers(ctx), ...facilityOffers(ctx), ...decorOffers(ctx)];
-  return all.find((o) => o.spec === spec) || null;
+  const all = [...seedOffers(ctx), ...supplyOffers(ctx), ...facilityOffers(ctx), ...decorOffers(ctx), ...characterCosmeticOffers(ctx)];
+  return all.find((o) => o.spec === spec) || findCosmeticOffer(spec, ctx) || null;
 }
 
 function cashPack(offer, packN) {
@@ -313,7 +327,8 @@ function successMessage(offer, currency, qty, bonus) {
     const extra = bonus ? ` · 보너스 +${bonus}` : '';
     return `${offer.icon} ${offer.name} ${qty}개${extra}`;
   }
-  if (offer.kind === 'decor') return `${offer.icon} ${offer.name}을(를) 받았어요`;
+  if (offer.kind === 'decor') return `${offer.icon} ${withJosa(offer.name, 'eul')} 받았어요`;
+  if (offer.kind === 'cosmetic') return `${offer.icon} ${withJosa(offer.name, 'eul')} 옷장에 넣었어요`;
   return `${offer.icon} ${offer.name} 구입`;
 }
 
@@ -357,6 +372,10 @@ export function applyGrant(state, result) {
   else if (g.kind === 'fence') next.fences[g.id] = g.fence;
   else if (g.kind === 'reinf') next.ghReinforced[g.id] = true;
   else if (g.kind === 'decor') next.decor[g.id] = true;
+  else if (g.kind === 'cosmetic') {
+    next.characterOwned = { ...(next.characterOwned || {}), [g.id]: true };
+    next.cosmetics = { ...(next.cosmetics || {}), [g.id]: true };
+  }
   return next;
 }
 
