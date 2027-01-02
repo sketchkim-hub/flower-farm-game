@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>농장 구경 · 꽃길농장</title>
+<meta name="description" content="꽃길농장에서 공유된 농장 사진과 한 줄 소개를 보고, 웹이나 구글 플레이에서 바로 키워 보세요.">
+<link rel="canonical" href="https://flowerpathfarm.com/farm.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="꽃길농장">
+<meta property="og:title" content="농장 구경 · 꽃길농장">
+<meta property="og:description" content="친구가 자랑한 꽃길농장을 구경하고, 나도 꽃을 키워 보세요.">
+<meta property="og:image" content="https://flowerpathfarm.com/img/ingame_field.jpg">
+<link rel="stylesheet" href="./site.css">
+<style>
+  [hidden] { display: none !important; }
+  .farm-hero { background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 12px; }
+  .farm-hero img { width: 100%; height: auto; border-radius: 12px; display: block; background: #e9f7da; }
+  .farm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 12px 0; }
+  .farm-stats div { background: var(--paper2); border-radius: 12px; padding: 8px 10px; }
+  .farm-stats dt { font-size: 12px; color: #7a6a5c; }
+  .farm-stats dd { margin: 0; font-weight: 700; }
+  .farm-cta { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+  .farm-cta a, .farm-actions button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 16px; border-radius: 99px; }
+  .farm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .farm-actions button { border: 2px solid var(--line); background: var(--paper2); font: inherit; cursor: pointer; }
+  .farm-latest { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .farm-latest-card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px; }
+  .farm-latest-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 8px; background: #e9f7da; }
+  .farm-latest-card small { color: #7a6a5c; }
+  #farmStatus { min-height: 1.4em; }
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="index.html">꽃길농장</a>
+<nav><a href="index.html">게임하기</a><a href="farm.html">농장 구경</a><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="privacy.html">개인정보처리방침</a></nav></header>
+<main>
+<h1>농장 구경</h1>
+<p class="lead">친구가 꽃길농장에서 보낸 농장 사진입니다. 마음에 들면 웹에서 바로 하거나 앱으로 설치해 보세요.</p>
+<p id="farmStatus" class="muted"></p>
+<section id="farmEmpty" hidden>
+  <p>아직 보여 줄 농장이 없어요.</p>
+</section>
+<section id="farmView" hidden>
+  <article class="farm-hero">
+    <img id="farmPhoto" alt="공유된 농장 사진">
+    <h2 id="farmTitle"></h2>
+    <p id="farmOwner" class="muted"></p>
+    <p id="farmMsg"></p>
+    <dl class="farm-stats" id="farmStats"></dl>
+    <div class="farm-actions">
+      <button type="button" id="btnReport">신고</button>
+      <button type="button" id="btnDelete" hidden>내 자랑 지우기</button>
+    </div>
+  </article>
+</section>
+<div class="farm-cta">
+  <a class="btn" id="btnPlay" href="index.html">웹에서 꽃길농장 하기</a>
+  <a class="btn" id="btnStore" href="https://play.google.com/store/apps/details?id=com.sketchkimhub.kkotgilfarm">구글 플레이에서 설치</a>
+</div>
+<section id="farmLatest" hidden>
+  <h2>다른 농장 구경하기</h2>
+  <div class="farm-latest" id="farmLatestList"></div>
+</section>
+</main>
+<footer>
+<nav><a href="news.html">공지사항</a><a href="about.html">게임 소개</a><a href="privacy.html">개인정보처리방침</a><a href="terms.html">이용약관</a><a href="contact.html">문의</a></nav>
+<p>꽃길농장 · 공유 글에는 농장 이름과 게임 속 기록만 담기며, 연락처 같은 개인 정보는 받지 않습니다.</p>
+</footer>
+<script type="module" src="./src/farmView.js"></script>
+</body>
+</html>

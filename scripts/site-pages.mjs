@@ -289,7 +289,8 @@ page('privacy.html', '개인정보처리방침', '꽃길농장 개인정보처�
 <p>시행일: ${UPDATED}</p>
 <p>꽃길농장(이하 "게임")은 이용자의 개인정보를 소중히 다룹니다. 이 방침은 웹사이트와 안드로이드 앱에서 게임이 어떤 정보를 어떻게 다루는지 설명합니다.</p>
 <h2>1. 게임이 직접 수집하는 정보</h2>
-<p>게임은 회원가입이 없으며, 이름·연락처·위치 같은 개인정보를 게임 운영자의 서버로 보내거나 저장하지 않습니다. 진행 상황(농장 이름, 캐릭터 이름, 진행 기록, 소리 설정)은 이용자 기기 안의 브라우저 저장소(localStorage) 또는 앱 저장소에만 저장되며, 이용자가 직접 '저장 코드'를 복사해 옮기지 않는 한 기기 밖으로 나가지 않습니다. 게임 안의 '로그아웃'은 진행을 저장하고 첫 화면으로 돌아가는 기능입니다.</p>
+<p>게임은 회원가입이 없으며, 이름·연락처·위치 같은 개인정보를 받지 않습니다. 진행 상황(농장 이름, 캐릭터 이름, 진행 기록, 소리 설정)은 이용자 기기 안의 브라우저 저장소(localStorage) 또는 앱 저장소에만 저장되며, 이용자가 직접 '저장 코드'를 복사해 옮기지 않는 한 기기 밖으로 나가지 않습니다. 게임 안의 '로그아웃'은 진행을 저장하고 첫 화면으로 돌아가는 기능입니다.</p>
+<p>이용자가 게임 안의 <b>내 농장 자랑하기</b>를 직접 누르면, 농장 사진과 게임 속 기록(농장 이름, 캐릭터 이름, 레벨, 계절·날짜, 재산 구간, 심은 꽃·시설 수, 한 줄 소개)이 공유 링크로 공개됩니다. 이때 익명 식별값만 쓰이며 연락처는 받지 않습니다. 올린 글은 같은 기기에서 '내 자랑 지우기'로 지울 수 있고, 다른 사람은 보기 화면에서 신고할 수 있습니다. 공유 서버가 아직 연결되지 않은 경우에는 사진만 기기에 남습니다.</p>
 <h2>2. 광고와 쿠키</h2>
 <p>웹사이트에는 Google AdSense 광고가, 안드로이드 앱에는 Google AdMob 광고가 표시될 수 있습니다. Google을 비롯한 제3자 광고 사업자는 쿠키, 웹 비컨, 광고 식별자(Android 광고 ID) 등을 사용해 이용자가 이 사이트와 다른 사이트를 방문한 기록을 바탕으로 광고를 게재하고 성과를 측정할 수 있습니다.</p>
 <ul>
@@ -321,6 +322,7 @@ page('terms.html', '이용약관', '꽃길농장 이용약관: 서비스 이용,
 <p>게임 속 원화 금액, 경매 시세, 시설 가격은 게임을 위한 가상의 값이며 현금으로 바꿀 수 없습니다. 시세는 실제 공개 자료의 경향을 참고한 추정치로, 실제 거래나 투자 판단의 근거로 쓰면 안 됩니다.</p>
 <h2>4. 저장 정보</h2>
 <p>진행 상황은 이용자의 기기에 저장됩니다. 기기 교체, 브라우저 데이터 삭제, 앱 삭제로 저장이 사라질 수 있으니 '저장 코드'로 보관해 두기를 권합니다. 운영자는 기기에서 사라진 저장을 되살릴 수 없습니다.</p>
+<p>이용자가 직접 '내 농장 자랑하기'로 올린 사진과 한 줄 소개는 링크를 가진 사람이 볼 수 있습니다. 욕설, 광고, 개인정보가 담긴 글은 신고를 받아 지울 수 있습니다.</p>
 <h2>5. 금지 행위</h2>
 <p>광고를 부정하게 클릭하거나 자동으로 재생시키는 행위, 게임을 변조해 다른 이용자나 광고 사업자에게 피해를 주는 행위를 금지합니다.</p>
 <h2>6. 책임의 한계</h2>
@@ -568,7 +570,7 @@ ${p.items[f.key]}`;
 });
 
 // 사이트맵
-const pages = ['', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'guides.html', ...GUIDES.map((g) => `guide-${g.id}.html`), 'flowers.html', ...items.map(([k]) => flowerFile(k)), 'market.html', ...MARKET_POSTS.map((p) => marketFile(p.id)), 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
+const pages = ['', 'farm.html', 'news.html', ...NEWS.map((n) => `news-${n.id}.html`), 'about.html', 'guide.html', 'guides.html', ...GUIDES.map((g) => `guide-${g.id}.html`), 'flowers.html', ...items.map(([k]) => flowerFile(k)), 'market.html', ...MARKET_POSTS.map((p) => marketFile(p.id)), 'faq.html', 'community.html', 'privacy.html', 'terms.html', 'contact.html'];
 writeFileSync(`${OUT_DIR}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((p) => `  <url><loc>${SITE}${p}</loc><lastmod>${UPDATED}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 writeFileSync(`${OUT_DIR}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 // ads.txt: 애드센스 게시자 ID가 정해지면 site.config.json 의 adsenseClient 로 생성 (도메인 루트에 있어야 함 — docs/ADSENSE.md)
