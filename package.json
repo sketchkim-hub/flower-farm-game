@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "node scripts/site-pages.mjs && vite build",
     "preview": "vite preview",
-    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/weeds.test.js src/iapProducts.test.js src/gemShop.test.js src/inAppReview.test.js src/checkin.test.js src/dailyOrders.test.js src/adAudio.test.js src/storage.test.js src/workers.test.js src/plant.test.js src/soundHud.test.js src/smartfarm.test.js src/alertsHud.test.js src/character.test.js src/josa.test.js",
+    "test": "node --test src/care.test.js src/bouquet.test.js src/pest.test.js src/weeds.test.js src/iapProducts.test.js src/gemShop.test.js src/inAppReview.test.js src/checkin.test.js src/dailyOrders.test.js src/adAudio.test.js src/storage.test.js src/workers.test.js src/plant.test.js src/soundHud.test.js src/smartfarm.test.js src/alertsHud.test.js src/character.test.js src/josa.test.js src/farmShareCore.test.js",
+    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-flowerfarm \"node tests/firestore.rules.test.mjs\"",
     "pages": "node scripts/site-pages.mjs",
     "build:steam": "vite build --mode steam && node scripts/site-pages.mjs --steam --out dist",
     "steam:win": "npm run build:steam && electron-builder --win dir --x64 --publish never",
@@ -20,10 +21,12 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/share": "^8.0.3",
     "cordova-plugin-purchase": "^13.20.1",
+    "firebase": "^13.5.1",
     "three": "0.170.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@fontsource/jua": "^5.3.0",
     "@fontsource/noto-sans-kr": "^5.3.1",
     "acorn": "^8.14.0",
