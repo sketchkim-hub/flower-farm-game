@@ -40,6 +40,35 @@ rules_version = '2';
 //   - reason: string (1..40)
 //   - createdAt: timestamp (== request.time)
 //
+// Collection: referralCodes
+// Document ID: 6-char code
+// Fields:
+//   - uid: string (== request.auth.uid)
+//   - createdAt: timestamp (== request.time)
+//
+// Collection: referralProfiles
+// Document ID: auth uid
+// Fields:
+//   - code: string (6 chars)
+//   - credited: list of friend uids (max 10)
+//   - claimed: list of friend uids (max 10)
+//   - createdAt: timestamp
+//
+// Collection: referralRedemptions
+// Document ID: friend auth uid
+// Fields:
+//   - code: string
+//   - referrerUid: string (!= friend uid)
+//   - createdAt: timestamp
+//
+// Collection: referralProgress
+// Document ID: friend auth uid
+// Fields:
+//   - uid: string (== friend uid)
+//   - referrerUid: string
+//   - level: int (1..99, only stays or rises)
+//   - updatedAt: timestamp
+//
 // Prototype rules: public get/list of farmShares is intentional so anyone
 // with a link can view a farm. Review before wide release.
 // ===============================================================
@@ -69,7 +98,7 @@ service cloud.firestore {
       return d.keys().hasOnly([
           'v', 'uid', 'farmName', 'ownerName', 'message', 'level', 'seasonName', 'seasonDay',
           'dateLabel', 'moneyTier', 'plantedCount', 'facilityCount', 'harvested', 'look',
-          'image', 'imageMime', 'imageBytes', 'imageW', 'imageH', 'createdAt'
+          'image', 'imageMime', 'imageBytes', 'imageW', 'imageH', 'createdAt', 'refCode'
         ])
         && d.keys().hasAll([
           'v', 'uid', 'farmName', 'ownerName', 'message', 'level', 'seasonName', 'seasonDay',
@@ -90,6 +119,7 @@ service cloud.firestore {
         && d.facilityCount is int && d.facilityCount >= 0 && d.facilityCount <= 80
         && d.harvested is int && d.harvested >= 0 && d.harvested <= 1000000
         && (!('look' in d) || validLook(d.look))
+        && (!('refCode' in d) || (d.refCode is string && d.refCode.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$')))
         && d.image is string && d.image.size() >= 32 && d.image.size() <= 280000
         && d.imageMime == 'image/jpeg'
         && d.imageBytes is int && d.imageBytes >= 32 && d.imageBytes <= 200000
@@ -140,6 +170,119 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && reportId == request.resource.data.shareId + '_' + request.auth.uid;
       allow update, delete: if false;
+    }
+
+    function validReferralCode(code) {
+      return code is string && code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$');
+    }
+    function validUidList(list, max) {
+      return list is list && list.size() <= max;
+    }
+    function isValidReferralProfile() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['code', 'credited', 'claimed', 'createdAt'])
+        && validReferralCode(d.code)
+        && d.credited is list && d.credited.size() == 0
+        && d.claimed is list && d.claimed.size() == 0
+        && d.createdAt == request.time;
+    }
+    function profileUnchangedMeta() {
+      return request.resource.data.code == resource.data.code
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly(['code', 'credited', 'claimed', 'createdAt']);
+    }
+    function friendCreditsSelf(referrerUid) {
+      let next = request.resource.data.credited;
+      let prev = resource.data.credited;
+      return signedIn()
+        && request.auth.uid != referrerUid
+        && profileUnchangedMeta()
+        && request.resource.data.claimed == resource.data.claimed
+        && prev is list && next is list
+        && prev.size() < 10
+        && next.size() == prev.size() + 1
+        && next.hasAll(prev)
+        && request.auth.uid in next
+        && !(request.auth.uid in prev)
+        && getAfter(/databases/$(database)/documents/referralRedemptions/$(request.auth.uid)).data.referrerUid == referrerUid;
+    }
+    function ownerClaimsFriend(referrerUid) {
+      let next = request.resource.data.claimed;
+      let prev = resource.data.claimed;
+      let credited = resource.data.credited;
+      return signedIn()
+        && request.auth.uid == referrerUid
+        && profileUnchangedMeta()
+        && request.resource.data.credited == credited
+        && prev is list && next is list && credited is list
+        && next.size() == prev.size() + 1
+        && next.size() <= 10
+        && next.hasAll(prev)
+        && next[prev.size()] is string
+        && next[prev.size()] in credited
+        && !(next[prev.size()] in prev)
+        && get(/databases/$(database)/documents/referralProgress/$(next[prev.size()])).data.level >= 5
+        && get(/databases/$(database)/documents/referralProgress/$(next[prev.size()])).data.referrerUid == referrerUid;
+    }
+
+    match /referralCodes/{code} {
+      allow get: if validReferralCode(code);
+      allow list: if false;
+      allow create: if signedIn()
+        && validReferralCode(code)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/referralProfiles/$(request.auth.uid)).data.code == code;
+      allow update, delete: if false;
+    }
+
+    match /referralProfiles/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == uid && isValidReferralProfile()
+        && getAfter(/databases/$(database)/documents/referralCodes/$(request.resource.data.code)).data.uid == uid;
+      allow update: if friendCreditsSelf(uid) || ownerClaimsFriend(uid);
+      allow delete: if false;
+    }
+
+    match /referralRedemptions/{friendUid} {
+      allow read: if signedIn() && (request.auth.uid == friendUid || resource.data.referrerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['code', 'referrerUid', 'createdAt'])
+        && validReferralCode(request.resource.data.code)
+        && request.resource.data.referrerUid is string
+        && request.resource.data.referrerUid != request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/referralCodes/$(request.resource.data.code)).data.uid == request.resource.data.referrerUid
+        && exists(/databases/$(database)/documents/referralProfiles/$(request.resource.data.referrerUid));
+      allow update, delete: if false;
+    }
+
+    match /referralProgress/{friendUid} {
+      allow read: if signedIn() && (request.auth.uid == friendUid || resource.data.referrerUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['uid', 'referrerUid', 'level', 'updatedAt'])
+        && request.resource.data.uid == friendUid
+        && request.resource.data.referrerUid is string
+        && request.resource.data.referrerUid != friendUid
+        && request.resource.data.level is int
+        && request.resource.data.level >= 1 && request.resource.data.level <= 99
+        && request.resource.data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/referralRedemptions/$(friendUid)).data.referrerUid == request.resource.data.referrerUid;
+      allow update: if signedIn()
+        && request.auth.uid == friendUid
+        && request.resource.data.keys().hasOnly(['uid', 'referrerUid', 'level', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.referrerUid == resource.data.referrerUid
+        && request.resource.data.level is int
+        && request.resource.data.level >= resource.data.level
+        && request.resource.data.level <= 99
+        && request.resource.data.updatedAt == request.time
+        && request.time > resource.data.updatedAt + duration.value(15, 's');
+      allow delete: if false;
     }
 
     match /{document=**} {

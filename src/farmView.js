@@ -4,9 +4,15 @@ import {
   backendMode, getFarmShare, listLatestShares, deleteFarmShare, reportFarmShare,
   currentUid, myShareIds, imageDataUrl, shareMockEnabled,
 } from './farmShareBackend.js';
+import { farmSharePlayLinks, parseReferralCode, captureReferralFromSearch } from './referralCore.js';
 
-const PLAY = 'https://play.google.com/store/apps/details?id=com.sketchkimhub.kkotgilfarm';
 const $ = (id) => document.getElementById(id);
+
+function applyReferralLinks(code) {
+  const links = farmSharePlayLinks(code, location.origin.includes('flowerpathfarm.com') || location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'https://flowerpathfarm.com');
+  $('btnPlay').href = links.code ? `./index.html?ref=${encodeURIComponent(links.code)}` : './index.html';
+  $('btnStore').href = links.store;
+}
 
 function demoShare() {
   const cv = document.createElement('canvas');
@@ -80,8 +86,7 @@ async function main() {
   const params = new URLSearchParams(location.search);
   const id = params.get('id') || '';
   const demo = id === 'demo' || params.get('demo') === '1';
-  $('btnPlay').href = './index.html';
-  $('btnStore').href = PLAY;
+  applyReferralLinks(captureReferralFromSearch(location.search));
 
   if (demo) {
     renderShare(demoShare(), { mine: false });
@@ -118,6 +123,7 @@ async function main() {
     const uid = await currentUid();
     const mine = !!(uid && share.uid && uid === share.uid) || myShareIds().includes(id);
     renderShare(share, { mine: mine && share.uid === uid });
+    applyReferralLinks(parseReferralCode(share.refCode) || captureReferralFromSearch(location.search));
     setStatus('');
     await loadLatest(id);
 

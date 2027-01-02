@@ -87,6 +87,86 @@ await check('latest list is allowed with a small limit', async () => {
   await assertFails(getDocs(query(collection(guest, 'farmShares'), orderBy('createdAt', 'desc'), limit(50))));
 });
 
+async function createReferralProfile(db, uid, code) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'referralProfiles', uid), {
+    code, credited: [], claimed: [], createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'referralCodes', code), { uid, createdAt: serverTimestamp() });
+  await batch.commit();
+}
+
+async function redeemFriend(db, friendUid, code, referrerUid, credited) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'referralRedemptions', friendUid), {
+    code, referrerUid, createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'referralProgress', friendUid), {
+    uid: friendUid, referrerUid, level: 1, updatedAt: serverTimestamp(),
+  });
+  if (credited) batch.update(doc(db, 'referralProfiles', referrerUid), { credited });
+  await batch.commit();
+}
+
+await check('owner can create a referral profile and public code lookup', async () => {
+  const host = env.authenticatedContext('host1').firestore();
+  await assertSucceeds(createReferralProfile(host, 'host1', 'KKATG2'));
+  const guest = env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(guest, 'referralCodes', 'KKATG2')));
+});
+
+await check('friend can redeem once, cannot redeem own code, cannot redeem twice', async () => {
+  const friend = env.authenticatedContext('friend1').firestore();
+  await assertSucceeds(redeemFriend(friend, 'friend1', 'KKATG2', 'host1', ['friend1']));
+  await assertFails(redeemFriend(friend, 'friend1', 'KKATG2', 'host1', ['friend1']));
+  const host = env.authenticatedContext('host1').firestore();
+  await assertFails(setDoc(doc(host, 'referralRedemptions', 'host1'), {
+    code: 'KKATG2', referrerUid: 'host1', createdAt: serverTimestamp(),
+  }));
+});
+
+await check('referrer credited list cannot grow past 10', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'referralProfiles', 'hostCap'), {
+      code: 'CAPAAA', credited: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], claimed: [], createdAt: new Date(),
+    });
+    await setDoc(doc(db, 'referralCodes', 'CAPAAA'), { uid: 'hostCap', createdAt: new Date() });
+  });
+  const extra = env.authenticatedContext('friendCap').firestore();
+  await assertFails(redeemFriend(extra, 'friendCap', 'CAPAAA', 'hostCap', ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'friendCap']));
+});
+
+await check('referrer claim needs friend level 5 and can happen once', async () => {
+  const host = env.authenticatedContext('host1').firestore();
+  await assertFails(updateDoc(doc(host, 'referralProfiles', 'host1'), { claimed: ['friend1'] }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'referralProgress', 'friend1'), { level: 5, referrerUid: 'host1', uid: 'friend1', updatedAt: new Date() });
+  });
+  await assertSucceeds(updateDoc(doc(host, 'referralProfiles', 'host1'), { claimed: ['friend1'] }));
+  await assertFails(updateDoc(doc(host, 'referralProfiles', 'host1'), { claimed: ['friend1'] }));
+});
+
+await check('friend can raise own progress level and stranger cannot claim', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'referralProgress', 'friend1'), {
+      uid: 'friend1', referrerUid: 'host1', level: 5, updatedAt: new Date(Date.now() - 20000),
+    });
+  });
+  const friend = env.authenticatedContext('friend1').firestore();
+  await assertSucceeds(updateDoc(doc(friend, 'referralProgress', 'friend1'), {
+    uid: 'friend1', referrerUid: 'host1', level: 6, updatedAt: serverTimestamp(),
+  }));
+  const eve = env.authenticatedContext('eve').firestore();
+  await assertFails(updateDoc(doc(eve, 'referralProfiles', 'host1'), { claimed: ['friend1', 'eve'] }));
+});
+
+await check('share may carry a valid referral code', async () => {
+  const host = env.authenticatedContext('hostShare').firestore();
+  await assertSucceeds(createShare(host, 'hostShare', 'shareRef001', { refCode: 'KKATG2' }));
+  await assertFails(createShare(env.authenticatedContext('hostBad').firestore(), 'hostBad', 'shareRefBad', { refCode: 'bad' }));
+});
+
 await check('report create once, no public read', async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'farmShares', 'shareRep001'), { ...shareBody('owner2'), createdAt: new Date() });

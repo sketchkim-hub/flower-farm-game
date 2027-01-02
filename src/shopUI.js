@@ -89,6 +89,7 @@ export function shopHtml(iap, ctx = freshGemContext(), tab = 'seeds') {
   const cosRows = characterCosmeticOffers(ctx).map((o) => {
     if (o.unlock === 'free') return '';
     if (o.status === 'pack') return '';
+    if (o.unlock === 'referral' && o.status !== 'owned') return '';
     const slot = slotName[o.slot] || o.slot;
     if (o.status === 'owned') {
       return `<div class="item shop-item"><div class="shop-row"><div class="shop-ic">${o.icon}</div><div class="shop-txt"><div class="t">${esc(o.name)}</div><div class="d">${esc(slot)} · 옷장에 있어요</div></div><button type="button" class="pill" data-wear="${esc(o.id)}">입히기</button></div></div>`;

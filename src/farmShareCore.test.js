@@ -78,6 +78,9 @@ test('payload validation accepts a clean share and rejects junk', () => {
   assert.equal(validateSharePayload(samplePayload({ image: 'not-base64!!' })).ok, false);
   assert.equal(validateSharePayload(samplePayload({ level: 0 })).ok, false);
   assert.equal(validateSharePayload(samplePayload({ look: { hat: 'hat_straw', weapon: 'x' } })).ok, false);
+  assert.equal(validateSharePayload(samplePayload({ refCode: 'KKATG2' })).ok, true);
+  assert.equal(validateSharePayload(samplePayload({ refCode: 'KKATG2' })).value.refCode, 'KKATG2');
+  assert.equal(validateSharePayload(samplePayload({ refCode: 'bad' })).ok, false);
   assert.equal(validateSharePayload(samplePayload({ imageW: 800, imageH: 1000 })).ok, false);
   const filtered = validateSharePayload(samplePayload({ message: '구경 https://x.com 하세요', farmName: '  햇살농장  ' }));
   assert.equal(filtered.ok, true);

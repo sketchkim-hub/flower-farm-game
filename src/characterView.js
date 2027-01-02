@@ -22,6 +22,7 @@ const HAIR_COLOR = {
 
 const TOP_LOOK = {
   top_apron: { shirt: '#F6EBD9', apron: '#5E8C61', pocket: '#4C7550', pants: '#3E5C8A', showApron: true },
+  top_friend: { shirt: '#FFF4F0', apron: '#E58AA8', pocket: '#D9546E', pants: '#3E5C8A', showApron: true },
   top_work: { shirt: '#3E5C8A', apron: '#3E5C8A', pocket: '#2F4A7A', pants: '#2C3E5A', showApron: false },
   top_knit: { shirt: '#F2D6E4', apron: '#F2D6E4', pocket: '#E58AA8', pants: '#6B4A6A', showApron: false },
   top_overall: { shirt: '#F6EBD9', apron: '#5E8C61', pocket: '#4C7550', pants: '#5E8C61', showApron: true },

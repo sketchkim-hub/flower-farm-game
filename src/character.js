@@ -21,13 +21,14 @@ export const DEFAULT_LOOK = {
 export const CHAR_OUTFIT_PACK = 'char_outfit_pack';
 export const CHAR_OUTFIT_ITEMS = ['hat_festival', 'top_festival', 'acc_festival'];
 
-// unlock: free | play | gems | pack
+// unlock: free | play | gems | pack | referral
 // play 조건은 level / harvested / sold 중 하나만 씁니다.
 export const COSMETICS = {
   hat_straw: { slot: 'hat', name: '밀짚모자', icon: '👒', desc: '하나가 처음부터 쓰던 밀짚모자', unlock: 'free' },
   hat_none: { slot: 'hat', name: '모자 벗기', icon: '🙂', desc: '모자를 벗고 머리를 보여 줘요', unlock: 'free' },
   hair_braid: { slot: 'hair', name: '갈색 땋은 머리', icon: '🟤', desc: '기본 머리 모양과 색', unlock: 'free' },
   top_apron: { slot: 'top', name: '초록 앞치마', icon: '🟢', desc: '꽃일하기 편한 기본 앞치마', unlock: 'free' },
+  top_friend: { slot: 'top', name: '꽃길 친구 앞치마', icon: '🌸', desc: '추천 링크로 시작한 친구에게만 주는 앞치마', unlock: 'referral' },
   boot_brown: { slot: 'boots', name: '갈색 장화', icon: '🟤', desc: '밭에서 신던 기본 장화', unlock: 'free' },
   acc_shears: { slot: 'accessory', name: '전정가위', icon: '✂️', desc: '봉오리를 자를 때 쓰는 가위', unlock: 'free' },
   acc_none: { slot: 'accessory', name: '소품 없이', icon: '✋', desc: '손에 아무것도 들지 않아요', unlock: 'free' },
@@ -208,6 +209,7 @@ export function cosmeticOffers(ctx = {}) {
     else if (d.unlock === 'free') { status = 'owned'; reason = '기본 옷'; }
     else if (d.unlock === 'play') { status = 'locked'; reason = playLockText(d); }
     else if (d.unlock === 'pack') { status = 'pack'; reason = '꾸러미 전용'; }
+    else if (d.unlock === 'referral') { status = 'locked'; reason = '친구 초대로 받아요'; }
     return {
       spec: `cosmetic:${id}`, kind: 'cosmetic', group: 'character', id,
       slot: d.slot, icon: d.icon, name: d.name, desc: cosmeticDesc(id, ctx.playerName),

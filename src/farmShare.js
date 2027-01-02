@@ -9,6 +9,7 @@ import {
   jpegBytesFromBase64, shareMessageKo, SHARE_LIMITS,
 } from './farmShareCore.js';
 import { backendMode, uploadFarmShare } from './farmShareBackend.js';
+import { readCachedCode } from './referralBackend.js';
 
 const FONT = 'Jua, "Noto Sans KR", sans-serif';
 const MAX_W = 800;
@@ -301,6 +302,7 @@ async function confirmShare(ctx) {
       imageBytes: current.blob.size || jpegBytesFromBase64(current.b64),
       imageW: current.w,
       imageH: current.h,
+      refCode: readCachedCode(),
     };
     const checked = validateSharePayload(payload);
     if (!checked.ok) { note(__t('올릴 내용을 다시 확인해 주세요')); btn.disabled = false; return; }

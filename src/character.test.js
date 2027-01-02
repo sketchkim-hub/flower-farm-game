@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COSMETICS, DEFAULT_LOOK, CHAR_OUTFIT_ITEMS, emptyCharacter, migrateCharacter,
-  equipItem, unequipSlot, buyCosmetic, grantPack, isOwned, lookOf, playUnlocked,
+  equipItem, unequipSlot, buyCosmetic, grantPack, grantCosmetic, isOwned, lookOf, playUnlocked,
   cosmeticOffers, syncPlayUnlocks, cosmeticDesc,
 } from './character.js';
 import { findOffer, purchase, applyGrant, freshGemContext } from './gemShop.js';
@@ -102,4 +102,16 @@ test('festival pack clothes stay locked until the optional Play product is owned
   assert.match(decor, /주인 캐릭터 꾸미기/);
   assert.match(decor, /리본 밀짚모자/);
   assert.match(decor, /data-gemspend="cosmetic:hat_ribbon"/);
+});
+
+test('referral apron stays locked until a friend welcome grants it', () => {
+  assert.equal(COSMETICS.top_friend.unlock, 'referral');
+  assert.equal(isOwned('top_friend', { level: 9 }), false);
+  assert.equal(cosmeticOffers().find((o) => o.id === 'top_friend').reason, '친구 초대로 받아요');
+  const gifted = grantCosmetic(emptyCharacter(), 'top_friend');
+  assert.equal(gifted.ok, true);
+  assert.equal(gifted.character.owned.top_friend, true);
+  const worn = equipItem(gifted.character, 'top_friend');
+  assert.equal(worn.ok, true);
+  assert.equal(COSMETICS.top_friend.gold, undefined);
 });

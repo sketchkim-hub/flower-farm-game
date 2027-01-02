@@ -49,6 +49,8 @@ import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js'
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
 import { setupFarmShare } from './farmShare.js';
+import { setupReferral } from './referral.js';
+import { normalizeReferralSave } from './referralCore.js';
 import { localDateKey, formatRemainUntilMidnight } from './localDate.js';
 import {
   emptyCheckin, normalizeCheckin, canClaimCheckin, claimCheckin, grantCheckinReward,
@@ -118,6 +120,7 @@ function freshState() {
     checkin: emptyCheckin(), dailySpecial: emptyDailySpecial(),
     smartfarm: emptySmartfarm(),
     character: emptyCharacter(),
+    referral: { redeemed: false, welcomeGranted: false, referrerCode: '', claimedFriends: {} },
   };
 }
 let S = freshState();
@@ -4468,6 +4471,7 @@ function openHelp() {
     <li><b>🌟 오늘의 특별 주문</b>: 꽃 시장 판매대 주문 탭에서 그날의 특별 주문을 납품하면 일반 주문보다 큰 현금과 보석을 조금 받아요. 자정(현지 시각)에 새 주문이 들어와요.</li>
     <li><b>🛍️ 상점</b>: 오른쪽 위에서 씨앗·농자재·시설·꾸미기를 게임 머니 또는 보석으로 사요. 보석으로 씨앗·농자재를 사면 보너스 수량이 붙어요. ←→ 로 상점 탭을 바꿀 수 있어요.</li>
     <li><b>👗 꾸미기</b>: 오른쪽 위 꾸미기에서 주인 캐릭터 이름과 모자·머리·옷·장화·소품을 바꿔요. 보기용이라 농사에는 영향이 없어요. 옷은 상점 꾸미기 탭에서도 살 수 있어요.</li>
+    <li><b>🤝 친구 초대</b>: 화면의 친구 초대 버튼에서 내 추천 링크를 보내고, 친구가 Lv.5가 되면 게임 속 선물을 받아요. 평점이나 리뷰와는 관계가 없어요.</li>
     <li><b>🎵 계절 음악</b>: 봄 '새싹 왈츠'(마림바·새소리) · 여름 '햇살 섬'(우쿨렐레·스틸드럼) · 가을 '황금 들판'(기타 아르페지오·플루트) · 겨울 '눈 내리는 온실'(오르골·썰매 방울). 밤에는 같은 곡이 느리고 조용해져요.</li>
     <li><b>M</b> 배경음악 켜기/끄기 (오른쪽 위 🎵 🔊 버튼으로 음악·효과음 따로)</li>
     <li><b>P</b> 저장 · 불러오기 (슬롯 3개, 다른 기기로 옮기는 저장 코드, 농장·캐릭터 이름 바꾸기)</li>
@@ -4889,6 +4893,7 @@ function applySave(d) {
   S.dailySpecial = normalizeDailySpecial(d.S.dailySpecial, localDateKey());
   S.smartfarm = normalizeSmartfarm(d.S.smartfarm);
   S.character = migrateCharacter(d.S.character, characterContext({ ...S, character: d.S.character }, iapCosmeticLedger()));
+  S.referral = normalizeReferralSave(d.S.referral);
   if (!DIFF[S.mode]) S.mode = 'easy';   // 난이도가 없는 옛 저장은 쉬움으로
   if (!d.S.econ2) {   // 옛 저장(송이 단위·옛 가격) → 속 단위·현실 가격으로 옮김
     S.gold = Math.round((S.gold || 0) * 10);
@@ -5025,6 +5030,7 @@ function openNameDialog(first) {
       closePanel();
       toast(`🌷 ${S.farmName}의 농부 ${S.playerName} 님, 반가워요!`);
       if (first) { if (!S.tutorialDone) setTimeout(startTutorial, 600); else { firstTips(); setTimeout(() => maybePromptCheckin(), 900); } }
+      if (first) setTimeout(() => window.__referral?.tryPending?.(), 700);
     };
   });
 }
@@ -5330,6 +5336,15 @@ setupSnapshot({
 setupFarmShare({
   renderer, scene, camera, cam, overviewPos: HOME_VIEW, toast,
   getState: () => S,
+});
+setupReferral({
+  getState: () => S,
+  toast, save: () => saveGame(), updateHud: () => updateHud(),
+  refreshLook: () => refreshFarmerLook(),
+  openPanel: (h, a) => openPanel(h, a), closePanel: () => closePanel(),
+  grantGems: (n) => iap.grantGems(n),
+  busy: () => panelOpen || homeOpen || transitioning || sleeping || nameLock || tut.on,
+  naming: () => nameLock,
 });
 
 // ───────────── 인앱 상점 (구글 플레이 결제 · 안드로이드 앱에서만 구매) ─────────────

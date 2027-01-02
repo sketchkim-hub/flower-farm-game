@@ -1,6 +1,7 @@
 // 농장 자랑 저장소: Firebase(익명 로그인 + Firestore) 또는 설정이 없을 때의 빈 동작
 import { FIREBASE_CONFIG, isFirebaseConfigured, SHARE_SITE_ORIGIN } from './firebase-config.js';
 import { SHARE_LIMITS, sharePageUrl, validateSharePayload } from './farmShareCore.js';
+import { normalizeReferralCode } from './referralCore.js';
 
 const MOCK_KEY = 'flowerfarm-share-mock';
 const MINE_KEY = 'flowerfarm-share-mine';
@@ -51,7 +52,7 @@ function mockSave(db) {
 }
 
 let fb = null;
-async function firebaseApp() {
+export async function firebaseApp() {
   if (fb) return fb;
   const [{ initializeApp }, { getAuth, signInAnonymously }, fs] = await Promise.all([
     import('firebase/app'),
@@ -65,7 +66,7 @@ async function firebaseApp() {
   return fb;
 }
 
-async function ensureUser() {
+export async function ensureUser() {
   const f = await firebaseApp();
   if (f.auth.currentUser) return f.auth.currentUser;
   const cred = await f.signInAnonymously(f.auth);
@@ -91,10 +92,12 @@ export async function uploadFarmShare(payload) {
   if (mode === 'mock') {
     const db = mockDb();
     const id = newMockId();
-    db.shares[id] = { ...checked.value, uid: 'mock-user', createdAt: Date.now(), v: 1 };
+    const refCode = normalizeReferralCode(checked.value.refCode);
+    db.shares[id] = { ...checked.value, uid: 'mock-user', createdAt: Date.now(), v: 1, refCode: refCode || '' };
     mockSave(db);
     rememberShareId(id);
-    return { id, url: sharePageUrl(id, publicShareOrigin()) + '&shareMock=1' };
+    const extra = refCode ? `&ref=${encodeURIComponent(refCode)}` : '';
+    return { id, url: sharePageUrl(id, publicShareOrigin()) + '&shareMock=1' + extra };
   }
   const f = await firebaseApp();
   const user = await ensureUser();
@@ -103,15 +106,20 @@ export async function uploadFarmShare(payload) {
   const limitRef = doc(f.db, 'shareLimits', user.uid);
   const batch = writeBatch(f.db);
   batch.set(limitRef, { lastShareAt: serverTimestamp(), lastShareId: shareRef.id });
-  batch.set(shareRef, {
+  const refCode = normalizeReferralCode(checked.value.refCode);
+  const body = {
     v: 1,
     uid: user.uid,
     ...checked.value,
     createdAt: serverTimestamp(),
-  });
+  };
+  if (refCode) body.refCode = refCode;
+  else delete body.refCode;
+  batch.set(shareRef, body);
   await batch.commit();
   rememberShareId(shareRef.id);
-  return { id: shareRef.id, url: sharePageUrl(shareRef.id, publicShareOrigin()) };
+  const extra = refCode ? `&ref=${encodeURIComponent(refCode)}` : '';
+  return { id: shareRef.id, url: sharePageUrl(shareRef.id, publicShareOrigin()) + extra };
 }
 
 function fromDoc(id, data) {
@@ -131,6 +139,7 @@ function fromDoc(id, data) {
     facilityCount: data.facilityCount,
     harvested: data.harvested,
     look: data.look || null,
+    refCode: data.refCode || '',
     image: data.image,
     imageMime: data.imageMime || 'image/jpeg',
     imageW: data.imageW,

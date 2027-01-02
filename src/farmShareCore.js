@@ -18,7 +18,7 @@ export const LOOK_LABELS = {
   hat_bucket: '벙거지 모자', hat_beret: '베레모', hat_festival: '축제 모자',
   hair_braid: '갈색 땋은 머리', hair_short: '짧은 머리', hair_auburn: '적갈색 머리',
   hair_black: '검은 머리', hair_pink: '분홍 머리',
-  top_apron: '초록 앞치마', top_work: '남색 작업복', top_knit: '꽃무늬 니트',
+  top_apron: '초록 앞치마', top_friend: '꽃길 친구 앞치마', top_work: '남색 작업복', top_knit: '꽃무늬 니트',
   top_overall: '멜빵 작업복', top_festival: '축제 한복',
   boot_brown: '갈색 장화', boot_yellow: '노란 장화', boot_red: '빨간 장화',
   acc_shears: '전정가위', acc_none: '소품 없이', acc_basket: '꽃 바구니',
@@ -168,6 +168,8 @@ export function validateSharePayload(p) {
   if (!isInt(p.imageBytes, 32, SHARE_LIMITS.imageBytes)) errors.push('imageBytes');
   if (!isInt(p.imageW, 16, SHARE_LIMITS.imageMaxSide) || !isInt(p.imageH, 16, SHARE_LIMITS.imageMaxSide)) errors.push('imageSize');
   if (p.message && String(p.message).length > SHARE_LIMITS.message) errors.push('message');
+  const refCode = typeof p.refCode === 'string' ? p.refCode.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  if (refCode && !/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(refCode)) errors.push('refCode');
   return {
     ok: errors.length === 0,
     errors,
@@ -177,6 +179,7 @@ export function validateSharePayload(p) {
       moneyTier: p.moneyTier, plantedCount: p.plantedCount, facilityCount: p.facilityCount,
       harvested: p.harvested, look: p.look || null,
       image: p.image, imageMime: 'image/jpeg', imageBytes: p.imageBytes, imageW: p.imageW, imageH: p.imageH,
+      ...(refCode ? { refCode } : {}),
     },
   };
 }

@@ -18,6 +18,7 @@ export function customizeHtml(state, ctx, slot = 'hat') {
     else if (owned) action = `<button type="button" class="pill char-wear" data-equip="${esc(o.id)}">입히기</button>`;
     else if (o.unlock === 'gems') action = `<button type="button" class="pill gem" data-buycos="${esc(o.id)}">${GEM_ICON} ${o.gems}</button>`;
     else if (o.unlock === 'play') action = `<button type="button" class="pill" disabled>${esc(playLockText(COSMETICS[o.id]))}</button>`;
+    else if (o.unlock === 'referral') action = '<button type="button" class="pill" disabled>친구 초대</button>';
     else action = '<button type="button" class="pill" disabled>꾸러미 전용</button>';
     const mark = worn ? ' · 입는 중' : owned ? ' · 보유' : o.unlock === 'gems' ? ` · ${GEM_ICON} ${o.gems}` : ` · ${esc(o.reason)}`;
     const desc = cosmeticDesc(o.id, state.playerName || '하나');
