@@ -1,4 +1,7 @@
 node_modules
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
 dist
 __pycache__
 out

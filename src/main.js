@@ -41,6 +41,7 @@ import { createDecorView } from './decor.js';
 import { freshGemContext, marketTabs, purchase, applyGrant } from './gemShop.js';
 import { createAudio } from './audio.js';
 import { setupSnapshot } from './snapshot.js';
+import { setupFarmShare } from './farmShare.js';
 import { localDateKey, formatRemainUntilMidnight } from './localDate.js';
 import {
   emptyCheckin, normalizeCheckin, canClaimCheckin, claimCheckin, grantCheckinReward,
@@ -5310,6 +5311,11 @@ setupSnapshot({
     harvested: `${(S.stats.harvested || 0).toLocaleString('ko-KR')}속`,
     fields: `${S.plots.filter((p) => landOwned(p.land) && !p.rough && !(p.land === 'gh1' && p.ghIndex >= gh1Beds())).length}칸`,
   }),
+});
+// 📸 내 농장 자랑하기: 전경 사진을 찍어 링크로 공유 (src/farmShare.js). PR #32 옷차림은 getState 안에서만 읽음
+setupFarmShare({
+  renderer, scene, camera, cam, overviewPos: HOME_VIEW, toast,
+  getState: () => S,
 });
 
 // ───────────── 인앱 상점 (구글 플레이 결제 · 안드로이드 앱에서만 구매) ─────────────

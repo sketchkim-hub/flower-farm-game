@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { transformI18n, I18N_FILES } from './scripts/i18n-core.mjs';
 
@@ -28,5 +29,9 @@ export default defineConfig(({ mode }) => ({
   plugins: [i18n(), mode === 'steam' && steamHtml()],
   // 빌드할 때마다 바뀌는 값: 모델 파일 주소에 붙여 브라우저가 예전 모델을 쓰지 않게 함
   define: { __BUILD__: JSON.stringify(String(Date.now())), __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync('./package.json', 'utf8')).version), __STEAM__: JSON.stringify(mode === 'steam' || process.env.STEAM === '1') },
-  build: { assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
+  build: {
+    assetsInlineLimit: 0,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: { input: { main: resolve('index.html'), farm: resolve('farm.html') } },
+  },
 }));
